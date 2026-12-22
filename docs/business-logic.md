@@ -144,6 +144,24 @@ Cutting loss       = whole chicken used − all parts made
 - When a customer pays, the money **clears the oldest bills first**. A receipt prints, and a statement can be printed.
 - A bill is overdue when its due date has passed and something is still owed. Overdue bills show in the bell and on the dashboard.
 
+## 7a. Opening balances (optional)
+
+Money already owed before the POS started is entered on its own **Opening balances** page. There are two tabs:
+- **Customers:** what each customer already owes the shop.
+- **Suppliers:** what the shop already owes each supplier.
+
+How it works:
+- The owner can add or edit an opening balance **at any time**, not only on day one. Using it at all is optional.
+- Each entry has the customer or supplier, the amount, the date it was owed from, and a note. The due date is that date plus the credit days.
+- An opening balance behaves like any other unpaid bill:
+  - payments clear it, oldest first
+  - it counts towards the credit limit
+  - it shows as overdue in the bell
+- It is **not** a sale. It does not count in daily sales, cash in the drawer or stock.
+- Once part of an opening balance has been paid, its amount cannot be lowered below what was paid, and it cannot be deleted.
+- Every add, edit and delete is written to the activity log.
+- Only users with "edit customers and suppliers" can use the page (the owner by default).
+
 ## 8. Suppliers and buying
 
 **Purchase order (PO).** A PO is only a plan. It is printed and does not change stock or money. Status goes Draft → Sent → Part received → Received.
@@ -216,6 +234,7 @@ Each person sees only the notifications for the areas they have permission for.
 - A full expenses module (only "cash out" with a reason)
 - Average cost pricing (we use the last cost)
 - Printing barcode labels
+- VAT or any other tax. Selling prices are final, and receipts and reports have no tax lines.
 
 ---
 
