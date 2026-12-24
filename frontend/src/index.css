@@ -18,10 +18,12 @@
   --color-primary-dark: #174788;
   --color-primary-tint: #e8effa;
   --color-danger: #b23232;
+  --color-danger-dark: #942828;
   --color-danger-tint: #fbe9e9;
   --color-warn: #8a5200;
   --color-warn-tint: #fdf3dd;
   --color-good: #1b7346;
+  --color-good-tint: #e5f4ec;
 }
 
 @layer base {
@@ -41,5 +43,37 @@
   :focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
+  }
+}
+
+/* On paper only the receipt shows: 80mm wide, as long as it needs. */
+#receipt {
+  display: none;
+}
+@page {
+  size: 80mm auto;
+  margin: 0;
+}
+@media print {
+  html,
+  body {
+    height: auto;
+    background: #fff;
+  }
+  body > *:not(#receipt) {
+    display: none !important;
+  }
+  #receipt {
+    display: block;
+    width: 72mm;
+    margin: 0 auto;
+    padding: 3mm 0;
+    color: #000;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  #receipt hr {
+    margin: 2mm 0;
+    border-top: 1px dashed #000;
   }
 }

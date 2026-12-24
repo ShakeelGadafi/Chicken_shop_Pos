@@ -127,6 +127,7 @@ model User {
   is_active          Boolean   @default(true)
   failed_pins        Int       @default(0)
   locked_until       DateTime? @db.Timestamptz(3)
+  last_login_at      DateTime? @db.Timestamptz(3)
   created_at         DateTime  @default(now()) @db.Timestamptz(3)
 
   refresh_tokens    RefreshToken[]
@@ -147,6 +148,7 @@ model User {
   overrides         Reconcile[]       @relation("override")
   activity          ActivityLog[]     @relation("actor")
   allowed           ActivityLog[]     @relation("allowed")
+  price_changes     PriceChange[]
 }
 
 model RefreshToken {
@@ -197,7 +199,7 @@ model Item {
   low_stock_level Decimal      @default(0) @db.Decimal(12, 3)
   chicken_role    ChickenRole?
   track_expiry    Boolean      @default(false)
-  photo_path      String?
+  photo_at        DateTime?    @db.Timestamptz(3)
   is_active       Boolean      @default(true)
   // Cached: always equals the sum of this item's movements, updated in the same transaction.
   stock_qty       Decimal      @default(0) @db.Decimal(12, 3)
@@ -211,6 +213,27 @@ model Item {
   po_lines        PoLine[]
   grn_lines       GrnLine[]
   reconcile_lines ReconcileLine[]
+  photo           ItemPhoto?
+  price_changes   PriceChange[]
+}
+
+// Kept here, not on disk: a hosted disk is wiped, and this way backups include the photos.
+model ItemPhoto {
+  item_id Int   @id
+  data    Bytes
+  item    Item  @relation(fields: [item_id], references: [id])
+}
+
+model PriceChange {
+  id         Int      @id @default(autoincrement())
+  item_id    Int
+  price      Decimal  @db.Decimal(12, 2)
+  user_id    Int
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  item       Item     @relation(fields: [item_id], references: [id])
+  user       User     @relation(fields: [user_id], references: [id])
+
+  @@index([item_id, id])
 }
 
 model StockMovement {
@@ -295,6 +318,8 @@ model Bill {
   id            Int           @id @default(autoincrement())
   kind          BillKind      @default(SALE)
   bill_no       Int?          @unique
+  // Made by the browser for each sale, so a retry cannot sell twice.
+  request_id    String?       @unique
   day_id        Int?
   status        BillStatus
   customer_id   Int?

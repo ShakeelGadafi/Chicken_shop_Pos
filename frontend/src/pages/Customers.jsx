@@ -1,0 +1,207 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { FormError } from '@/components/LoginCard';
+import { Button } from '@/components/ui/button';
+import { Checkbox, Chips, Field, NumberInput, SearchBox } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
+import { api } from '@/lib/api';
+import { amount, cents, centsText, rs } from '@/lib/money';
+import { problem, useCustomers, useForm, useSave } from '@/lib/queries';
+import { cn, daysSince, formatDate, isPast } from '@/lib/utils';
+
+export const owes = (customer) => customer.openBills.reduce((sum, b) => sum + cents(b.left), 0);
+
+function CustomerDialog({ customer, onSaved, onClose }) {
+  const form = useForm({
+    name: customer?.name ?? '',
+    phone: customer?.phone ?? '',
+    address: customer?.address ?? '',
+    creditLimit: customer ? centsText(cents(customer.creditLimit)) : '',
+    creditDays: String(customer?.creditDays ?? 30),
+    canBuyOnCredit: customer?.canBuyOnCredit ?? true,
+  });
+  const { values } = form;
+  const limit = cents(values.creditLimit || '0');
+  const { save, busy, error } = useSave(async () => {
+    if (limit === null || limit < 0) throw problem('Check the credit limit.');
+    if (!/^\d{1,3}$/.test(values.creditDays)) throw problem('Enter the number of days to pay, like 30.');
+    const body = { ...values, creditLimit: centsText(limit), creditDays: Number(values.creditDays) };
+    const saved = (customer ? await api.put(`/customers/${customer.id}`, body) : await api.post('/customers', body)).data;
+    toast.success(`${saved.name} saved`);
+    await onSaved(saved.id);
+  });
+
+  return (
+    <Modal title={customer ? 'Edit customer' : 'Add credit customer'} description="They take goods now and pay later" busy={busy} onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+        className="space-y-3"
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Name">
+            <Input {...form.text('name')} maxLength={120} autoFocus required />
+          </Field>
+          <Field label="Phone">
+            <Input {...form.text('phone')} maxLength={40} />
+          </Field>
+          <Field label="Address" className="col-span-2">
+            <Input {...form.text('address')} maxLength={200} />
+          </Field>
+          <Field label="Credit limit (Rs.)">
+            <NumberInput {...form.text('creditLimit')} required />
+          </Field>
+          <Field label="Pay within (days)">
+            <NumberInput {...form.text('creditDays')} inputMode="numeric" required />
+          </Field>
+        </div>
+        <Checkbox {...form.tick('canBuyOnCredit')} label="Can buy on credit" hint="Untick to stop new credit bills. What they owe stays." />
+        {limit > 0 && (
+          <p className="rounded-md bg-primary-tint p-3 text-[13px] text-primary">
+            A warning shows at 80% of the limit ({rs(Math.round(limit * 0.8))}). Going over the limit asks for the owner PIN.
+          </p>
+        )}
+        <FormError>{error}</FormError>
+        <div className="flex gap-2">
+          <Button variant="outline" size="lg" className="w-28" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" size="lg" className="flex-1" disabled={busy}>
+            Save customer
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export function Customers() {
+  const queryClient = useQueryClient();
+  const customers = useCustomers();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [selectedId, setSelectedId] = useState(null);
+  const [dialog, setDialog] = useState(null); // 'new' | 'edit'
+
+  const all = (customers.data ?? []).map((c) => ({ ...c, owes: owes(c), limit: cents(c.creditLimit) }));
+  const tests = {
+    all: () => true,
+    owing: (c) => c.owes > 0,
+    overdue: (c) => c.openBills.some((b) => isPast(b.dueDate)),
+    limit: (c) => c.owes > 0 && c.owes >= c.limit * 0.8,
+  };
+  const text = query.trim().toLowerCase();
+  const shown = all.filter((c) => tests[filter](c) && (c.name.toLowerCase().includes(text) || c.phone.includes(text)));
+  const selected = all.find((c) => c.id === selectedId);
+  const used = selected?.limit ? Math.min(100, (selected.owes / selected.limit) * 100) : 0;
+
+  return (
+    <div className="flex h-full">
+      <section className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
+          <SearchBox label="Name or phone" value={query} onChange={(e) => setQuery(e.target.value)} className="w-60" />
+          <Chips
+            value={filter}
+            onChange={setFilter}
+            options={[
+              ['all', 'All'],
+              ['owing', 'Owing'],
+              ['overdue', 'Overdue'],
+              ['limit', 'Near limit'],
+            ].map(([key, label]) => [key, label, all.filter(tests[key]).length])}
+          />
+          <p className="ml-auto font-semibold">Owed to us: {rs(all.reduce((sum, c) => sum + c.owes, 0))}</p>
+          <Button onClick={() => setDialog('new')}>
+            <Plus size={16} aria-hidden />
+            Add customer
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <ListState query={customers} isEmpty={!shown.length} empty={all.length ? 'No customer matches.' : 'No credit customers yet. Press Add customer.'}>
+            <Table
+              columns={[
+                { label: 'Customer' },
+                { label: 'Credit limit', right: true },
+                { label: 'Open bills', right: true },
+                { label: 'Oldest unpaid', right: true },
+                { label: 'Owes', right: true },
+              ]}
+            >
+              {shown.map((c) => (
+                <Row key={c.id} selected={c.id === selectedId} onOpen={() => setSelectedId(c.id)}>
+                  <Cell>
+                    <button type="button" className="text-left font-semibold">
+                      {c.name}
+                    </button>
+                    <span className="block text-xs text-muted">{c.phone}</span>
+                  </Cell>
+                  <Cell right>{amount(c.limit)}</Cell>
+                  <Cell right>{c.openBills.length || ''}</Cell>
+                  <Cell right>{c.openBills.length ? daysSince(c.openBills[0].date) : ''}</Cell>
+                  <Cell right className={cn('font-semibold', c.owes > c.limit && 'text-danger')}>
+                    {amount(c.owes)}
+                  </Cell>
+                </Row>
+              ))}
+            </Table>
+          </ListState>
+        </div>
+      </section>
+      {selected && (
+        <aside className="w-[360px] shrink-0 space-y-4 overflow-y-auto border-l border-line p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold">{selected.name}</h2>
+              <p className="text-[13px] text-muted">{[selected.phone, selected.address, `${selected.creditDays} days to pay`].filter(Boolean).join(', ')}</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setDialog('edit')}>
+              Edit
+            </Button>
+          </div>
+          {!selected.canBuyOnCredit && <Badge tone="red">Credit stopped</Badge>}
+          <div className="rounded-lg bg-sunken p-3">
+            <p className="flex justify-between">
+              <span className="font-semibold">Owes {rs(selected.owes)}</span>
+              <span className="text-[13px] text-muted">of {rs(selected.limit)}</span>
+            </p>
+            <div className="mt-2 h-1.5 rounded-full bg-line">
+              <div className={cn('h-full rounded-full', used >= 80 ? 'bg-warn' : 'bg-primary')} style={{ width: `${used}%` }} />
+            </div>
+          </div>
+          <h3 className="text-[13px] text-muted">{selected.openBills.length ? 'Open bills, oldest first' : 'Nothing owed.'}</h3>
+          <ul className="divide-y divide-line">
+            {selected.openBills.map((b) => (
+              <li key={b.id} className="flex items-center justify-between py-2.5">
+                <span>
+                  <span className="font-mono text-[13px]">B-{b.billNo}</span>
+                  <span className="block text-xs text-muted">Pay by {formatDate(b.dueDate)}</span>
+                </span>
+                <span className="flex items-center gap-2 font-semibold tabular-nums">
+                  {amount(cents(b.left))}
+                  {isPast(b.dueDate) ? <Badge tone="red">Overdue</Badge> : <Badge tone="amber">{b.status === 'PARTIAL' ? 'Part paid' : 'Unpaid'}</Badge>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
+      {dialog && (
+        <CustomerDialog
+          customer={dialog === 'edit' ? selected : null}
+          onClose={() => setDialog(null)}
+          onSaved={async (id) => {
+            await queryClient.invalidateQueries({ queryKey: ['customers'] });
+            setSelectedId(id);
+            setDialog(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}

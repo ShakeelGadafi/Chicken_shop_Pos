@@ -5,10 +5,19 @@ import { Shell } from '@/components/Shell';
 import { Waiting } from '@/components/Waiting';
 import { api } from '@/lib/api';
 import { ActivityLog } from '@/pages/ActivityLog';
+import { Billing } from '@/pages/billing/Billing';
+import { Bills } from '@/pages/Bills';
+import { Categories } from '@/pages/Categories';
+import { Customers } from '@/pages/Customers';
+import { DailyPrices } from '@/pages/DailyPrices';
 import { Home } from '@/pages/Home';
+import { Items } from '@/pages/Items';
 import { Login } from '@/pages/Login';
 import { OpenDay } from '@/pages/OpenDay';
+import { ShopSettings } from '@/pages/ShopSettings';
+import { Suppliers } from '@/pages/Suppliers';
 import { Unlock } from '@/pages/Unlock';
+import { Users } from '@/pages/Users';
 
 function Shop() {
   const current = useQuery({ queryKey: ['day'], queryFn: async () => (await api.get('/day/current')).data });
@@ -18,6 +27,18 @@ function Shop() {
     <Routes>
       <Route element={<Shell current={current.data} />}>
         <Route index element={<Home />} />
+        <Route path="billing" element={<Billing />} />
+        <Route path="bills" element={<Bills view="today" />} />
+        <Route path="bills/week" element={<Bills view="week" />} />
+        <Route path="bills/held" element={<Bills view="held" />} />
+        <Route path="bills/cancelled" element={<Bills view="cancelled" />} />
+        <Route path="items" element={<Items />} />
+        <Route path="items/prices" element={<DailyPrices />} />
+        <Route path="items/categories" element={<Categories />} />
+        <Route path="suppliers" element={<Suppliers />} />
+        <Route path="customers" element={<Customers />} />
+        <Route path="settings" element={<ShopSettings />} />
+        <Route path="settings/users" element={<Users />} />
         <Route path="settings/activity" element={<ActivityLog />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

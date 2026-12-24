@@ -69,6 +69,8 @@ await prisma.$transaction(
         .map((i) => ({ item_id: i.id, qty: i.stock_qty, type: 'ADJUST', reason: 'Opening stock', unit_cost: i.cost_price, user_id: owner.id })),
     });
 
+    await tx.priceChange.createMany({ data: saved.map((i) => ({ item_id: i.id, price: i.sell_price, user_id: owner.id })) });
+
     await tx.settings.create({
       data: {
         shop_name: 'Hilltop Chicken & Grocery',

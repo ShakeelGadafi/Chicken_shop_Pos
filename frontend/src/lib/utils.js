@@ -11,18 +11,20 @@ export const initials = (name) =>
     .join('')
     .toUpperCase();
 
-/** "5000.5" → "Rs. 5,000.50". Works on the text, so money never becomes a float. */
-export const rupees = (amount) => {
-  const [whole, cents = ''] = String(amount).split('.');
-  return `Rs. ${whole.replace(/\B(?=(\d{3})+$)/g, ',')}.${cents.padEnd(2, '0')}`;
-};
-
 const shopTime = (options) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Colombo', ...options });
 const dateFormat = shopTime({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const timeFormat = shopTime({ hour: 'numeric', minute: '2-digit', hour12: true });
 
 export const formatDate = (value) => dateFormat.format(new Date(value));
 export const formatTime = (value) => timeFormat.format(new Date(value));
+
+const shopDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' });
+/** Has this due date passed? Due today is not late yet. */
+export const isPast = (date) => date.slice(0, 10) < shopDate.format(new Date());
+export const daysSince = (date) => {
+  const days = Math.round((new Date(shopDate.format(new Date())) - new Date(shopDate.format(new Date(date)))) / 86_400_000);
+  return days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+};
 
 export const errorMessage = (error) =>
   error.response?.data?.message ?? 'Cannot reach the server. Check the internet connection.';

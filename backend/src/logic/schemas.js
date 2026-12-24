@@ -2,15 +2,121 @@ import { z } from 'zod';
 import { PERMISSIONS } from './permissions.js';
 
 const pin = z.string().regex(/^\d{4}$/, 'The PIN is 4 digits');
+const id = z.number().int().positive();
+const text = (label, max = 120) => z.string().trim().min(1, `Enter the ${label}`).max(max, `The ${label} is too long`);
+const optionalText = (max = 200) => z.string().trim().max(max, `Keep it under ${max} letters`).default('');
+const reason = text('reason', 200);
 
-// Money travels as a string so it never becomes a float.
+// Money and weights travel as strings so they never become floats.
 export const money = z
   .string()
   .trim()
-  .regex(/^\d{1,10}(\.\d{1,2})?$/, 'Enter an amount like 5000 or 5000.50');
+  .regex(/^\d{1,9}(\.\d{1,2})?$/, 'Enter an amount like 5000 or 5000.50');
+const price = money.refine((v) => Number(v) > 0, 'The price must be more than zero');
+const quantity = z
+  .string()
+  .trim()
+  .regex(/^\d{1,6}(\.\d{1,3})?$/, 'Enter a quantity like 2 or 1.250');
+const soldQuantity = quantity.refine((v) => Number(v) > 0, 'The quantity must be more than zero');
+const percent = z
+  .string()
+  .trim()
+  .regex(/^\d{1,3}(\.\d{1,2})?$/, 'Enter a percentage like 10')
+  .refine((v) => Number(v) <= 100, 'A percentage cannot be more than 100');
+const creditDays = z.number().int().min(0, 'Credit days cannot be negative').max(365, 'Credit days can be up to 365');
+const permissionKey = z.enum(Object.keys(PERMISSIONS));
 
-export const loginSchema = z.object({ userId: z.number().int().positive(), pin });
+export const loginSchema = z.object({ userId: id, pin });
 export const unlockSchema = z.object({ password: z.string().min(1).max(200) });
 export const refreshSchema = z.object({ refreshToken: z.string().min(1).max(200) });
-export const overrideSchema = z.object({ action: z.enum(Object.keys(PERMISSIONS)), pin });
+export const overrideSchema = z.object({ actions: z.array(permissionKey).min(1).max(5), pin });
 export const openDaySchema = z.object({ openingCash: money });
+export const reasonSchema = z.object({ reason });
+
+export const itemSchema = z
+  .object({
+    name: text('item name'),
+    categoryId: id,
+    unit: z.enum(['KG', 'EACH', 'PACK', 'BOTTLE']),
+    sellPrice: price,
+    costPrice: money.optional(),
+    barcode: z
+      .string()
+      .trim()
+      .max(50, 'The barcode is too long')
+      .transform((v) => v || null),
+    lowStockLevel: quantity,
+    chickenPart: z.boolean(),
+    trackExpiry: z.boolean(),
+    isActive: z.boolean(),
+  })
+  .refine((i) => !i.chickenPart || i.unit === 'KG', 'A chicken part must be sold by kg');
+
+export const pricesSchema = z.object({
+  prices: z.array(z.object({ id, price })).min(1, 'No prices were changed').max(1000),
+});
+export const categorySchema = z.object({ name: text('category name', 40) });
+
+export const supplierSchema = z.object({
+  name: text('supplier name'),
+  phone: optionalText(40),
+  address: optionalText(),
+  creditDays,
+  supplies: optionalText(),
+  isActive: z.boolean(),
+});
+export const customerSchema = z.object({
+  name: text('customer name'),
+  phone: optionalText(40),
+  address: optionalText(),
+  creditLimit: money,
+  creditDays,
+  canBuyOnCredit: z.boolean(),
+});
+
+const userFields = {
+  name: text('name', 60),
+  role: z.enum(['OWNER', 'CASHIER']),
+  permissions: z.array(permissionKey),
+  discountLimitPct: percent,
+  isActive: z.boolean(),
+};
+export const newUserSchema = z.object({ ...userFields, pin });
+export const userSchema = z.object({ ...userFields, pin: pin.optional() });
+
+export const settingsSchema = z
+  .object({
+    shopName: text('shop name'),
+    address: optionalText(),
+    phone: optionalText(40),
+    receiptFooter: optionalText(),
+    printAfterSale: z.boolean(),
+    wholeChickenItemId: id.nullable(),
+    normalLossPct: percent,
+    lossWarnPoints: percent,
+    lossPinPoints: percent,
+    cashDiffLimit: money,
+  })
+  .refine((s) => Number(s.lossPinPoints) >= Number(s.lossWarnPoints), 'The owner PIN level cannot be below the warning level');
+
+const bill = {
+  heldId: id.nullish(),
+  customerId: id.nullish(),
+  discount: money,
+  // `price` is sent only when the cashier changed it; otherwise the item's own price is used.
+  lines: z
+    .array(z.object({ itemId: id, qty: soldQuantity, price: price.optional() }))
+    .min(1, 'Add an item first')
+    .max(200, 'A bill can have up to 200 lines'),
+};
+export const holdSchema = z.object(bill);
+export const paySchema = z.object({
+  ...bill,
+  requestId: z.uuid(),
+  expectedTotal: money,
+  payment: z.discriminatedUnion('method', [
+    z.object({ method: z.literal('CASH'), cashReceived: money }),
+    z.object({ method: z.literal('CARD') }),
+    z.object({ method: z.literal('CREDIT'), paidNow: money }),
+  ]),
+});

@@ -1,11 +1,12 @@
 import { useOutletContext } from 'react-router-dom';
-import { formatDate, formatTime, rupees } from '@/lib/utils';
+import { cents, rs } from '@/lib/money';
+import { formatDate, formatTime } from '@/lib/utils';
 
 export function Home() {
   const { day } = useOutletContext();
   const facts = [
     ['Business date', formatDate(day.businessDate)],
-    ['Opening cash', rupees(day.openingCash)],
+    ['Opening cash', rs(cents(day.openingCash))],
     ['Opened by', `${day.openedBy}, ${formatTime(day.openedAt)}`],
   ];
   return (

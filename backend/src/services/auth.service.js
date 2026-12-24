@@ -74,6 +74,7 @@ export const login = async ({ userId, pin }) => {
   const found = await prisma.user.findFirst({ where: { id: userId, is_active: true } });
   if (!found) throw new AppError(401, 'UNKNOWN_USER', 'This user can no longer log in.');
   const user = await checkPin([found], pin);
+  await prisma.user.update({ where: { id: user.id }, data: { last_login_at: new Date() } });
 
   await prisma.refreshToken.deleteMany({ where: { expires_at: { lt: new Date() } } });
   const refreshToken = randomBytes(32).toString('hex');

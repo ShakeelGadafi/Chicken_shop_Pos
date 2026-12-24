@@ -1,60 +1,21 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
-import bcrypt from 'bcrypt';
-import { app } from '../src/app.js';
 import { prisma } from '../src/config/prisma.js';
 import { businessDate } from '../src/logic/dates.js';
-import { CASHIER_PRESET } from '../src/logic/permissions.js';
+import { call, device, login, override, reset, start, stop } from './helpers.js';
 
-let server, base, device, owner, cashier, other;
-
-const call = async (method, path, { body, token, headers } = {}) => {
-  const res = await fetch(base + path, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(device && { 'X-Device-Token': device }),
-      ...(token && { Authorization: `Bearer ${token}` }),
-      ...headers,
-    },
-    body: body && JSON.stringify(body),
-  });
-  const text = await res.text();
-  return { status: res.status, body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };
-};
-const login = (user, pin) => call('POST', '/auth/login', { body: { userId: user.id, pin } });
-const override = (token, pin, action = 'master.users') => call('POST', '/auth/override', { token, body: { action, pin } });
-
-before(async () => {
-  server = app.listen(0, '127.0.0.1');
-  await new Promise((r) => server.once('listening', r));
-  base = `http://127.0.0.1:${server.address().port}/api`;
-  device = (await call('POST', '/device/unlock', { body: { password: 'test shop password' } })).body.deviceToken;
-});
-after(async () => {
-  server.close();
-  await prisma.$disconnect();
-});
-beforeEach(async () => {
-  // Plain deletes: truncating rewrites every related table and takes seconds per test.
-  await prisma.activityLog.deleteMany();
-  await prisma.refreshToken.deleteMany();
-  await prisma.day.deleteMany();
-  await prisma.user.deleteMany();
-  const make = async (name, role, pin, permissions = []) =>
-    prisma.user.create({ data: { name, role, permissions, pin_hash: await bcrypt.hash(pin, 4) } });
-  owner = await make('Owner', 'OWNER', '9876');
-  cashier = await make('Cashier', 'CASHIER', '1111', CASHIER_PRESET);
-  other = await make('Other', 'CASHIER', '2222', CASHIER_PRESET);
-});
+let owner, cashier, other;
+before(start);
+after(stop);
+beforeEach(async () => ({ owner, cashier, other } = await reset()));
 
 test('an unknown computer sees nothing, not even the names', async () => {
-  const saved = device;
-  device = null;
+  const saved = device.token;
+  device.token = null;
   assert.equal((await call('GET', '/auth/users')).body.code, 'DEVICE_LOCKED');
   assert.equal((await login(owner, '9876')).status, 401);
   assert.equal((await call('POST', '/device/unlock', { body: { password: 'wrong' } })).status, 401);
-  device = saved;
+  device.token = saved;
 });
 
 test('the right PIN logs in; the hash is never sent', async () => {
@@ -93,12 +54,12 @@ test('the owner PIN allows one action once, for one person, and is logged', asyn
   const blocked = await call('GET', '/activity', { token });
   assert.equal(blocked.status, 403);
   assert.equal(blocked.body.code, 'NEEDS_OWNER_PIN');
-  assert.equal(blocked.body.action, 'master.users');
+  assert.deepEqual(blocked.body.actions, ['master.users']);
 
   assert.equal((await override(token, '1111')).body.code, 'WRONG_PIN');
   const withToken = async (t, o) => call('GET', '/activity', { token: t, headers: { 'X-Override-Token': o } });
 
-  const wrongAction = (await override(token, '9876', 'billing.cancel')).body.overrideToken;
+  const wrongAction = (await override(token, '9876', ['billing.cancel'])).body.overrideToken;
   assert.equal((await withToken(token, wrongAction)).status, 403);
 
   const { overrideToken } = (await override(token, '9876')).body;

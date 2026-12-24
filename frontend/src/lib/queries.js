@@ -1,0 +1,52 @@
+import { useQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/utils';
+
+const list = (key, path) => () => useQuery({ queryKey: [key], queryFn: async () => (await api.get(path)).data });
+
+export const useItems = list('items', '/items');
+export const useCategories = list('categories', '/categories');
+export const useCustomers = list('customers', '/customers');
+export const useSuppliers = list('suppliers', '/suppliers');
+export const useSettings = list('settings', '/settings');
+export const useBills = (view) =>
+  useQuery({ queryKey: ['bills', view], queryFn: async () => (await api.get('/bills', { params: { view } })).data });
+
+/** Runs a save once at a time and keeps its error message for the form. */
+export const useSave = (action) => {
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async (...args) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await action(...args);
+    } catch (err) {
+      if (!err.isAxiosError && !err.userMessage) console.error(err);
+      setError(err.userMessage ?? errorMessage(err));
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+  return { save, busy, error, setError };
+};
+
+/** For a problem found on the screen, before anything is sent. */
+export const problem = (userMessage) => Object.assign(new Error(userMessage), { userMessage });
+
+/** Form values with ready-made props: <Input {...form.text('name')} /> */
+export const useForm = (initial) => {
+  const [values, setValues] = useState(initial);
+  const set = (change) => setValues((old) => ({ ...old, ...change }));
+  return {
+    values,
+    set,
+    text: (name) => ({ name, value: values[name], onChange: (event) => set({ [name]: event.target.value }) }),
+    tick: (name) => ({ checked: values[name], onChange: (event) => set({ [name]: event.target.checked }) }),
+  };
+};

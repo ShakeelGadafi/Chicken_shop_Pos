@@ -10,6 +10,8 @@ import * as auth from '../services/auth.service.js';
 import * as days from '../services/day.service.js';
 import { unlockDevice } from '../services/device.service.js';
 import { createOverride } from '../services/override.service.js';
+import { billing } from './bills.js';
+import { setup } from './setup.js';
 
 const limit = (max, minutes) =>
   rateLimit({
@@ -47,3 +49,6 @@ api.post('/day/open', validate(openDaySchema), async (req, res) => {
 api.get('/activity', requirePermission('master.users', 'See the activity log'), async (req, res) => {
   res.json(await latestActivity());
 });
+
+api.use(setup);
+api.use(billing);

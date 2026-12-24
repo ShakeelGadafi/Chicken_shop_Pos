@@ -1,0 +1,62 @@
+import bcrypt from 'bcrypt';
+import { app } from '../src/app.js';
+import { prisma } from '../src/config/prisma.js';
+import { CASHIER_PRESET } from '../src/logic/permissions.js';
+
+let server, base;
+export const device = { token: null };
+
+export const start = async () => {
+  server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  device.token = (await call('POST', '/device/unlock', { body: { password: 'test shop password' } })).body.deviceToken;
+};
+export const stop = async () => {
+  server.close();
+  await prisma.$disconnect();
+};
+export const url = (path) => base + path;
+
+export const call = async (method, path, { body, token, headers, raw } = {}) => {
+  const res = await fetch(`${base}/api${path}`, {
+    method,
+    headers: {
+      ...(!raw && { 'Content-Type': 'application/json' }),
+      ...(device.token && { 'X-Device-Token': device.token }),
+      ...(token && { Authorization: `Bearer ${token}` }),
+      ...headers,
+    },
+    body: raw ?? (body && JSON.stringify(body)),
+  });
+  const text = await res.text();
+  return { status: res.status, body: /^[{[]/.test(text) ? JSON.parse(text) : text };
+};
+
+export const login = (user, pin) => call('POST', '/auth/login', { body: { userId: user.id, pin } });
+export const override = (token, pin, actions = ['master.users']) =>
+  call('POST', '/auth/override', { token, body: { actions, pin } });
+
+/** Sends a request, and if it needs the owner PIN, gives it and sends again, as the screen does. */
+export const withOwnerPin = async (method, path, options) => {
+  const blocked = await call(method, path, options);
+  if (blocked.body.code !== 'NEEDS_OWNER_PIN') return { blocked: null, ...blocked };
+  const { overrideToken } = (await override(options.token, '9876', blocked.body.actions)).body;
+  return { blocked: blocked.body, ...(await call(method, path, { ...options, headers: { 'X-Override-Token': overrideToken } })) };
+};
+
+const makeUser = async (name, role, pin, permissions = []) =>
+  prisma.user.create({ data: { name, role, permissions, discount_limit_pct: 2, pin_hash: await bcrypt.hash(pin, 4) } });
+
+/** Plain deletes, children first: truncating rewrites every related table and takes seconds per test. */
+export const reset = async () => {
+  for (const model of ['activityLog', 'refreshToken', 'stockMovement', 'billLine', 'bill', 'customer', 'supplier', 'day']) {
+    await prisma[model].deleteMany();
+  }
+  for (const model of ['priceChange', 'itemPhoto', 'settings', 'item', 'category', 'user']) await prisma[model].deleteMany();
+  return {
+    owner: await makeUser('Owner', 'OWNER', '9876'),
+    cashier: await makeUser('Cashier', 'CASHIER', '1111', CASHIER_PRESET),
+    other: await makeUser('Other', 'CASHIER', '2222', CASHIER_PRESET),
+  };
+};

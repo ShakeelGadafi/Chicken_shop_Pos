@@ -8,8 +8,9 @@ const styles = cva(
       variant: {
         primary: 'bg-primary text-white enabled:hover:bg-primary-dark',
         outline: 'border border-line bg-surface enabled:hover:bg-sunken',
+        danger: 'bg-danger text-white enabled:hover:bg-danger-dark',
       },
-      size: { md: 'h-10 px-4', lg: 'h-12 px-5 text-[15px]' },
+      size: { sm: 'h-9 px-3 text-[13px]', md: 'h-10 px-4', lg: 'h-12 px-5 text-[15px]' },
     },
     defaultVariants: { variant: 'primary', size: 'md' },
   },

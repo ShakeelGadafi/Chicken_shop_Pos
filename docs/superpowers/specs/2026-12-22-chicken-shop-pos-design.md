@@ -49,7 +49,7 @@ It has to:
 ## 3. Stack (owner's decision)
 
 - **Client:** React 19, Vite, Tailwind CSS 4, shadcn/ui, React Query, axios, react-router, lucide-react, sonner for toasts *(call: sonner is shadcn's toast)*.
-- **Server:** Node 22 LTS, Express 5, Prisma 5, PostgreSQL 16, zod, winston, bcrypt, jsonwebtoken, multer, express-rate-limit, helmet.
+- **Server:** Node 22 LTS, Express 5, Prisma 5, PostgreSQL 16, zod, winston, bcrypt, jsonwebtoken, express-rate-limit, helmet.
 - **Modules:** both apps use ES modules *(call)*. CrediFlow is CommonJS; this is the one deliberate difference.
 - **Separate apps** (owner, 2026-12-24): `frontend/` and `backend/` each have their own packages, build and `.env`. Nothing is shared by import.
 - **Fonts:** self-hosted through `@fontsource` packages (DM Sans, Cascadia Mono), so nothing loads from the web.
@@ -62,7 +62,7 @@ backend/           own package.json and .env
   prisma/          schema.prisma, migrations, seed.js
   scripts/         dev-db.js, install-service.ps1, start-kiosk.bat, restore.ps1
   src/
-    app.js         express app: helmet, cors, json, /api routes, built frontend, /uploads
+    app.js         express app: helmet, cors, json, /api routes, built frontend, /photos
     server.js      listen on 127.0.0.1:4000
     config/        prisma.js, logger.js (winston), env.js (zod-validated env)
     middleware/    auth, permission (with owner override), validate (zod), error
@@ -70,7 +70,6 @@ backend/           own package.json and .env
     logic/         pure code with no DB: zod schemas, permission keys, reconcile math,
                    FEFO, oldest-first allocation, expected cash, weight-from-amount,
                    part cost, bill rounding (unit tested)
-  uploads/items/   item photos (multer)
 docs/
 ```
 
@@ -81,7 +80,7 @@ docs/
 - Frontend on Vercel, backend on Render, PostgreSQL on Neon, as CrediFlow v2 is. The hosted app needs the internet; the shop PC setup (5b) does not. They are the same code with different `.env` files.
 - A 4-digit PIN is not enough on the internet. Each computer enters a **shop password** once (`SHOP_PASSWORD`, 12+ characters, required when hosted). Before that the backend gives nothing, not even staff names. Changing it locks every computer again.
 - Only one backend process may run: pending owner PIN approvals are kept in memory.
-- Still to decide before their stages: where item photos are stored (Render's disk is wiped on each deploy), and backups (a hosted server cannot write to a USB drive).
+- Still to decide before their stages: backups (a hosted server cannot write to a USB drive).
 
 ### 5b. On the shop PC (works offline; owner, 2026-12-24)
 
@@ -111,11 +110,13 @@ The backend serves the built frontend (`FRONTEND_DIST`) and listens on this PC o
 | User | name, pin_hash, role OWNER/CASHIER, permissions `String[]`, discount_limit_pct, is_active, failed_pins, locked_until | OWNER bypasses permission checks. `role` only sets the preset ticks. |
 | Settings | single row: shop name, address, phone, receipt_footer, print_after_sale, open_drawer_after_cash, whole_chicken_item_id, normal_loss_pct (10), loss_warn_points (3), loss_pin_points (5), cash_diff_limit (50), backup_dir, last_backup_at, last_backup_error | |
 | Category | name, sort | |
-| Item | name, category_id, unit KG/EACH/PACK/BOTTLE, sell_price, cost_price, barcode (unique, nullable), low_stock_level, chicken_role WHOLE/PART/null, track_expiry, photo_path, is_active, **stock_qty** | `stock_qty` is a cached balance, updated in the same transaction as each movement. Only one active item may have `chicken_role = WHOLE`. |
+| Item | name, category_id, unit KG/EACH/PACK/BOTTLE, sell_price, cost_price, barcode (unique, nullable), low_stock_level, chicken_role WHOLE/PART/null, track_expiry, is_active, **stock_qty** | `stock_qty` is a cached balance, updated in the same transaction as each movement. Only one active item may have `chicken_role = WHOLE`. |
 | StockMovement | item_id, qty (signed), type GRN/GRN_CANCEL/SALE/CANCEL/WASTAGE/RECONCILE/ADJUST, reason, ref_type, ref_id, unit_cost, day_id, user_id | The ledger. `stock_qty` must always equal the sum of `qty`. |
+| ItemPhoto | item_id, data (JPEG) | One per item. |
+| PriceChange | item_id, price, user_id, at | One row for each new selling price. Gives the price history and "yesterday". |
 | Batch | item_id, grn_line_id, expiry_date, qty_in, qty_left | Only for items that track expiry. |
 | Day | business_date, status OPEN/CLOSED, opening_cash, opened_by, closed_by, expected_cash, counted_cash, first_counted_cash, denominations JSON, difference, difference_reason, cash_left | A partial unique index allows only one OPEN day. |
-| Bill | kind SALE/OPENING, bill_no (unique, from a sequence; null for OPENING), day_id (null for OPENING), status HELD/PAID/CANCELLED/DISCARDED, customer_id, subtotal, discount, rounding, total, method CASH/CARD/CREDIT, cash_received, change_given, paid_now, credit_amount, credit_paid, credit_status UNPAID/PARTIAL/PAID, due_date, created_by, cancelled_by, cancel_reason | A held bill gets its number when it is created. Deleting a held bill sets DISCARDED with a reason; the row and number stay. |
+| Bill | kind SALE/OPENING, bill_no (unique, next number taken while the open day row is locked, so there are no gaps; null for OPENING), request_id (unique, so a retry never saves a sale twice), day_id (null for OPENING), status HELD/PAID/CANCELLED/DISCARDED, customer_id, subtotal, discount, rounding, total, method CASH/CARD/CREDIT, cash_received, change_given, paid_now, credit_amount, credit_paid, credit_status UNPAID/PARTIAL/PAID, due_date, created_by, cancelled_by, cancel_reason | A held bill gets its number when it is created. Deleting a held bill sets DISCARDED with a reason; the row and number stay. |
 | BillLine | bill_id, item_id, name (snapshot), qty, unit_price, original_price (set when changed), line_total, cost_at_sale | |
 | Customer | name, phone, address, credit_limit, credit_days, can_buy_on_credit | |
 | CustomerPayment + CustomerPaymentAlloc | customer_id, amount, method CASH/CARD/BANK, into_drawer, day_id, user_id, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason; alloc: bill_id, amount | Allocated oldest bill first. |
@@ -321,7 +322,7 @@ Closing locks the day: no edits to its bills, payments or movements after that. 
 
 **Receipts and day reports.** These are print-only routes rendered in a hidden iframe with `@page { size: 80mm auto }`. Purchase orders print on the same printer *(call: no A4)*.
 
-**Photos.** Uploaded from the item form, resized on upload to 400px *(call: sharp is not needed; the browser canvas does it before upload)*.
+**Photos.** Added on the item form. The browser shrinks them to 480px JPEG, and they are stored in PostgreSQL, so the database backup includes them. Served without a login at `/photos/:id`.
 
 ## 10. Logging and validation
 
@@ -335,7 +336,7 @@ Closing locks the day: no edits to its bills, payments or movements after that. 
 - Logs all errors (with request id and user id), every owner override, and every day open and close.
 
 **Backup** (owner's decision, 2026-12-24; replaces the 2026-12-22 deferral)
-- After a day close commits, the server runs `pg_dump -Fc` and copies `uploads/` to `backup_dir`, a USB drive.
+- After a day close commits, the server runs `pg_dump -Fc` to `backup_dir`, a USB drive.
 - Write to a temporary name and rename when complete. Only then delete database copies beyond the newest 30.
 - A failure never undoes or blocks the close. It sets `last_backup_error`, is logged, and shows in the bell until a backup succeeds.
 - `backend/scripts/restore.ps1` restores a chosen copy. A restore into a spare database is tested at install.

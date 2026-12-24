@@ -18,23 +18,52 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { OwnerPinDialog } from '@/components/OwnerPinDialog';
+import { ReceiptPrinter } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
 import { cn, formatDate, formatTime, initials } from '@/lib/utils';
 
-// An entry without `to` belongs to a later build stage.
+// An entry without `to` belongs to a later build stage. `tabs` show in the top bar.
 const links = [
   { label: 'Home', icon: House, to: '/' },
-  { label: 'Billing', icon: Monitor },
-  { label: 'Bills', icon: ReceiptText },
-  { label: 'Items', icon: ShoppingBag },
+  { label: 'Billing', icon: Monitor, to: '/billing' },
+  {
+    label: 'Bills',
+    icon: ReceiptText,
+    to: '/bills',
+    tabs: [
+      ['/bills', 'Today'],
+      ['/bills/week', 'Last 7 days'],
+      ['/bills/held', 'On hold'],
+      ['/bills/cancelled', 'Cancelled'],
+    ],
+  },
+  {
+    label: 'Items',
+    icon: ShoppingBag,
+    to: '/items',
+    tabs: [
+      ['/items', 'Items'],
+      ['/items/prices', 'Daily prices'],
+      ['/items/categories', 'Categories'],
+    ],
+  },
   { label: 'Stock', icon: Package },
   { label: 'Buying', icon: ClipboardList },
-  { label: 'Suppliers', icon: Truck },
-  { label: 'Customers', icon: User },
+  { label: 'Suppliers', icon: Truck, to: '/suppliers' },
+  { label: 'Customers', icon: User, to: '/customers' },
   { label: 'Day end', icon: Banknote },
   { label: 'Reports', icon: ChartColumn },
 ];
-const settings = { label: 'Settings', icon: Settings, to: '/settings/activity' };
+const settings = {
+  label: 'Settings',
+  icon: Settings,
+  to: '/settings',
+  tabs: [
+    ['/settings', 'Shop'],
+    ['/settings/users', 'Users'],
+    ['/settings/activity', 'Activity log'],
+  ],
+};
 
 const box = 'flex w-full flex-col items-center gap-1 rounded-md py-2 text-[11px]';
 
@@ -55,6 +84,7 @@ function RailLink({ label, icon: Icon, to }) {
   return (
     <NavLink
       to={to}
+      end={to === '/'}
       className={({ isActive }) =>
         cn(box, 'focus-visible:outline-white', isActive ? 'bg-rail-active font-semibold text-white' : 'text-white/75 hover:text-white')
       }
@@ -71,7 +101,7 @@ function Clock() {
     return () => clearInterval(timer);
   }, []);
   return (
-    <div className="text-right text-[13px]">
+    <div className="text-right text-[13px] whitespace-nowrap">
       <p className="font-semibold">{formatTime(now)}</p>
       <p className="text-muted">{formatDate(now)}</p>
     </div>
@@ -82,6 +112,7 @@ export function Shell({ current }) {
   const { user, logout } = useAuth();
   const { day, notClosed } = current;
   const { pathname } = useLocation();
+  const page = [...links, settings].find((link) => link.to && (link.to === pathname || pathname.startsWith(`${link.to}/`)));
 
   return (
     <div className="flex h-full bg-rail p-1.5 pl-0">
@@ -99,9 +130,23 @@ export function Shell({ current }) {
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
-          <h1 className="mr-auto text-lg font-bold">{[...links, settings].find((link) => link.to === pathname)?.label}</h1>
+          <h1 className="text-lg font-bold">{page?.label}</h1>
+          <nav aria-label={page?.label} className="mr-auto flex h-full gap-1 pl-3">
+            {page?.tabs?.map(([to, label]) => (
+              <NavLink
+                key={to}
+                to={to}
+                end
+                className={({ isActive }) =>
+                  cn('flex items-center border-b-2 px-3 whitespace-nowrap', isActive ? 'border-primary font-semibold' : 'border-transparent text-muted hover:text-ink')
+                }
+              >
+                {label}
+              </NavLink>
+            ))}
+          </nav>
           <span className="grid size-8 place-items-center rounded-full bg-primary-tint text-xs font-bold text-primary">{initials(user.name)}</span>
-          <div className="text-[13px]">
+          <div className="text-[13px] whitespace-nowrap">
             <p className="font-semibold">{user.name}</p>
             <p className="text-muted">{user.role === 'OWNER' ? 'Owner' : 'Cashier'}</p>
           </div>
@@ -119,7 +164,7 @@ export function Shell({ current }) {
           </p>
         )}
 
-        <main className="min-h-0 flex-1 overflow-auto">
+        <main key={pathname} className="min-h-0 flex-1 overflow-auto">
           <Outlet context={current} />
         </main>
 
@@ -132,6 +177,7 @@ export function Shell({ current }) {
         </footer>
       </div>
       <OwnerPinDialog />
+      <ReceiptPrinter />
     </div>
   );
 }

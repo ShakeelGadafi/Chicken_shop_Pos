@@ -12,18 +12,18 @@ import { errorMessage } from '@/lib/utils';
 export function OwnerPinDialog() {
   const { user } = useAuth();
   const content = useRef(null);
-  const [request, setRequest] = useState(null); // { action, summary, resolve }
+  const [request, setRequest] = useState(null); // { actions, summary, resolve }
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     connect({
-      askOwnerPin: ({ action, summary }) =>
+      askOwnerPin: ({ actions, summary }) =>
         new Promise((resolve) => {
           setPin('');
           setError('');
-          setRequest({ action, summary, resolve });
+          setRequest({ actions, summary, resolve });
         }),
     });
     return () => connect({ askOwnerPin: async () => null });
@@ -38,7 +38,7 @@ export function OwnerPinDialog() {
     if (busy) return;
     setBusy(true);
     try {
-      const { data } = await api.post('/auth/override', { action: request.action, pin });
+      const { data } = await api.post('/auth/override', { actions: request.actions, pin });
       finish(data.overrideToken);
     } catch (err) {
       setPin('');
@@ -78,7 +78,7 @@ export function OwnerPinDialog() {
             <FormError>{error}</FormError>
           </div>
           <p className="mb-4 text-[13px] text-muted">
-            Allows this one action only. {user.name} stays logged in. Saved in the activity log.
+            Allows this once only. {user.name} stays logged in. Saved in the activity log.
           </p>
           <div className="flex gap-2">
             <Dialog.Close asChild>
