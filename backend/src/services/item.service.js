@@ -4,7 +4,7 @@ import { businessDate } from '../logic/dates.js';
 import { AppError } from '../middleware/error.js';
 import { logActivity } from './activity.service.js';
 
-const canSeeCost = (user) => user.role === 'OWNER' || user.permissions.includes('reports.view');
+export const canSeeCost = (user) => user.role === 'OWNER' || user.permissions.includes('reports.view');
 
 const toItem = (i, user) => ({
   id: i.id,

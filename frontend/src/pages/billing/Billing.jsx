@@ -13,11 +13,10 @@ import { api } from '@/lib/api';
 import { emptyBill, priceBill, useBill } from '@/lib/bill';
 import { amount, cents, grams, lineQuantity, perUnit, quantity, rs } from '@/lib/money';
 import { useBills, useCategories, useCustomers, useItems, useSave, useSettings } from '@/lib/queries';
+import { isLow } from '@/lib/stock';
 import { cn, errorMessage } from '@/lib/utils';
 import { forBackend, PayDialog } from './PayDialog';
 import { QuantityDialog } from './QuantityDialog';
-
-const isLow = (i) => grams(i.lowStockLevel) > 0 && grams(i.stockQty) >= 0 && grams(i.stockQty) <= grams(i.lowStockLevel);
 
 function Tile({ item, marked, onPick }) {
   const stock = grams(item.stockQty);

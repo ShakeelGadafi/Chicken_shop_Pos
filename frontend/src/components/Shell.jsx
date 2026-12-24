@@ -47,7 +47,17 @@ const links = [
       ['/items/categories', 'Categories'],
     ],
   },
-  { label: 'Stock', icon: Package },
+  {
+    label: 'Stock',
+    icon: Package,
+    to: '/stock',
+    tabs: [
+      ['/stock', 'On hand'],
+      ['/stock/wastage', 'Wastage'],
+      ['/stock/count', 'Count'],
+      ['/stock/movements', 'Movements'],
+    ],
+  },
   { label: 'Buying', icon: ClipboardList },
   { label: 'Suppliers', icon: Truck, to: '/suppliers' },
   { label: 'Customers', icon: User, to: '/customers' },

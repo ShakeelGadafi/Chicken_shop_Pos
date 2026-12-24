@@ -4,7 +4,9 @@ import { billTotals, lineTotal, rs } from '../logic/billing.js';
 import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
+import { lockOpenDay } from './day.service.js';
 import { customerOwes } from './party.service.js';
+import { bringIn, takeOut } from './stock.service.js';
 
 const TX = { timeout: 20_000, maxWait: 10_000 };
 
@@ -43,16 +45,6 @@ const toBill = (b) => ({
     total: l.line_total,
   })),
 });
-
-/**
- * Everything that changes a bill takes this lock first. Bills then happen one at a time, which keeps
- * bill numbers without gaps, and the day cannot be closed in the middle of a sale.
- */
-const lockOpenDay = async (tx) => {
-  const [day] = await tx.$queryRaw`SELECT id, business_date FROM "Day" WHERE status = 'OPEN' FOR UPDATE`;
-  if (!day) throw new AppError(409, 'DAY_NOT_OPEN', 'Open the day first.');
-  return day;
-};
 
 const nextBillNo = async (tx) => ((await tx.bill.aggregate({ _max: { bill_no: true } }))._max.bill_no ?? 0) + 1;
 
@@ -97,25 +89,6 @@ const saveBill = async (tx, heldId, data, rows) => {
     return tx.bill.update({ where: { id: heldId }, data: { ...data, lines: { create: rows } }, include });
   }
   return tx.bill.create({ data: { ...data, bill_no: await nextBillNo(tx), lines: { create: rows } }, include });
-};
-
-/** One ledger row per line, and the cached balance with it. Stock may go below zero: a sale is never blocked. */
-const moveStock = async (tx, bill, { type, sign, dayId, userId }) => {
-  await tx.stockMovement.createMany({
-    data: bill.lines.map((l) => ({
-      item_id: l.item_id,
-      qty: l.qty.mul(sign),
-      type,
-      ref_type: 'BILL',
-      ref_id: bill.id,
-      unit_cost: l.cost_at_sale,
-      day_id: dayId,
-      user_id: userId,
-    })),
-  });
-  for (const l of bill.lines) {
-    await tx.item.update({ where: { id: l.item_id }, data: { stock_qty: { increment: l.qty.mul(sign) } } });
-  }
 };
 
 const creditTerms = async (tx, { customerId, payment, total, day }) => {
@@ -218,7 +191,8 @@ export const pay = (req) =>
       },
       rows,
     );
-    await moveStock(tx, bill, { type: 'SALE', sign: -1, dayId: day.id, userId: req.user.id });
+    const entry = { type: 'SALE', ref_type: 'BILL', ref_id: bill.id, day_id: day.id, user_id: req.user.id };
+    for (const l of bill.lines) await takeOut(tx, l.item_id, l.qty, { ...entry, unit_cost: l.cost_at_sale });
     if (changed.length) {
       await logActivity({ userId: req.user.id, action: 'bill_price', summary: `Bill B-${bill.bill_no}, ${priceSummary}` }, tx);
     }
@@ -267,7 +241,10 @@ export const cancel = (req, id) =>
       [{ action: 'billing.cancel', summary: `Cancel bill B-${bill.bill_no}, ${rs(bill.total)}` }],
       tx,
     );
-    await moveStock(tx, bill, { type: 'CANCEL', sign: 1, dayId: day.id, userId: req.user.id });
+    // Each part goes back to the expiry batch it was sold from.
+    const sold = await tx.stockMovement.findMany({ where: { type: 'SALE', ref_type: 'BILL', ref_id: id }, orderBy: { id: 'asc' } });
+    const entry = { type: 'CANCEL', ref_type: 'BILL', ref_id: id, day_id: day.id, user_id: req.user.id };
+    for (const m of sold) await bringIn(tx, m.item_id, m.qty.neg(), m.batch_id, { ...entry, unit_cost: m.unit_cost });
     await logActivity(
       { userId: req.user.id, action: 'bill_cancelled', summary: `Cancelled bill B-${bill.bill_no}, ${rs(bill.total)}: ${req.body.reason}`, allowedBy },
       tx,

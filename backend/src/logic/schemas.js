@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PERMISSIONS } from './permissions.js';
+import { WASTAGE_REASONS } from './stock.js';
 
 const pin = z.string().regex(/^\d{4}$/, 'The PIN is 4 digits');
 const id = z.number().int().positive();
@@ -119,4 +120,34 @@ export const paySchema = z.object({
     z.object({ method: z.literal('CARD') }),
     z.object({ method: z.literal('CREDIT'), paidNow: money }),
   ]),
+});
+
+const expiryDate = z.iso.date('Enter the expiry date');
+// What the screen showed. It may be below zero.
+const stockSeen = z.string().regex(/^-?\d{1,9}(\.\d{1,3})?$/, 'Load the page again');
+export const wastageSchema = z
+  .object({
+    itemId: id,
+    qty: soldQuantity,
+    stockQty: stockSeen,
+    // Left out: take what expires first. null: take from stock without a date.
+    expiryDate: expiryDate.nullable().optional(),
+    reason: z.enum(WASTAGE_REASONS, 'Choose a reason'),
+    note: optionalText(),
+  })
+  .refine((w) => w.reason !== 'Other' || w.note, 'Write a note to say what happened');
+export const countSchema = z.object({
+  reason,
+  items: z
+    .array(
+      z.object({
+        itemId: id,
+        stockQty: stockSeen,
+        counted: quantity,
+        dates: z.array(z.object({ expiryDate, qty: soldQuantity })).max(50).optional(),
+      }),
+    )
+    .min(1, 'Count at least one item')
+    .max(1000)
+    .refine((items) => new Set(items.map((i) => i.itemId)).size === items.length, 'An item is on the count twice'),
 });

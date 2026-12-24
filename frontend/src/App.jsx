@@ -15,6 +15,10 @@ import { Items } from '@/pages/Items';
 import { Login } from '@/pages/Login';
 import { OpenDay } from '@/pages/OpenDay';
 import { ShopSettings } from '@/pages/ShopSettings';
+import { Count } from '@/pages/stock/Count';
+import { Movements } from '@/pages/stock/Movements';
+import { StockOnHand } from '@/pages/stock/StockOnHand';
+import { Wastage } from '@/pages/stock/Wastage';
 import { Suppliers } from '@/pages/Suppliers';
 import { Unlock } from '@/pages/Unlock';
 import { Users } from '@/pages/Users';
@@ -35,6 +39,10 @@ function Shop() {
         <Route path="items" element={<Items />} />
         <Route path="items/prices" element={<DailyPrices />} />
         <Route path="items/categories" element={<Categories />} />
+        <Route path="stock" element={<StockOnHand />} />
+        <Route path="stock/wastage" element={<Wastage />} />
+        <Route path="stock/count" element={<Count />} />
+        <Route path="stock/movements" element={<Movements />} />
         <Route path="suppliers" element={<Suppliers />} />
         <Route path="customers" element={<Customers />} />
         <Route path="settings" element={<ShopSettings />} />

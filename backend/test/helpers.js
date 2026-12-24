@@ -50,7 +50,7 @@ const makeUser = async (name, role, pin, permissions = []) =>
 
 /** Plain deletes, children first: truncating rewrites every related table and takes seconds per test. */
 export const reset = async () => {
-  for (const model of ['activityLog', 'refreshToken', 'stockMovement', 'billLine', 'bill', 'customer', 'supplier', 'day']) {
+  for (const model of ['activityLog', 'refreshToken', 'stockMovement', 'batch', 'billLine', 'bill', 'customer', 'supplier', 'day']) {
     await prisma[model].deleteMany();
   }
   for (const model of ['priceChange', 'itemPhoto', 'settings', 'item', 'category', 'user']) await prisma[model].deleteMany();

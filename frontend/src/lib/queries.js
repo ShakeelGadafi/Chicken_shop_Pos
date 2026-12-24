@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/utils';
@@ -10,6 +10,16 @@ export const useCategories = list('categories', '/categories');
 export const useCustomers = list('customers', '/customers');
 export const useSuppliers = list('suppliers', '/suppliers');
 export const useSettings = list('settings', '/settings');
+export const useBatches = list('batches', '/stock/batches');
+export const useWastage = list('wastage', '/stock/wastage');
+/** Of one item, or of all when there is no id. */
+export const useMovements = (itemId) =>
+  useQuery({ queryKey: ['movements', itemId ?? 'all'], queryFn: async () => (await api.get('/stock/movements', { params: { itemId } })).data });
+/** After stock was changed on a stock screen. */
+export const useStockRefresh = () => {
+  const queryClient = useQueryClient();
+  return () => Promise.all(['items', 'batches', 'wastage', 'movements'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+};
 export const useBills = (view) =>
   useQuery({ queryKey: ['bills', view], queryFn: async () => (await api.get('/bills', { params: { view } })).data });
 
