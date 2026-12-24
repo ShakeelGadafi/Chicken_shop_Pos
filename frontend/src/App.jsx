@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { ReceiptPrinter } from '@/components/Receipt';
 import { Shell } from '@/components/Shell';
 import { Waiting } from '@/components/Waiting';
 import { api } from '@/lib/api';
+import { seesReports } from '@/lib/permissions';
 import { ActivityLog } from '@/pages/ActivityLog';
 import { BackupSettings } from '@/pages/BackupSettings';
 import { Billing } from '@/pages/billing/Billing';
@@ -23,6 +24,7 @@ import { Home } from '@/pages/Home';
 import { Items } from '@/pages/Items';
 import { Login } from '@/pages/Login';
 import { OpenDay } from '@/pages/OpenDay';
+import { Reports, StockAndDebts } from '@/pages/Reports';
 import { ShopSettings } from '@/pages/ShopSettings';
 import { Count } from '@/pages/stock/Count';
 import { Movements } from '@/pages/stock/Movements';
@@ -36,9 +38,12 @@ import { Unlock } from '@/pages/Unlock';
 import { Users } from '@/pages/Users';
 
 function Shop() {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
   const current = useQuery({ queryKey: ['day'], queryFn: async () => (await api.get('/day/current')).data });
   if (!current.data) return <Waiting error={current.error} onRetry={current.refetch} />;
-  if (!current.data.day) return <OpenDay {...current.data} />;
+  // Reports can also be read in the evening, after the day was closed.
+  if (!current.data.day && !(seesReports(user) && /^\/reports(\/|$)/.test(pathname))) return <OpenDay {...current.data} />;
   return (
     <Routes>
       <Route element={<Shell current={current.data} />}>
@@ -69,6 +74,11 @@ function Shop() {
         <Route path="day-end/cash" element={<CashMoves />} />
         <Route path="day-end/close" element={<CloseDay />} />
         <Route path="day-end/past" element={<PastDays />} />
+        <Route path="reports" element={<Reports view="sales" />} />
+        <Route path="reports/items" element={<Reports view="items" />} />
+        <Route path="reports/losses" element={<Reports view="losses" />} />
+        <Route path="reports/stock" element={<StockAndDebts />} />
+        <Route path="reports/days" element={<PastDays />} />
         <Route path="settings" element={<ShopSettings />} />
         <Route path="settings/users" element={<Users />} />
         <Route path="settings/activity" element={<ActivityLog />} />

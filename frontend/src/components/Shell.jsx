@@ -22,7 +22,7 @@ import { OwnerPinDialog } from '@/components/OwnerPinDialog';
 import { Button } from '@/components/ui/button';
 import { cn, formatDate, formatTime, initials } from '@/lib/utils';
 
-// An entry without `to` belongs to a later build stage. `tabs` show in the top bar.
+// `tabs` show in the top bar.
 const links = [
   { label: 'Home', icon: House, to: '/' },
   { label: 'Billing', icon: Monitor, to: '/billing' },
@@ -98,7 +98,18 @@ const links = [
       ['/day-end/past', 'Past days'],
     ],
   },
-  { label: 'Reports', icon: ChartColumn },
+  {
+    label: 'Reports',
+    icon: ChartColumn,
+    to: '/reports',
+    tabs: [
+      ['/reports', 'Sales'],
+      ['/reports/items', 'Items'],
+      ['/reports/losses', 'Losses'],
+      ['/reports/stock', 'Stock and debts'],
+      ['/reports/days', 'Days'],
+    ],
+  },
 ];
 const settings = {
   label: 'Settings',
@@ -121,13 +132,6 @@ function RailLink({ label, icon: Icon, to }) {
       {label}
     </>
   );
-  if (!to) {
-    return (
-      <span aria-disabled="true" title="Not built yet" className={cn(box, 'cursor-not-allowed text-white/35')}>
-        {inside}
-      </span>
-    );
-  }
   return (
     <NavLink
       to={to}
@@ -219,10 +223,10 @@ export function Shell({ current }) {
 
         <footer className="flex h-8 shrink-0 items-center gap-4 border-t border-line px-4 text-xs text-muted">
           <span className="flex items-center gap-1.5">
-            <span className="size-1.5 rounded-full bg-good" />
-            Day open: {formatDate(day.businessDate)}
+            <span className={cn('size-1.5 rounded-full', day ? 'bg-good' : 'bg-muted')} />
+            {day ? `Day open: ${formatDate(day.businessDate)}` : 'No day is open'}
           </span>
-          <span>Opened by {day.openedBy}</span>
+          {day && <span>Opened by {day.openedBy}</span>}
         </footer>
       </div>
       <OwnerPinDialog />

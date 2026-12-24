@@ -53,3 +53,5 @@ export const CASHIER_PRESET = [
   'money.customer_payment',
   'money.cash_out',
 ];
+
+export const seesReports = (user) => user.role === 'OWNER' || user.permissions.includes('reports.view');

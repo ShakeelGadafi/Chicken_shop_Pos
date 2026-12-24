@@ -1,18 +1,21 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
 import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { FormError, LoginCard } from '@/components/LoginCard';
 import { printReport } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
+import { seesReports } from '@/lib/permissions';
 import { useDays } from '@/lib/queries';
 import { errorMessage, formatDate } from '@/lib/utils';
 
 export function OpenDay({ suggestedOpeningCash, backupError }) {
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const last = useDays().data?.[0];
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,6 +34,7 @@ export function OpenDay({ suggestedOpeningCash, backupError }) {
         return setBusy(false);
       }
     }
+    navigate('/'); // not back to the page where yesterday was closed
     await queryClient.invalidateQueries({ queryKey: ['day'] });
     setBusy(false);
   };
@@ -69,6 +73,11 @@ export function OpenDay({ suggestedOpeningCash, backupError }) {
           <Printer size={16} aria-hidden />
           Print the report of {formatDate(last.report.businessDate)}
         </Button>
+      )}
+      {seesReports(user) && (
+        <Link to="/reports" className="mt-4 block text-center font-semibold text-primary hover:underline">
+          See reports
+        </Link>
       )}
       {backupError && (
         <p role="alert" className="mt-4 rounded-md bg-warn-tint p-2.5 text-[13px] text-warn">

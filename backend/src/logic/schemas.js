@@ -229,3 +229,7 @@ export const cashCountSchema = z.object({
 });
 export const closeDaySchema = z.object({ dayId: id, cashLeft: money, reason: optionalText() });
 export const backupDirSchema = z.object({ dir: optionalText() });
+export const reportRangeSchema = z
+  .object({ from: date('first day'), to: date('last day') })
+  .refine((r) => r.from <= r.to, 'The first day must be before the last day')
+  .refine((r) => new Date(r.to) - new Date(r.from) <= 366 * 86_400_000, 'Choose one year or less');

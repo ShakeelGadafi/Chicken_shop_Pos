@@ -26,6 +26,8 @@ export const useCashMoves = list('cash-moves', '/cash-moves');
 export const useDayEnd = list('day-end', '/day/end');
 export const useDays = list('days', '/days');
 export const useBackup = list('backup', '/backup');
+export const useReport = (from, to) =>
+  useQuery({ queryKey: ['report', from, to], queryFn: async () => (await api.get('/reports', { params: { from, to } })).data });
 export const useStatement = (customerId) =>
   useQuery({ queryKey: ['statement', customerId], queryFn: async () => (await api.get(`/customers/${customerId}/statement`)).data });
 

@@ -357,6 +357,7 @@ Closing locks the day: no edits to its bills, payments or movements after that. 
   - oldest-first allocation
   - expected cash
   - weight from amount
+- **Mini business.** `test/business.test.js` runs a shop for five days through the API and keeps separate books. Stock, costs, cash, debts and reports must match them every evening.
 - **API.** For each module, one smoke script against a throwaway database that runs the happy path end to end: open day → sell → GRN → reconcile → redo reconcile → close. Buying also covers cancelling a paid GRN (refused), then its payment, then the GRN.
 - No UI test framework. Each phase is checked by hand against its Figma screens.
 
@@ -372,7 +373,7 @@ Each phase ends usable and checked against its Figma screens.
 6. **Credit customers:** payments with oldest-first allocation, cancelling payments, statements, and the opening balances page (customers and suppliers).
 7. **Day end:** reconcile and redo, hidden cash count, close, day report, cash in and out, backup.
 8. **Home and bell:** dashboard figures, notifications.
-9. **Reports:** the list in business logic section 11.
+9. **Reports:** the list in business logic section 11. They can be read with no day open. Profit = sales − cost − wastage, without cutting loss.
 10. **Install:** NSSM service, Chrome kiosk shortcut, printer and drawer check, backup and restore test, `update.ps1`, a short owner guide.
 
 ## 13. Left to the builder
