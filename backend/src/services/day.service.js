@@ -13,13 +13,14 @@ const toDay = (d) => ({
 const include = { opener: { select: { name: true } } };
 
 export const currentDay = async () => {
+  const backupError = (await prisma.settings.findFirst())?.last_backup_error ?? null;
   const open = await prisma.day.findFirst({ where: { status: 'OPEN' }, include });
   if (open) {
     const day = toDay(open);
-    return { day, notClosed: day.businessDate < businessDate(), suggestedOpeningCash: null };
+    return { day, notClosed: day.businessDate < businessDate(), suggestedOpeningCash: null, backupError };
   }
   const last = await prisma.day.findFirst({ where: { status: 'CLOSED' }, orderBy: { id: 'desc' } });
-  return { day: null, notClosed: false, suggestedOpeningCash: last?.cash_left ?? null };
+  return { day: null, notClosed: false, suggestedOpeningCash: last?.cash_left ?? null, backupError };
 };
 
 /** For changes that are also allowed while no day is open. */

@@ -1,0 +1,211 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { CircleAlert, CircleCheck } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
+import { toast } from 'sonner';
+import { FormError } from '@/components/LoginCard';
+import { printReport } from '@/components/Receipt';
+import { Button } from '@/components/ui/button';
+import { Field, NumberInput } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { ListState } from '@/components/ui/table';
+import { api } from '@/lib/api';
+import { DENOMINATIONS, difference, enterMovesOn, keepDraft, readDraft } from '@/lib/dayEnd';
+import { amount, cents, centsText, grams, quantity, rs } from '@/lib/money';
+import { problem, useDayEnd, useSave, useSettings } from '@/lib/queries';
+import { cn, formatDate } from '@/lib/utils';
+
+const KEY = 'cash-count';
+const pieces = (text) => (/^\d{0,5}$/.test(text.trim()) ? Number(text) : null);
+
+const Check = ({ ok, warn, to, action, children }) => (
+  <li className="flex items-center gap-2.5 py-1.5">
+    {ok ? <CircleCheck size={18} className="shrink-0 text-good" aria-label="Done" /> : <CircleAlert size={18} className={cn('shrink-0', warn ? 'text-warn' : 'text-danger')} aria-label={warn ? 'Check' : 'To do'} />}
+    <span className="flex-1">{children}</span>
+    {!ok && (
+      <Link to={to} className="font-semibold whitespace-nowrap text-primary hover:underline">
+        {action}
+      </Link>
+    )}
+  </li>
+);
+
+const Figure = ({ label, value, className }) => (
+  <p className={cn('flex justify-between py-1', className)}>
+    <span>{label}</span>
+    <span className="tabular-nums">{value}</span>
+  </p>
+);
+
+export function CloseDay() {
+  const { day } = useOutletContext();
+  const queryClient = useQueryClient();
+  const state = useDayEnd();
+  const limit = cents(useSettings().data?.cashDiffLimit ?? '0');
+  const [typed, setTyped] = useState(() => readDraft(KEY, day.id)); // null: nothing typed since the last saved count
+  const [cashLeft, setCashLeft] = useState('');
+  const [reason, setReason] = useState('');
+
+  const { needsReconcile, reconcile, held, belowZero = [], count } = state.data ?? {};
+  const savedCount = Object.fromEntries(Object.entries(count?.denominations ?? {}).map(([value, n]) => [value, String(n)]));
+  const notes = typed ?? savedCount;
+  const total = DENOMINATIONS.reduce((sum, value) => sum + value * 100 * (pieces(notes[value] ?? '') ?? 0), 0);
+  const typing = (next) => {
+    keepDraft(KEY, day.id, next);
+    setTyped(next);
+  };
+
+  const counting = useSave(async () => {
+    const bad = DENOMINATIONS.find((value) => pieces(notes[value] ?? '') === null);
+    if (bad) throw problem(`Check how many Rs. ${bad} there are.`);
+    if (!DENOMINATIONS.some((value) => notes[value]?.trim())) throw problem('Enter how many of each there are. If the drawer is empty, enter 0.');
+    const denominations = Object.fromEntries(DENOMINATIONS.filter((v) => notes[v]?.trim()).map((v) => [v, pieces(notes[v])]));
+    const { data } = await api.post('/day/count', { denominations });
+    queryClient.setQueryData(['day-end'], data);
+    typing(null);
+  });
+
+  const counted = count && !count.outOfDate && !typed;
+  const off = count ? cents(count.difference) : 0;
+  const needsReason = Math.abs(off) > limit;
+  const waiting = (needsReconcile && !reconcile) || held > 0;
+  const left = cents(cashLeft);
+
+  const closing = useSave(async () => {
+    if (needsReason && !reason.trim()) throw problem('Enter the reason for the difference.');
+    if (left === null || left < 0) throw problem('Enter how much cash stays in the drawer.');
+    if (left > cents(count.counted)) throw problem(`Only ${rs(cents(count.counted))} was counted.`);
+    try {
+      const { data } = await api.post('/day/close', { dayId: day.id, cashLeft: centsText(left), reason: needsReason ? reason : '' });
+      printReport(data);
+      toast.success(`${formatDate(day.businessDate)} is closed. ${rs(cents(data.taken))} was taken out of the drawer.`, { duration: 15_000 });
+    } catch (err) {
+      if (!err.response) throw problem('No answer from the server. Press Close again: it will not be closed twice.');
+      if (err.response.data?.code !== 'DAY_CLOSED') {
+        state.refetch();
+        throw err;
+      }
+      toast.success('This day is already closed.');
+    }
+    await queryClient.invalidateQueries({ queryKey: ['day'] });
+  });
+
+  return (
+    <ListState query={state} isEmpty={false}>
+      <div className="grid min-h-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)] divide-x divide-line">
+        <form
+          noValidate
+          onKeyDown={enterMovesOn}
+          onSubmit={(event) => {
+            event.preventDefault();
+            counting.save();
+          }}
+          className="p-5"
+        >
+          <h2 className="mb-1 text-base font-bold">1. Count the cash</h2>
+          <p className="mb-3 text-[13px] text-muted">How many of each are in the drawer? You will see what was expected after saving.</p>
+          <div className="space-y-1.5">
+            {DENOMINATIONS.map((value) => {
+              const n = pieces(notes[value] ?? '');
+              return (
+                <label key={value} className="grid grid-cols-[72px_96px_1fr] items-center gap-3">
+                  <span className="text-right font-semibold tabular-nums">{value.toLocaleString('en')}</span>
+                  <NumberInput
+                    aria-label={`How many Rs. ${value}`}
+                    inputMode="numeric"
+                    value={notes[value] ?? ''}
+                    onChange={(e) => {
+                      typing({ ...notes, [value]: e.target.value });
+                      counting.setError('');
+                    }}
+                    className="h-9"
+                  />
+                  <span className="text-right text-muted tabular-nums">{n ? amount(value * n * 100) : ''}</span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="mt-3 flex justify-between border-t border-line pt-3 text-lg font-bold">
+            <span>Total</span>
+            <span className="tabular-nums">{rs(total)}</span>
+          </p>
+          <FormError>{counting.error}</FormError>
+          <Button type="submit" size="lg" className="w-full" variant={counted ? 'outline' : 'primary'} disabled={counting.busy || Boolean(counted)}>
+            {counted ? 'Count saved' : count ? 'Save new count' : 'Save count'}
+          </Button>
+        </form>
+
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            closing.save();
+          }}
+          className="space-y-5 p-5"
+        >
+          <section>
+            <h2 className="mb-1 text-base font-bold">2. Check</h2>
+            <ul>
+              {needsReconcile && (
+                <Check ok={Boolean(reconcile)} to="/day-end" action="Weigh now">
+                  {reconcile ? `Chicken weighed. Loss ${quantity(grams(reconcile.loss), 'KG')}${reconcile.lossPct ? `, ${reconcile.lossPct}%` : ''}` : 'The chicken is not weighed yet'}
+                </Check>
+              )}
+              <Check ok={!held} to="/bills/held" action="See bills">
+                {held ? `${held} ${held === 1 ? 'bill is' : 'bills are'} still on hold` : 'No bills on hold'}
+              </Check>
+              {belowZero.length > 0 && (
+                <Check warn to="/stock/count" action="Count stock">
+                  Stock is below zero: {belowZero.map((i) => `${i.name} (${quantity(grams(i.stockQty), i.unit)})`).join(', ')}. You can still close.
+                </Check>
+              )}
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="mb-1 text-base font-bold">3. Close</h2>
+            {!counted && (
+              <p className={count?.outOfDate ? 'rounded-md bg-warn-tint p-2.5 text-warn' : 'text-muted'}>
+                {count?.outOfDate && !typed ? 'Cash moved in or out after the count. Count the drawer again.' : 'Save the cash count first.'}
+              </p>
+            )}
+            {counted && (
+              <div className="space-y-3">
+                <div>
+                  <Figure label="Expected" value={rs(cents(count.expected))} />
+                  <Figure label="Counted" value={rs(cents(count.counted))} />
+                  <Figure label="Difference" value={off ? `Rs. ${difference(off)}` : 'None'} className={cn('text-base font-bold', off ? (needsReason ? 'text-danger' : 'text-warn') : 'text-good')} />
+                </div>
+                {needsReason && (
+                  <Field label="Reason for the difference">
+                    <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} autoComplete="off" />
+                  </Field>
+                )}
+                <Field
+                  label="Cash to leave in the drawer for tomorrow (Rs.)"
+                  hint={left !== null && left >= 0 && left <= cents(count.counted) ? `Take out ${rs(cents(count.counted) - left)}` : 'The rest is taken out'}
+                >
+                  <NumberInput
+                    value={cashLeft}
+                    onChange={(e) => {
+                      setCashLeft(e.target.value);
+                      closing.setError('');
+                    }}
+                    className="text-lg font-semibold"
+                  />
+                </Field>
+              </div>
+            )}
+          </section>
+          <div>
+            <FormError>{closing.error}</FormError>
+            <Button type="submit" size="lg" className="w-full" disabled={!counted || waiting || closing.busy}>
+              Close {formatDate(day.businessDate)}
+            </Button>
+            <p className="mt-2 text-xs text-muted">The day report is printed and the data is backed up. A closed day cannot be opened again.</p>
+          </div>
+        </form>
+      </div>
+    </ListState>
+  );
+}

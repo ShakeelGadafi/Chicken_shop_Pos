@@ -1,0 +1,94 @@
+import { amount, cents, grams, quantity } from '@/lib/money';
+import { formatDate, formatTime } from '@/lib/utils';
+
+export const DENOMINATIONS = [5000, 2000, 1000, 500, 100, 50, 20, 10, 5, 2, 1];
+
+const kg = (text) => quantity(grams(text), 'KG');
+/** "Rs. 50 short" is easier to read than "-50.00" */
+export const difference = (value) => (value ? `${amount(Math.abs(value))} ${value < 0 ? 'short' : 'extra'}` : 'None');
+
+/** The day report as groups of [label, value, strong], for the screen and for paper. */
+export const reportGroups = (r) => {
+  const d = r.drawer;
+  const rs = (text) => amount(cents(text));
+  const minus = (text) => (cents(text) ? `-${rs(text)}` : rs(text));
+  return [
+    [
+      'Sales',
+      [
+        ['Cash', rs(r.sales.cash)],
+        ['Card', rs(r.sales.card)],
+        ['Credit', rs(r.sales.credit)],
+        [`Total, ${r.bills} ${r.bills === 1 ? 'bill' : 'bills'}`, rs(r.sales.total), true],
+        ['Discounts given', rs(r.discount)],
+        [`Cancelled (${r.cancelledBills})`, rs(r.cancelledTotal)],
+      ],
+    ],
+    [
+      'Credit customers',
+      [
+        ['New credit', rs(r.creditGiven)],
+        ['Payments received', rs(r.customerPayments)],
+      ],
+    ],
+    [
+      'Cash drawer',
+      [
+        ['Opening cash', rs(d.opening)],
+        ['Cash sales', rs(d.cashBills)],
+        ['Paid now on credit bills', rs(d.paidNow)],
+        ['Customer payments', rs(d.customerPayments)],
+        ['Cash in', rs(d.cashIn)],
+        ['Cash out', minus(d.cashOut)],
+        ['Paid to suppliers', minus(d.supplierPayments)],
+        ['Expected', rs(d.expected), true],
+        ['Counted', rs(r.counted), true],
+        ['Difference', difference(cents(r.difference)), true],
+        ...(r.differenceReason ? [[`Reason: ${r.differenceReason}`, '']] : []),
+        ['Left in drawer', rs(r.cashLeft)],
+        ['Taken out', rs(r.taken)],
+      ],
+    ],
+    ...(r.chicken
+      ? [
+          [
+            'Chicken',
+            [
+              ['Whole chicken used', kg(r.chicken.used)],
+              ['Parts made', kg(r.chicken.made)],
+              [`Cutting loss${r.chicken.lossPct ? ` (${r.chicken.lossPct}%)` : ''}`, kg(r.chicken.loss), true],
+            ],
+          ],
+        ]
+      : []),
+    [
+      'Day',
+      [
+        ['Opened', `${formatDate(r.openedAt)} ${formatTime(r.openedAt)}`],
+        ['Opened by', r.openedBy],
+        ['Closed', `${formatDate(r.closedAt)} ${formatTime(r.closedAt)}`],
+        ['Closed by', r.closedBy],
+      ],
+    ],
+  ];
+};
+
+/** Typed figures are kept in the tab for this day, so serving a customer half way does not lose them. */
+export const readDraft = (key, dayId) => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    return saved?.dayId === dayId ? saved.values : null;
+  } catch {
+    return null;
+  }
+};
+export const keepDraft = (key, dayId, values) =>
+  values ? sessionStorage.setItem(key, JSON.stringify({ dayId, values })) : sessionStorage.removeItem(key);
+
+/** Enter goes to the next box instead of saving half a count. */
+export const enterMovesOn = (event) => {
+  if (event.key !== 'Enter' || event.target.tagName !== 'INPUT') return;
+  event.preventDefault();
+  const boxes = [...event.currentTarget.querySelectorAll('input:not(:disabled), button[type=submit]:not(:disabled)')];
+  boxes[boxes.indexOf(event.target) + 1]?.focus();
+};

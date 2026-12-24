@@ -18,7 +18,6 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { OwnerPinDialog } from '@/components/OwnerPinDialog';
-import { ReceiptPrinter } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
 import { cn, formatDate, formatTime, initials } from '@/lib/utils';
 
@@ -87,7 +86,17 @@ const links = [
       ['/customers/payments', 'Payments'],
     ],
   },
-  { label: 'Day end', icon: Banknote },
+  {
+    label: 'Day end',
+    icon: Banknote,
+    to: '/day-end',
+    tabs: [
+      ['/day-end', 'Chicken'],
+      ['/day-end/cash', 'Cash in/out'],
+      ['/day-end/close', 'Close day'],
+      ['/day-end/past', 'Past days'],
+    ],
+  },
   { label: 'Reports', icon: ChartColumn },
 ];
 const settings = {
@@ -98,6 +107,7 @@ const settings = {
     ['/settings', 'Shop'],
     ['/settings/users', 'Users'],
     ['/settings/activity', 'Activity log'],
+    ['/settings/backup', 'Backup'],
   ],
 };
 
@@ -146,7 +156,7 @@ function Clock() {
 
 export function Shell({ current }) {
   const { user, logout } = useAuth();
-  const { day, notClosed } = current;
+  const { day, notClosed, backupError } = current;
   const { pathname } = useLocation();
   const page = [...links, settings].find((link) => link.to && (link.to === pathname || pathname.startsWith(`${link.to}/`)));
 
@@ -166,7 +176,7 @@ export function Shell({ current }) {
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
-          <h1 className="text-lg font-bold">{page?.label}</h1>
+          <h1 className="text-lg font-bold whitespace-nowrap">{page?.label}</h1>
           <nav aria-label={page?.label} className="mr-auto flex h-full gap-1 pl-3">
             {page?.tabs?.map(([to, label]) => (
               <NavLink
@@ -200,6 +210,13 @@ export function Shell({ current }) {
           </p>
         )}
 
+        {backupError && (
+          <p role="alert" className="flex items-center gap-2 bg-warn-tint px-4 py-2.5 font-medium text-warn">
+            <TriangleAlert size={16} aria-hidden />
+            The last backup did not work. The owner can check it in Settings, Backup.
+          </p>
+        )}
+
         <main key={pathname} className="min-h-0 flex-1 overflow-auto">
           <Outlet context={current} />
         </main>
@@ -213,7 +230,6 @@ export function Shell({ current }) {
         </footer>
       </div>
       <OwnerPinDialog />
-      <ReceiptPrinter />
     </div>
   );
 }

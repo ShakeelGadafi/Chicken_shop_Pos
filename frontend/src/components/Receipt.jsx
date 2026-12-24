@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useItems, useSettings } from '@/lib/queries';
+import { reportGroups } from '@/lib/dayEnd';
 import { billName, orderTotal } from '@/lib/buying';
 import { amount, cents, grams, lineCents, lineQuantity, quantity } from '@/lib/money';
 import { formatDate, formatTime } from '@/lib/utils';
@@ -11,6 +12,7 @@ export const printReceipt = (bill, { copy = false } = {}) => show({ bill, copy }
 export const printPayment = (payment, { copy = false } = {}) => show({ payment, copy });
 export const printStatement = (statement) => show({ statement });
 export const printOrder = (order) => show({ order });
+export const printReport = (report, { copy = false } = {}) => show({ report, copy });
 
 const Line = ({ label, value, strong }) => (
   <p className={strong ? 'mt-1 flex justify-between text-[16px] font-bold' : 'flex justify-between'}>
@@ -107,6 +109,22 @@ const StatementLines = ({ statement }) => (
   </>
 );
 
+const ReportLines = ({ report, copy }) => (
+  <>
+    <Line strong label={`Day report${copy ? ' (copy)' : ''}`} />
+    <Line label={formatDate(report.businessDate)} />
+    {reportGroups(report).map(([title, rows]) => (
+      <div key={title}>
+        <hr />
+        <p className="font-bold">{title}</p>
+        {rows.map(([label, value, strong]) => (
+          <Line key={label} label={label} value={value} strong={strong} />
+        ))}
+      </div>
+    ))}
+  </>
+);
+
 /** Sits outside the app and is only visible on paper (see "print" in index.css). */
 export function ReceiptPrinter() {
   const settings = useSettings();
@@ -122,7 +140,7 @@ export function ReceiptPrinter() {
   }, [job]);
 
   if (!job || !settings.data) return null;
-  const { bill, copy, order, payment, statement } = job;
+  const { bill, copy, order, payment, statement, report } = job;
   const shop = settings.data;
   const byId = new Map(items.data?.map((i) => [i.id, i]));
 
@@ -137,9 +155,10 @@ export function ReceiptPrinter() {
       {order && <OrderLines order={order} items={byId} />}
       {payment && <PaymentLines payment={payment} copy={copy} />}
       {statement && <StatementLines statement={statement} />}
+      {report && <ReportLines report={report} copy={copy} />}
       {bill && <BillLines bill={bill} copy={copy} items={byId} />}
       <hr />
-      {!order && <p className="text-center">{shop.receiptFooter}</p>}
+      {!order && !report && <p className="text-center">{shop.receiptFooter}</p>}
     </div>,
     document.body,
   );

@@ -21,6 +21,11 @@ export const useSupplierBills = list('supplier-bills', '/supplier-bills');
 export const useSupplierPayments = list('supplier-payments', '/supplier-payments');
 export const useCustomerPayments = list('customer-payments', '/customer-payments');
 export const useOpeningBalances = list('opening-balances', '/opening-balances');
+export const useReconcile = list('reconcile', '/reconcile');
+export const useCashMoves = list('cash-moves', '/cash-moves');
+export const useDayEnd = list('day-end', '/day/end');
+export const useDays = list('days', '/days');
+export const useBackup = list('backup', '/backup');
 export const useStatement = (customerId) =>
   useQuery({ queryKey: ['statement', customerId], queryFn: async () => (await api.get(`/customers/${customerId}/statement`)).data });
 
@@ -31,6 +36,8 @@ const useRefresh = (keys) => {
 const STOCK = ['items', 'batches', 'wastage', 'movements'];
 /** After stock was changed on a stock screen. */
 export const useStockRefresh = () => useRefresh(STOCK);
+/** After the chicken was weighed. */
+export const useReconcileRefresh = () => useRefresh([...STOCK, 'reconcile']);
 /** After an order, a delivery or a supplier payment was saved or cancelled. */
 export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'supplier-bills', 'supplier-payments']);
 /** After a payment or an opening balance was saved or cancelled. */

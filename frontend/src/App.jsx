@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
+import { ReceiptPrinter } from '@/components/Receipt';
 import { Shell } from '@/components/Shell';
 import { Waiting } from '@/components/Waiting';
 import { api } from '@/lib/api';
 import { ActivityLog } from '@/pages/ActivityLog';
+import { BackupSettings } from '@/pages/BackupSettings';
 import { Billing } from '@/pages/billing/Billing';
 import { Bills } from '@/pages/Bills';
 import { Deliveries } from '@/pages/buying/Deliveries';
@@ -13,6 +15,10 @@ import { Orders } from '@/pages/buying/Orders';
 import { Categories } from '@/pages/Categories';
 import { Customers } from '@/pages/Customers';
 import { DailyPrices } from '@/pages/DailyPrices';
+import { CashMoves } from '@/pages/day-end/CashMoves';
+import { CloseDay } from '@/pages/day-end/CloseDay';
+import { PastDays } from '@/pages/day-end/PastDays';
+import { WeighChicken } from '@/pages/day-end/WeighChicken';
 import { Home } from '@/pages/Home';
 import { Items } from '@/pages/Items';
 import { Login } from '@/pages/Login';
@@ -32,7 +38,7 @@ import { Users } from '@/pages/Users';
 function Shop() {
   const current = useQuery({ queryKey: ['day'], queryFn: async () => (await api.get('/day/current')).data });
   if (!current.data) return <Waiting error={current.error} onRetry={current.refetch} />;
-  if (!current.data.day) return <OpenDay suggestedOpeningCash={current.data.suggestedOpeningCash} />;
+  if (!current.data.day) return <OpenDay {...current.data} />;
   return (
     <Routes>
       <Route element={<Shell current={current.data} />}>
@@ -59,9 +65,14 @@ function Shop() {
         <Route path="customers/payments" element={<Payments kind="customer" />} />
         <Route path="customers/opening" element={<OpeningBalances type="customer" />} />
         <Route path="customers" element={<Customers />} />
+        <Route path="day-end" element={<WeighChicken />} />
+        <Route path="day-end/cash" element={<CashMoves />} />
+        <Route path="day-end/close" element={<CloseDay />} />
+        <Route path="day-end/past" element={<PastDays />} />
         <Route path="settings" element={<ShopSettings />} />
         <Route path="settings/users" element={<Users />} />
         <Route path="settings/activity" element={<ActivityLog />} />
+        <Route path="settings/backup" element={<BackupSettings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
@@ -73,5 +84,12 @@ export function App() {
   if (deviceLocked) return <Unlock />;
   if (status === 'loading') return <Waiting />;
   if (status === 'offline') return <Waiting error={{}} onRetry={retry} />;
-  return user ? <Shop key={user.id} /> : <Login />;
+  if (!user) return <Login />;
+  // Outside Shop, so the day report still prints while the day is being closed.
+  return (
+    <>
+      <Shop key={user.id} />
+      <ReceiptPrinter />
+    </>
+  );
 }

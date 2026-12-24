@@ -52,7 +52,7 @@ const makeUser = async (name, role, pin, permissions = []) =>
 /** Plain deletes, children first: truncating rewrites every related table and takes seconds per test. */
 export const reset = async () => {
   for (const model of [
-    'activityLog', 'refreshToken', 'stockMovement', 'batch', 'cashMove',
+    'activityLog', 'refreshToken', 'reconcileLine', 'reconcile', 'stockMovement', 'batch', 'cashMove',
     'supplierPaymentAlloc', 'supplierPayment', 'supplierBill', 'grnLine', 'grn', 'poLine', 'purchaseOrder',
     'customerPaymentAlloc', 'customerPayment', 'billLine', 'bill', 'customer', 'supplier', 'day',
   ]) {

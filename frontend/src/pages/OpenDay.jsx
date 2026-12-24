@@ -1,15 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { Printer } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { FormError, LoginCard } from '@/components/LoginCard';
+import { printReport } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
+import { useDays } from '@/lib/queries';
 import { errorMessage, formatDate } from '@/lib/utils';
 
-export function OpenDay({ suggestedOpeningCash }) {
+export function OpenDay({ suggestedOpeningCash, backupError }) {
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
+  const last = useDays().data?.[0];
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -60,6 +64,17 @@ export function OpenDay({ suggestedOpeningCash }) {
           </Button>
         </div>
       </form>
+      {last && (
+        <Button variant="outline" className="mt-4 w-full" onClick={() => printReport(last.report, { copy: true })}>
+          <Printer size={16} aria-hidden />
+          Print the report of {formatDate(last.report.businessDate)}
+        </Button>
+      )}
+      {backupError && (
+        <p role="alert" className="mt-4 rounded-md bg-warn-tint p-2.5 text-[13px] text-warn">
+          The last backup did not work. Check the USB drive. The owner can try again in Settings, Backup after opening the day.
+        </p>
+      )}
     </LoginCard>
   );
 }

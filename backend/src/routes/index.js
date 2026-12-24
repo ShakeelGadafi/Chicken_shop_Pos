@@ -13,6 +13,7 @@ import { createOverride } from '../services/override.service.js';
 import { billing } from './bills.js';
 import { buying } from './buying.js';
 import { credit } from './credit.js';
+import { closing } from './day-end.js';
 import { setup } from './setup.js';
 import { stock } from './stock.js';
 
@@ -58,3 +59,4 @@ api.use(billing);
 api.use(stock);
 api.use(buying);
 api.use(credit);
+api.use(closing);

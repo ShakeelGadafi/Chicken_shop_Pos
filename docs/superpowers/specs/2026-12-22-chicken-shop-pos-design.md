@@ -60,7 +60,7 @@ It has to:
 frontend/          React app (Vite), own package.json and .env. Build output: frontend/dist
 backend/           own package.json and .env
   prisma/          schema.prisma, migrations, seed.js
-  scripts/         dev-db.js, install-service.ps1, start-kiosk.bat, restore.ps1
+  scripts/         dev-db.js, install-service.ps1, start-kiosk.bat, restore.js
   src/
     app.js         express app: helmet, cors, json, /api routes, built frontend, /photos
     server.js      listen on 127.0.0.1:4000
@@ -80,7 +80,7 @@ docs/
 - Frontend on Vercel, backend on Render, PostgreSQL on Neon, as CrediFlow v2 is. The hosted app needs the internet; the shop PC setup (5b) does not. They are the same code with different `.env` files.
 - A 4-digit PIN is not enough on the internet. Each computer enters a **shop password** once (`SHOP_PASSWORD`, 12+ characters, required when hosted). Before that the backend gives nothing, not even staff names. Changing it locks every computer again.
 - Only one backend process may run: pending owner PIN approvals are kept in memory.
-- Still to decide before their stages: backups (a hosted server cannot write to a USB drive).
+- Backups to a USB drive run only on the shop PC. A hosted database is backed up by its host.
 
 ### 5b. On the shop PC (works offline; owner, 2026-12-24)
 
@@ -115,7 +115,7 @@ The backend serves the built frontend (`FRONTEND_DIST`) and listens on this PC o
 | ItemPhoto | item_id, data (JPEG) | One per item. |
 | PriceChange | item_id, price, user_id, at | One row for each new selling price. Gives the price history and "yesterday". |
 | Batch | item_id, grn_line_id (null when it came from a count), expiry_date, qty_in, qty_left | Only for items that track expiry. `qty_left` equals the sum of its movements, and an item's batches never add up to more than its stock. |
-| Day | business_date, status OPEN/CLOSED, opening_cash, opened_by, closed_by, expected_cash, counted_cash, first_counted_cash, denominations JSON, difference, difference_reason, cash_left | A partial unique index allows only one OPEN day. |
+| Day | business_date, status OPEN/CLOSED, opening_cash, opened_by, closed_by, expected_cash, counted_cash, first_counted_cash, denominations JSON, difference, difference_reason, cash_left, report JSON (the day report as it was at closing) | A partial unique index allows only one OPEN day. |
 | Bill | kind SALE/OPENING, bill_no (unique, next number taken while the open day row is locked, so there are no gaps; null for OPENING), request_id (unique, so a retry never saves a sale twice), day_id (null for OPENING), status HELD/PAID/CANCELLED/DISCARDED, customer_id, subtotal, discount, rounding, total, method CASH/CARD/CREDIT, cash_received, change_given, paid_now, credit_amount, credit_paid, credit_status UNPAID/PARTIAL/PAID, due_date, created_by, cancelled_by, cancel_reason | A held bill gets its number when it is created. Deleting a held bill sets DISCARDED with a reason; the row and number stay. |
 | BillLine | bill_id, item_id, name (snapshot), qty, unit_price, original_price (set when changed), line_total, cost_at_sale | |
 | Customer | name, phone, address, credit_limit, credit_days, can_buy_on_credit | |
@@ -125,7 +125,7 @@ The backend serves the built frontend (`FRONTEND_DIST`) and listens on this PC o
 | Grn + GrnLine | request_id (unique, so a retry never receives twice), grn_no, supplier_id, po_id, invoice_no, received_date, day_id, total, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason; line: item_id, qty, unit_cost, expiry_date | |
 | SupplierBill | kind GRN/OPENING, grn_id (null for OPENING), supplier_id, amount, paid_amount, owed_from, due_date, note, status UNPAID/PARTIAL/PAID/CANCELLED | One per GRN, or an opening balance. |
 | SupplierPayment + SupplierPaymentAlloc | request_id (unique, so a retry never pays twice), supplier_id, amount, method CASH/BANK/CHEQUE, cheque_no, cheque_date, from_drawer, day_id, user_id, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason | |
-| CashMove | day_id, direction IN/OUT, reason CHANGE/ICE/TRANSPORT/PAYMENT_CANCELLED/OTHER, amount, note, user_id | Cash in and cash out. |
+| CashMove | request_id, day_id, direction IN/OUT, reason CHANGE/ICE/TRANSPORT/PAYMENT_CANCELLED/OTHER, amount, note, user_id | Cash in and cash out. |
 | Reconcile + ReconcileLine | day_id, whole_used, parts_made, loss_kg, loss_pct, loss_value, override_by, override_reason, replaced_at; line: item_id, system_qty, weighed_qty, diff, cost_before, cost_per_kg | One current per day (`replaced_at` null). A redo keeps the old row. |
 | ActivityLog | at, user_id, action, summary, details JSON, allowed_by | Written for the events listed in business logic section 3, and every owner override. |
 
@@ -251,6 +251,7 @@ Orders, deliveries and supplier bills show costs, so only people who can receive
 Both write an ActivityLog row and never touch a closed day's stored figures.
 
 **Reconcile** (business logic section 5)
+- Every chicken item needs a weight; 0 means none is left. When the weights do not add up, part costs stay as they are.
 - `used = whole.stock_qty − weighed_whole`
 - `made[i] = weighed[i] − part[i].stock_qty`
 - `loss = used − Σ made`
@@ -286,7 +287,7 @@ Cancelled bills count nowhere, because their cash went straight back to the cust
 **Day close**, in this order:
 1. Reconcile done (required).
 2. No HELD bills (required: release or pay them first).
-3. Cash counted by denomination. The API does not return expected cash for the open day until a count is saved. The first count is kept in `first_counted_cash`; recounts are logged.
+3. Cash counted by denomination. The API does not return expected cash for the open day until a count is saved. The first count is kept in `first_counted_cash`; recounts are logged. If cash moves after the count, it must be counted again before closing.
 4. The difference is always stored. A reason is required when it is more than `cash_diff_limit` either way.
 5. `cash_left` entered.
 6. Close needs `money.close_day` or the owner PIN.
@@ -343,7 +344,7 @@ Closing locks the day: no edits to its bills, payments or movements after that. 
 - After a day close commits, the server runs `pg_dump -Fc` to `backup_dir`, a USB drive.
 - Write to a temporary name and rename when complete. Only then delete database copies beyond the newest 30.
 - A failure never undoes or blocks the close. It sets `last_backup_error`, is logged, and shows in the bell until a backup succeeds.
-- `backend/scripts/restore.ps1` restores a chosen copy. A restore into a spare database is tested at install.
+- `npm run restore -- "<file>" <new database>` restores a chosen copy, always into a new database. A restore into a spare database is tested at install.
 - The copy holds customer names, phones and debts, so the owner guide says to keep the USB drive safe.
 
 ## 11. Testing

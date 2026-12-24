@@ -55,7 +55,7 @@ export const takeBack = async (tx, itemId, qty, batchId, entry) => {
   return move(tx, itemId, minus(takeFrom([...own, undated, ...others], qty)), entry);
 };
 
-const findItem = async (tx, id, stockSeen) => {
+export const findItem = async (tx, id, stockSeen) => {
   const item = await tx.item.findUnique({ where: { id } });
   if (!item) throw new AppError(404, 'NOT_FOUND', 'This item no longer exists.');
   if (!item.stock_qty.equals(stockSeen)) {
@@ -162,9 +162,9 @@ export const listBatches = async () => {
 };
 
 /** The newest movements, of one item or of all. */
-export const listMovements = async (user, { itemId, type, since } = {}) => {
+export const listMovements = async (user, { itemId, type, since, where } = {}) => {
   const rows = await prisma.stockMovement.findMany({
-    where: { item_id: itemId, type, created_at: since && { gte: since } },
+    where: { item_id: itemId, type, created_at: since && { gte: since }, ...where },
     orderBy: { id: 'desc' },
     take: itemId ? 50 : 1000,
     include: { user: { select: { name: true } }, batch: { select: { expiry_date: true } } },
@@ -191,4 +191,11 @@ export const listMovements = async (user, { itemId, type, since } = {}) => {
   }));
 };
 
-export const listWastage = (user) => listMovements(user, { type: 'WASTAGE', since: new Date(Date.now() - 30 * 86_400_000) });
+export const listWastage = async (user) => {
+  const since = new Date(Date.now() - 30 * 86_400_000);
+  // Cutting loss of a reconcile that was done again no longer counts.
+  const replaced = await prisma.reconcile.findMany({ where: { replaced_at: { gte: since } }, select: { id: true } });
+  // Only cutting loss has a ref_id. Asked as OR, because "not in" alone would also drop rows without one.
+  const where = { OR: [{ ref_id: null }, { ref_id: { notIn: replaced.map((r) => r.id) } }] };
+  return listMovements(user, { type: 'WASTAGE', since, where });
+};

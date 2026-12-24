@@ -108,7 +108,7 @@ test('a day left open is kept and flagged; closing cash is suggested next time',
   assert.equal((await call('GET', '/day/current', { token })).body.notClosed, true);
   assert.equal((await call('POST', '/day/open', { token, body: { openingCash: '1' } })).status, 409);
   await prisma.day.update({ where: { id: old.id }, data: { status: 'CLOSED', cash_left: '3000' } });
-  assert.deepEqual((await call('GET', '/day/current', { token })).body, { day: null, notClosed: false, suggestedOpeningCash: '3000' });
+  assert.deepEqual((await call('GET', '/day/current', { token })).body, { day: null, notClosed: false, suggestedOpeningCash: '3000', backupError: null });
 });
 
 test('the business date follows Colombo, not UTC', () => {

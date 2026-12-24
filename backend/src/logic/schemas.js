@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DENOMINATIONS } from './cash.js';
 import { PERMISSIONS } from './permissions.js';
 import { WASTAGE_REASONS } from './stock.js';
 
@@ -205,3 +206,26 @@ export const partyTypeSchema = z.enum(['customer', 'supplier']);
 const balance = { amount: paidAmount, owedFrom: date('date it was owed from'), note: optionalText() };
 export const editBalanceSchema = z.object(balance);
 export const openingBalanceSchema = z.object({ type: partyTypeSchema, partyId: id, ...balance });
+
+export const reconcileSchema = z.object({
+  items: z
+    .array(z.object({ itemId: id, stockQty: stockSeen, weighed: quantity }))
+    .min(1, 'Weigh the chicken first')
+    .max(200)
+    .refine((items) => new Set(items.map((i) => i.itemId)).size === items.length, 'An item is there twice'),
+  reason: optionalText(),
+});
+export const cashMoveSchema = z
+  .object({
+    requestId: z.uuid(),
+    direction: z.enum(['IN', 'OUT']),
+    reason: z.enum(['CHANGE', 'ICE', 'TRANSPORT', 'OTHER'], 'Choose a reason'),
+    amount: paidAmount,
+    note: optionalText(),
+  })
+  .refine((m) => m.reason !== 'OTHER' || m.note, 'Write a note to say what it was for');
+export const cashCountSchema = z.object({
+  denominations: z.partialRecord(z.enum(DENOMINATIONS.map(String)), z.number().int('Enter whole numbers').min(0).max(100_000)),
+});
+export const closeDaySchema = z.object({ dayId: id, cashLeft: money, reason: optionalText() });
+export const backupDirSchema = z.object({ dir: optionalText() });

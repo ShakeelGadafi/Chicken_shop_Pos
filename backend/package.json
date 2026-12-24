@@ -15,6 +15,7 @@
     "start": "node src/server.js",
     "build": "prisma migrate deploy",
     "postinstall": "prisma generate",
+    "restore": "node scripts/restore.js",
     "test": "node test/run.js"
   },
   "dependencies": {
