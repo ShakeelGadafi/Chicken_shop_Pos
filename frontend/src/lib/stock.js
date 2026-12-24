@@ -35,5 +35,5 @@ const TYPES = {
   ADJUST: 'Stock count',
 };
 export const movementText = (m) =>
-  [TYPES[m.type], m.billNo && `B-${m.billNo}`, m.reason !== TYPES[m.type] && m.reason, m.note].filter(Boolean).join(', ');
+  [TYPES[m.type], m.billNo && `B-${m.billNo}`, m.grnNo && `GRN-${m.grnNo}`, m.reason !== TYPES[m.type] && m.reason, m.note].filter(Boolean).join(', ');
 export const dateText = (date) => (date ? formatDate(date) : 'No date');

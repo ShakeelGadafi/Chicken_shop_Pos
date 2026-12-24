@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { prisma } from '../src/config/prisma.js';
 import { quantityText, takeFrom } from '../src/logic/stock.js';
-import { call, login, reset, start, stop, withOwnerPin } from './helpers.js';
+import { call, checkStock, login, reset, start, stop, withOwnerPin } from './helpers.js';
 
 let token, asOwner, bread, leg;
 before(start);
@@ -19,22 +19,10 @@ beforeEach(async () => {
   await call('POST', '/day/open', { token, body: { openingCash: '0' } });
 });
 
-// After every test: the balance is the sum of the ledger, and batches agree with their movements and fit in the stock.
-const check = async () => {
-  for (const item of await prisma.item.findMany({ include: { movements: true, batches: true } })) {
-    const sum = (rows, key) => rows.reduce((n, r) => n + Number(r[key]), 0).toFixed(3);
-    assert.equal(sum(item.movements, 'qty'), Number(item.stock_qty).toFixed(3), `${item.name} ledger`);
-    for (const b of item.batches) {
-      assert.equal(sum(item.movements.filter((m) => m.batch_id === b.id), 'qty'), Number(b.qty_left).toFixed(3), `${item.name} batch`);
-      assert.ok(Number(b.qty_left) >= 0);
-    }
-    assert.ok(Number(sum(item.batches, 'qty_left')) <= Math.max(0, Number(item.stock_qty)), `${item.name} batches over stock`);
-  }
-};
 const it = (name, fn) =>
   test(name, async () => {
     await fn();
-    await check();
+    await checkStock();
   });
 
 const SOON = '2027-01-02';
@@ -95,7 +83,7 @@ it('sold below zero, then cancelled out of order: batches never pass the stock',
   assert.equal(await seen(bread), '-3');
   await cancel(first);
   assert.deepEqual([await seen(bread), await dates()], ['1', { [SOON]: '1' }]);
-  await check();
+  await checkStock();
   await cancel(second);
   assert.equal(await seen(bread), '4');
 });

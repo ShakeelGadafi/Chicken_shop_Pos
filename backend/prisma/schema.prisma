@@ -161,23 +161,23 @@ model RefreshToken {
 }
 
 model Settings {
-  id                       Int       @id @default(1)
-  shop_name                String
-  address                  String    @default("")
-  phone                    String    @default("")
-  receipt_footer           String    @default("")
-  print_after_sale         Boolean   @default(true)
-  open_drawer_after_cash   Boolean   @default(true)
-  whole_chicken_item_id    Int?
-  whole_chicken_item       Item?     @relation(fields: [whole_chicken_item_id], references: [id])
-  normal_loss_pct          Decimal   @default(10) @db.Decimal(5, 2)
-  loss_warn_points         Decimal   @default(3) @db.Decimal(5, 2)
-  loss_pin_points          Decimal   @default(5) @db.Decimal(5, 2)
-  cash_diff_limit          Decimal   @default(50) @db.Decimal(12, 2)
-  backup_dir               String    @default("")
-  last_backup_at           DateTime? @db.Timestamptz(3)
-  last_backup_error        String?
-  created_at               DateTime  @default(now()) @db.Timestamptz(3)
+  id                     Int       @id @default(1)
+  shop_name              String
+  address                String    @default("")
+  phone                  String    @default("")
+  receipt_footer         String    @default("")
+  print_after_sale       Boolean   @default(true)
+  open_drawer_after_cash Boolean   @default(true)
+  whole_chicken_item_id  Int?
+  whole_chicken_item     Item?     @relation(fields: [whole_chicken_item_id], references: [id])
+  normal_loss_pct        Decimal   @default(10) @db.Decimal(5, 2)
+  loss_warn_points       Decimal   @default(3) @db.Decimal(5, 2)
+  loss_pin_points        Decimal   @default(5) @db.Decimal(5, 2)
+  cash_diff_limit        Decimal   @default(50) @db.Decimal(12, 2)
+  backup_dir             String    @default("")
+  last_backup_at         DateTime? @db.Timestamptz(3)
+  last_backup_error      String?
+  created_at             DateTime  @default(now()) @db.Timestamptz(3)
 }
 
 model Category {
@@ -263,15 +263,15 @@ model StockMovement {
 }
 
 model Batch {
-  id          Int       @id @default(autoincrement())
+  id          Int             @id @default(autoincrement())
   item_id     Int
   grn_line_id Int?
-  expiry_date DateTime  @db.Date
-  qty_in      Decimal   @db.Decimal(12, 3)
-  qty_left    Decimal   @db.Decimal(12, 3)
-  created_at  DateTime  @default(now()) @db.Timestamptz(3)
-  item        Item      @relation(fields: [item_id], references: [id])
-  grn_line    GrnLine?  @relation(fields: [grn_line_id], references: [id])
+  expiry_date DateTime        @db.Date
+  qty_in      Decimal         @db.Decimal(12, 3)
+  qty_left    Decimal         @db.Decimal(12, 3)
+  created_at  DateTime        @default(now()) @db.Timestamptz(3)
+  item        Item            @relation(fields: [item_id], references: [id])
+  grn_line    GrnLine?        @relation(fields: [grn_line_id], references: [id])
   movements   StockMovement[]
 
   @@index([item_id, expiry_date])
@@ -308,14 +308,14 @@ model Day {
 }
 
 model Customer {
-  id                Int      @id @default(autoincrement())
+  id                Int               @id @default(autoincrement())
   name              String
-  phone             String   @default("")
-  address           String   @default("")
-  credit_limit      Decimal  @default(0) @db.Decimal(12, 2)
-  credit_days       Int      @default(30)
-  can_buy_on_credit Boolean  @default(true)
-  created_at        DateTime @default(now()) @db.Timestamptz(3)
+  phone             String            @default("")
+  address           String            @default("")
+  credit_limit      Decimal           @default(0) @db.Decimal(12, 2)
+  credit_days       Int               @default(30)
+  can_buy_on_credit Boolean           @default(true)
+  created_at        DateTime          @default(now()) @db.Timestamptz(3)
   bills             Bill[]
   payments          CustomerPayment[]
 }
@@ -434,16 +434,17 @@ model Supplier {
 }
 
 model PurchaseOrder {
-  id          Int      @id @default(autoincrement())
-  po_no       Int      @unique @default(autoincrement())
-  supplier_id Int
-  status      PoStatus @default(DRAFT)
-  user_id     Int
-  created_at  DateTime @default(now()) @db.Timestamptz(3)
-  supplier    Supplier @relation(fields: [supplier_id], references: [id])
-  user        User     @relation(fields: [user_id], references: [id])
-  lines       PoLine[]
-  grns        Grn[]
+  id            Int       @id @default(autoincrement())
+  po_no         Int       @unique @default(autoincrement())
+  expected_date DateTime? @db.Date
+  supplier_id   Int
+  status        PoStatus  @default(DRAFT)
+  user_id       Int
+  created_at    DateTime  @default(now()) @db.Timestamptz(3)
+  supplier      Supplier  @relation(fields: [supplier_id], references: [id])
+  user          User      @relation(fields: [user_id], references: [id])
+  lines         PoLine[]
+  grns          Grn[]
 }
 
 model PoLine {
@@ -462,6 +463,8 @@ model PoLine {
 model Grn {
   id            Int            @id @default(autoincrement())
   grn_no        Int            @unique @default(autoincrement())
+  // Made by the browser, so a retry cannot receive twice.
+  request_id    String?        @unique
   supplier_id   Int
   po_id         Int?
   invoice_no    String         @default("")
@@ -484,6 +487,7 @@ model Grn {
   bill  SupplierBill?
 
   @@index([supplier_id])
+  @@index([po_id])
   @@index([day_id])
 }
 
@@ -526,6 +530,7 @@ model SupplierBill {
 model SupplierPayment {
   id            Int               @id @default(autoincrement())
   payment_no    Int               @unique @default(autoincrement())
+  request_id    String?           @unique
   supplier_id   Int
   amount        Decimal           @db.Decimal(12, 2)
   method        SupplierPayMethod

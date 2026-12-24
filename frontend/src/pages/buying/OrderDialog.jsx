@@ -1,0 +1,133 @@
+import { X } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { ItemPicker } from '@/components/ItemPicker';
+import { FormError } from '@/components/LoginCard';
+import { printOrder } from '@/components/Receipt';
+import { Button } from '@/components/ui/button';
+import { Field, NumberInput, Select } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { api } from '@/lib/api';
+import { plainQty, todayText } from '@/lib/buying';
+import { amount, cents, centsText, grams, gramsText, lineCents, rs } from '@/lib/money';
+import { problem, useSave } from '@/lib/queries';
+
+export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const [supplierId, setSupplierId] = useState(String(order?.supplier.id ?? ''));
+  const [expectedDate, setExpectedDate] = useState(order?.expectedDate ?? '');
+  const [lines, setLines] = useState(
+    () => order?.lines.map((l) => ({ itemId: l.itemId, qty: plainQty(grams(l.qty), byId.get(l.itemId)?.unit), cost: centsText(cents(l.cost)) })) ?? [],
+  );
+  const change = (itemId, update) => setLines(lines.map((l) => (l.itemId === itemId ? { ...l, ...update } : l)));
+  const lineTotal = (l) => lineCents(cents(l.cost) ?? 0, grams(l.qty) ?? 0);
+
+  const { save, busy, error, setError } = useSave(async (send) => {
+    if (!supplierId) throw problem('Choose the supplier.');
+    if (!lines.length) throw problem('Add an item first.');
+    for (const l of lines) {
+      if (!(grams(l.qty) > 0)) throw problem(`Enter how much ${byId.get(l.itemId)?.name} to order.`);
+      if (!(cents(l.cost) > 0)) throw problem(`Enter the expected cost of ${byId.get(l.itemId)?.name}.`);
+    }
+    const body = {
+      supplierId: Number(supplierId),
+      expectedDate: expectedDate || null,
+      send,
+      lines: lines.map((l) => ({ itemId: l.itemId, qty: gramsText(grams(l.qty)), cost: centsText(cents(l.cost)) })),
+    };
+    const saved = (order ? await api.put(`/purchase-orders/${order.id}`, body) : await api.post('/purchase-orders', body)).data;
+    toast.success(`PO-${saved.poNo} saved`);
+    if (send) printOrder(saved);
+    await onSaved(saved.id);
+  });
+
+  return (
+    <Modal title={order ? `Edit PO-${order.poNo}` : 'New purchase order'} description="A plan to buy. Stock changes only when the goods arrive." busy={busy} onClose={onClose} className="w-[720px]">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save(true);
+        }}
+        className="space-y-3"
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Supplier">
+            <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} autoFocus>
+              <option value="">Choose a supplier</option>
+              {suppliers
+                .filter((s) => s.isActive || s.id === order?.supplier.id)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+          <Field label="Expected on (optional)">
+            <Input type="date" min={todayText()} value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
+          </Field>
+        </div>
+        <ItemPicker
+          items={items.filter((i) => i.isActive && !lines.some((l) => l.itemId === i.id))}
+          onPick={(i) => {
+            setLines([...lines, { itemId: i.id, qty: '', cost: i.costPrice > 0 ? centsText(cents(i.costPrice)) : '' }]);
+            setError('');
+          }}
+        />
+        {lines.length > 0 && (
+          <div className="max-h-[40vh] overflow-y-auto">
+            <table className="w-full text-left">
+              <thead className="sticky top-0 bg-sunken text-[13px] text-muted">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Item</th>
+                  <th className="w-32 px-2 py-2 text-right font-medium">Quantity</th>
+                  <th className="w-32 px-2 py-2 text-right font-medium">Cost (Rs.)</th>
+                  <th className="w-28 px-2 py-2 text-right font-medium">Total</th>
+                  <th className="w-10" />
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l) => {
+                  const name = byId.get(l.itemId)?.name;
+                  return (
+                    <tr key={l.itemId} className="border-b border-line">
+                      <td className="px-3 py-1.5 font-semibold">{name}</td>
+                      <td className="px-2 py-1.5">
+                        <NumberInput aria-label={`Quantity of ${name}`} placeholder={byId.get(l.itemId)?.unit === 'KG' ? 'kg' : '0'} value={l.qty} onChange={(e) => change(l.itemId, { qty: e.target.value })} autoFocus={!l.qty} className="h-9" />
+                      </td>
+                      <td className="px-2 py-1.5">
+                        <NumberInput aria-label={`Cost of ${name}`} value={l.cost} onChange={(e) => change(l.itemId, { cost: e.target.value })} className="h-9" />
+                      </td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">{amount(lineTotal(l))}</td>
+                      <td>
+                        <button type="button" aria-label={`Remove ${name}`} onClick={() => setLines(lines.filter((x) => x !== l))} className="grid size-9 place-items-center rounded-md text-muted hover:bg-sunken hover:text-danger">
+                          <X size={16} aria-hidden />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="flex justify-between font-semibold">
+          Estimated total <span className="text-lg font-bold tabular-nums">{rs(lines.reduce((sum, l) => sum + lineTotal(l), 0))}</span>
+        </p>
+        <FormError>{error}</FormError>
+        <div className="flex gap-2">
+          <Button variant="outline" size="lg" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="outline" size="lg" className="ml-auto" onClick={() => save(false)} disabled={busy}>
+            {order?.status === 'SENT' ? 'Save' : 'Save draft'}
+          </Button>
+          <Button type="submit" size="lg" disabled={busy}>
+            Save and print
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

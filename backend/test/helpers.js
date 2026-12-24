@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import bcrypt from 'bcrypt';
 import { app } from '../src/app.js';
 import { prisma } from '../src/config/prisma.js';
@@ -50,7 +51,11 @@ const makeUser = async (name, role, pin, permissions = []) =>
 
 /** Plain deletes, children first: truncating rewrites every related table and takes seconds per test. */
 export const reset = async () => {
-  for (const model of ['activityLog', 'refreshToken', 'stockMovement', 'batch', 'billLine', 'bill', 'customer', 'supplier', 'day']) {
+  for (const model of [
+    'activityLog', 'refreshToken', 'stockMovement', 'batch', 'cashMove',
+    'supplierPaymentAlloc', 'supplierPayment', 'supplierBill', 'grnLine', 'grn', 'poLine', 'purchaseOrder',
+    'billLine', 'bill', 'customer', 'supplier', 'day',
+  ]) {
     await prisma[model].deleteMany();
   }
   for (const model of ['priceChange', 'itemPhoto', 'settings', 'item', 'category', 'user']) await prisma[model].deleteMany();
@@ -59,4 +64,17 @@ export const reset = async () => {
     cashier: await makeUser('Cashier', 'CASHIER', '1111', CASHIER_PRESET),
     other: await makeUser('Other', 'CASHIER', '2222', CASHIER_PRESET),
   };
+};
+
+/** The balance is the sum of the ledger, and batches agree with their movements and fit in the stock. */
+export const checkStock = async () => {
+  for (const item of await prisma.item.findMany({ include: { movements: true, batches: true } })) {
+    const sum = (rows, key) => rows.reduce((n, r) => n + Number(r[key]), 0).toFixed(3);
+    assert.equal(sum(item.movements, 'qty'), Number(item.stock_qty).toFixed(3), `${item.name} ledger`);
+    for (const b of item.batches) {
+      assert.equal(sum(item.movements.filter((m) => m.batch_id === b.id), 'qty'), Number(b.qty_left).toFixed(3), `${item.name} batch`);
+      assert.ok(Number(b.qty_left) >= 0);
+    }
+    assert.ok(Number(sum(item.batches, 'qty_left')) <= Math.max(0, Number(item.stock_qty)), `${item.name} batches over stock`);
+  }
 };

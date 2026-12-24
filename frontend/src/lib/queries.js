@@ -15,11 +15,20 @@ export const useWastage = list('wastage', '/stock/wastage');
 /** Of one item, or of all when there is no id. */
 export const useMovements = (itemId) =>
   useQuery({ queryKey: ['movements', itemId ?? 'all'], queryFn: async () => (await api.get('/stock/movements', { params: { itemId } })).data });
-/** After stock was changed on a stock screen. */
-export const useStockRefresh = () => {
+export const useOrders = list('orders', '/purchase-orders');
+export const useDeliveries = list('deliveries', '/deliveries');
+export const useSupplierBills = list('supplier-bills', '/supplier-bills');
+export const useSupplierPayments = list('supplier-payments', '/supplier-payments');
+
+const useRefresh = (keys) => {
   const queryClient = useQueryClient();
-  return () => Promise.all(['items', 'batches', 'wastage', 'movements'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+  return () => Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 };
+const STOCK = ['items', 'batches', 'wastage', 'movements'];
+/** After stock was changed on a stock screen. */
+export const useStockRefresh = () => useRefresh(STOCK);
+/** After an order, a delivery or a supplier payment was saved or cancelled. */
+export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'supplier-bills', 'supplier-payments']);
 export const useBills = (view) =>
   useQuery({ queryKey: ['bills', view], queryFn: async () => (await api.get('/bills', { params: { view } })).data });
 

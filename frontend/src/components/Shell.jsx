@@ -58,8 +58,26 @@ const links = [
       ['/stock/movements', 'Movements'],
     ],
   },
-  { label: 'Buying', icon: ClipboardList },
-  { label: 'Suppliers', icon: Truck, to: '/suppliers' },
+  {
+    label: 'Buying',
+    icon: ClipboardList,
+    to: '/buying',
+    tabs: [
+      ['/buying', 'Orders'],
+      ['/buying/deliveries', 'Deliveries'],
+      ['/buying/new-delivery', 'New delivery'],
+    ],
+  },
+  {
+    label: 'Suppliers',
+    icon: Truck,
+    to: '/suppliers',
+    tabs: [
+      ['/suppliers', 'All suppliers'],
+      ['/suppliers/bills', 'Bills to pay'],
+      ['/suppliers/payments', 'Payments'],
+    ],
+  },
   { label: 'Customers', icon: User, to: '/customers' },
   { label: 'Day end', icon: Banknote },
   { label: 'Reports', icon: ChartColumn },

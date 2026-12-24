@@ -121,10 +121,10 @@ The backend serves the built frontend (`FRONTEND_DIST`) and listens on this PC o
 | Customer | name, phone, address, credit_limit, credit_days, can_buy_on_credit | |
 | CustomerPayment + CustomerPaymentAlloc | customer_id, amount, method CASH/CARD/BANK, into_drawer, day_id, user_id, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason; alloc: bill_id, amount | Allocated oldest bill first. |
 | Supplier | name, phone, address, credit_days, supplies, is_active | |
-| PurchaseOrder + PoLine | po_no, supplier_id, status DRAFT/SENT/PART_RECEIVED/RECEIVED; line: item_id, qty, expected_cost | |
-| Grn + GrnLine | grn_no, supplier_id, po_id, invoice_no, received_date, day_id, total, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason; line: item_id, qty, unit_cost, expiry_date | |
+| PurchaseOrder + PoLine | po_no, supplier_id, expected_date, status DRAFT/SENT/PART_RECEIVED/RECEIVED; line: item_id, qty, expected_cost | |
+| Grn + GrnLine | request_id (unique, so a retry never receives twice), grn_no, supplier_id, po_id, invoice_no, received_date, day_id, total, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason; line: item_id, qty, unit_cost, expiry_date | |
 | SupplierBill | kind GRN/OPENING, grn_id (null for OPENING), supplier_id, amount, paid_amount, owed_from, due_date, note, status UNPAID/PARTIAL/PAID/CANCELLED | One per GRN, or an opening balance. |
-| SupplierPayment + SupplierPaymentAlloc | supplier_id, amount, method CASH/BANK/CHEQUE, cheque_no, cheque_date, from_drawer, day_id, user_id, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason | |
+| SupplierPayment + SupplierPaymentAlloc | request_id (unique, so a retry never pays twice), supplier_id, amount, method CASH/BANK/CHEQUE, cheque_no, cheque_date, from_drawer, day_id, user_id, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason | |
 | CashMove | day_id, direction IN/OUT, reason CHANGE/ICE/TRANSPORT/PAYMENT_CANCELLED/OTHER, amount, note, user_id | Cash in and cash out. |
 | Reconcile + ReconcileLine | day_id, whole_used, parts_made, loss_kg, loss_pct, loss_value, override_by, override_reason, replaced_at; line: item_id, system_qty, weighed_qty, diff, cost_before, cost_per_kg | One current per day (`replaced_at` null). A redo keeps the old row. |
 | ActivityLog | at, user_id, action, summary, details JSON, allowed_by | Written for the events listed in business logic section 3, and every owner override. |
@@ -228,12 +228,14 @@ Each of these lives in `backend/src/logic/` as a pure function, so each can be t
 2. A batch per line for items that track expiry.
 3. `cost_price` set to the latest unit cost.
 4. A SupplierBill due on `received_date + supplier.credit_days`.
-5. PO status updated, with a warning if any line came short.
+5. PO status updated. The screen warns before saving if any line came short.
+
+Orders, deliveries and supplier bills show costs, so only people who can receive goods, order, pay suppliers or see reports can open them.
 
 **Cancel a GRN** (business logic section 8a), all in one transaction:
 1. Refused while its SupplierBill has any payment allocated; the message says to cancel the payment first.
 2. GRN_CANCEL movements on the **open** day take the stock back out, even below zero.
-3. Its batches get `qty_left = 0`.
+3. The stock comes out of the delivery's own batches first, then stock without a date, then whatever expires first.
 4. `cost_price` goes back to the newest ACTIVE GRN line for the item. If there is none, it stays.
 5. The SupplierBill becomes CANCELLED and the PO's received quantities are recalculated.
 6. If any item was reconciled or counted since the delivery, the response lists it, and the screen sends the user to redo the reconcile (same day) or do a stock count (later day).

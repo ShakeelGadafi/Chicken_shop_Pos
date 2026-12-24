@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { useSave } from '@/lib/queries';
 
-export function ReasonDialog({ title, description, confirm, suggestions, onConfirm, onClose }) {
+export function ReasonDialog({ title, description, confirm, suggestions, onConfirm, onClose, children }) {
   const { save, busy, error } = useSave(onConfirm);
   return (
     <Modal title={title} description={description} busy={busy} onClose={onClose} className="w-[420px]">
@@ -24,6 +24,7 @@ export function ReasonDialog({ title, description, confirm, suggestions, onConfi
             ))}
           </datalist>
         </Field>
+        {children}
         <FormError>{error}</FormError>
         <div className="flex gap-2">
           <Button variant="outline" size="lg" className="w-28" onClick={onClose} disabled={busy}>

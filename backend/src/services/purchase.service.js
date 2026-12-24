@@ -1,0 +1,258 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '../config/prisma.js';
+import { lineTotal, rs } from '../logic/billing.js';
+import { orderStatus } from '../logic/buying.js';
+import { businessDate } from '../logic/dates.js';
+import { AppError } from '../middleware/error.js';
+import { authorize } from '../middleware/permission.js';
+import { logActivity } from './activity.service.js';
+import { lockOpenDay } from './day.service.js';
+import { bringIn, checkWhole, takeBack } from './stock.service.js';
+
+const { Decimal } = Prisma;
+const TX = { timeout: 30_000, maxWait: 10_000 };
+const day = (date) => date && date.toISOString().slice(0, 10);
+
+const findSupplier = async (tx, id) => {
+  const supplier = await tx.supplier.findUnique({ where: { id } });
+  if (!supplier) throw new AppError(400, 'NO_SUPPLIER', 'Choose the supplier.');
+  return supplier;
+};
+const findItems = async (tx, lines) => {
+  const items = await tx.item.findMany({ where: { id: { in: lines.map((l) => l.itemId) } } });
+  const byId = new Map(items.map((i) => [i.id, i]));
+  for (const line of lines) {
+    const item = byId.get(line.itemId);
+    if (!item) throw new AppError(409, 'ITEM_GONE', 'An item no longer exists. Load the page again.');
+    checkWhole(item, [line.qty]);
+  }
+  return byId;
+};
+
+// ---- Purchase orders: a plan only. They change no stock and no money.
+
+const orderInclude = {
+  supplier: { select: { id: true, name: true, phone: true } },
+  user: { select: { name: true } },
+  lines: { orderBy: { id: 'asc' } },
+  grns: { select: { status: true, grn_no: true, lines: { select: { item_id: true, qty: true } } } },
+};
+const receivedOn = (order) => {
+  const got = new Map();
+  for (const grn of order.grns.filter((g) => g.status === 'ACTIVE')) {
+    for (const l of grn.lines) got.set(l.item_id, l.qty.add(got.get(l.item_id) ?? 0));
+  }
+  return got;
+};
+const toOrder = (o) => {
+  const received = receivedOn(o);
+  return {
+    id: o.id,
+    poNo: o.po_no,
+    status: o.status,
+    supplier: o.supplier,
+    at: o.created_at,
+    expectedDate: day(o.expected_date),
+    user: o.user.name,
+    grnNos: o.grns.filter((g) => g.status === 'ACTIVE').map((g) => g.grn_no),
+    canChange: !o.grns.length,
+    lines: o.lines.map((l) => ({ itemId: l.item_id, qty: l.qty, cost: l.expected_cost, received: received.get(l.item_id) ?? '0' })),
+  };
+};
+
+/** Locked, so an order cannot be edited while a delivery is being saved on it. */
+const lockOrder = async (tx, id) => {
+  await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`;
+  const order = await tx.purchaseOrder.findUnique({ where: { id }, include: orderInclude });
+  if (!order) throw new AppError(404, 'NOT_FOUND', 'This purchase order no longer exists.');
+  return order;
+};
+const lockUnreceived = async (tx, id) => {
+  const order = await lockOrder(tx, id);
+  if (order.grns.length) throw new AppError(409, 'HAS_DELIVERY', `A delivery was entered on PO-${order.po_no}, so it cannot be changed.`);
+  return order;
+};
+
+export const listOrders = async () =>
+  (await prisma.purchaseOrder.findMany({ orderBy: { id: 'desc' }, take: 500, include: orderInclude })).map(toOrder);
+
+export const saveOrder = (req, id) =>
+  prisma.$transaction(async (tx) => {
+    const { supplierId, expectedDate, send, lines } = req.body;
+    const old = id && (await lockUnreceived(tx, id));
+    const supplier = await findSupplier(tx, supplierId);
+    await findItems(tx, lines);
+    await authorize(req, [{ action: 'stock.po', summary: `Purchase order to ${supplier.name}` }], tx);
+    const data = {
+      supplier_id: supplierId,
+      expected_date: expectedDate && new Date(expectedDate),
+      status: send || old?.status === 'SENT' ? 'SENT' : 'DRAFT',
+      lines: { create: lines.map((l) => ({ item_id: l.itemId, qty: l.qty, expected_cost: l.cost })) },
+    };
+    if (!old) return toOrder(await tx.purchaseOrder.create({ data: { ...data, user_id: req.user.id }, include: orderInclude }));
+    await tx.poLine.deleteMany({ where: { po_id: id } });
+    return toOrder(await tx.purchaseOrder.update({ where: { id }, data, include: orderInclude }));
+  }, TX);
+
+export const deleteOrder = (req, id) =>
+  prisma.$transaction(async (tx) => {
+    const order = await lockUnreceived(tx, id);
+    const summary = `Delete PO-${order.po_no} to ${order.supplier.name}`;
+    const allowedBy = await authorize(req, [{ action: 'stock.po', summary }], tx);
+    await tx.poLine.deleteMany({ where: { po_id: id } });
+    await tx.purchaseOrder.delete({ where: { id } });
+    await logActivity({ userId: req.user.id, action: 'po_deleted', summary: summary.replace('Delete', 'Deleted'), allowedBy }, tx);
+  }, TX);
+
+const updateOrderStatus = async (tx, id) => {
+  const order = await tx.purchaseOrder.findUnique({ where: { id }, include: orderInclude });
+  await tx.purchaseOrder.update({ where: { id }, data: { status: orderStatus(order.lines, receivedOn(order)) } });
+};
+
+// ---- Deliveries (GRN)
+
+const deliveryInclude = {
+  supplier: { select: { id: true, name: true } },
+  user: { select: { name: true } },
+  canceller: { select: { name: true } },
+  po: { select: { po_no: true } },
+  lines: { orderBy: { id: 'asc' } },
+  bill: true,
+};
+const toDelivery = (g) => ({
+  id: g.id,
+  grnNo: g.grn_no,
+  status: g.status,
+  supplier: g.supplier,
+  poNo: g.po?.po_no ?? null,
+  invoiceNo: g.invoice_no,
+  receivedDate: day(g.received_date),
+  at: g.created_at,
+  total: g.total,
+  user: g.user.name,
+  cancelReason: g.cancel_reason,
+  cancelledBy: g.canceller?.name ?? null,
+  dueDate: day(g.bill.due_date),
+  paid: g.bill.paid_amount,
+  billStatus: g.bill.status,
+  lines: g.lines.map((l) => ({
+    id: l.id,
+    itemId: l.item_id,
+    qty: l.qty,
+    cost: l.unit_cost,
+    expiryDate: day(l.expiry_date),
+    total: lineTotal(l.qty, l.unit_cost),
+  })),
+});
+
+export const listDeliveries = async () =>
+  (await prisma.grn.findMany({ orderBy: { id: 'desc' }, take: 500, include: deliveryInclude })).map(toDelivery);
+
+export const receive = (req) =>
+  prisma.$transaction(async (tx) => {
+    const { requestId, supplierId, poId, invoiceNo, receivedDate, lines } = req.body;
+    const openDay = await lockOpenDay(tx);
+    const total = lines.reduce((sum, l) => sum.add(lineTotal(l.qty, l.cost)), new Decimal(0));
+    const done = await tx.grn.findUnique({ where: { request_id: requestId }, include: deliveryInclude });
+    if (done) {
+      // Sent again after a lost connection. If the form was edited in between, say so.
+      if (done.total.equals(total) && done.lines.length === lines.length && done.supplier_id === supplierId) return toDelivery(done);
+      throw new AppError(409, 'ALREADY_SAVED', `This delivery was already saved as GRN-${done.grn_no}. Clear the form. To change it, cancel that one and enter it again.`);
+    }
+
+    const supplier = await findSupplier(tx, supplierId);
+    const items = await findItems(tx, lines);
+    if (receivedDate > businessDate()) throw new AppError(400, 'FUTURE', 'The delivery date is in the future.');
+    for (const { itemId, expiryDate } of lines) {
+      const item = items.get(itemId);
+      if (item.track_expiry && !expiryDate) throw new AppError(400, 'NO_EXPIRY', `Enter the expiry date of ${item.name}.`);
+      if (expiryDate && expiryDate < receivedDate) {
+        throw new AppError(400, 'EXPIRED', `${item.name} expires before the delivery date. Check the date.`);
+      }
+    }
+    if (poId) {
+      const order = await lockOrder(tx, poId);
+      if (order.supplier_id !== supplierId) throw new AppError(400, 'OTHER_SUPPLIER', `PO-${order.po_no} is for ${order.supplier.name}.`);
+      if (order.status === 'RECEIVED') throw new AppError(409, 'RECEIVED', `Everything on PO-${order.po_no} was already received.`);
+    }
+    const same =
+      invoiceNo &&
+      (await tx.grn.findFirst({
+        where: { supplier_id: supplierId, status: 'ACTIVE', invoice_no: { equals: invoiceNo, mode: 'insensitive' } },
+      }));
+    if (same) throw new AppError(409, 'INVOICE_USED', `Invoice ${invoiceNo} from ${supplier.name} was already entered as GRN-${same.grn_no}.`);
+
+    await authorize(req, [{ action: 'stock.grn', summary: `Receive goods from ${supplier.name}, ${rs(total)}` }], tx);
+
+    const due = new Date(receivedDate);
+    due.setUTCDate(due.getUTCDate() + supplier.credit_days);
+    const grn = await tx.grn.create({
+      data: {
+        request_id: requestId,
+        supplier_id: supplierId,
+        po_id: poId,
+        invoice_no: invoiceNo,
+        received_date: new Date(receivedDate),
+        day_id: openDay.id,
+        total,
+        user_id: req.user.id,
+        bill: { create: { supplier_id: supplierId, amount: total, owed_from: new Date(receivedDate), due_date: due } },
+      },
+    });
+    for (const l of lines) {
+      const expiry_date = l.expiryDate && new Date(l.expiryDate);
+      const line = await tx.grnLine.create({ data: { grn_id: grn.id, item_id: l.itemId, qty: l.qty, unit_cost: l.cost, expiry_date } });
+      const batch =
+        expiry_date &&
+        (await tx.batch.create({ data: { item_id: l.itemId, grn_line_id: line.id, expiry_date, qty_in: l.qty, qty_left: 0 } }));
+      await bringIn(tx, l.itemId, line.qty, batch?.id ?? null, {
+        type: 'GRN', ref_type: 'GRN', ref_id: grn.id, unit_cost: l.cost, day_id: openDay.id, user_id: req.user.id,
+      });
+      await tx.item.update({ where: { id: l.itemId }, data: { cost_price: l.cost } });
+    }
+    if (poId) await updateOrderStatus(tx, poId);
+    return toDelivery(await tx.grn.findUnique({ where: { id: grn.id }, include: deliveryInclude }));
+  }, TX);
+
+export const cancelDelivery = (req, id) =>
+  prisma.$transaction(async (tx) => {
+    const { reason } = req.body;
+    const openDay = await lockOpenDay(tx);
+    const grn = await tx.grn.findUnique({ where: { id }, include: { ...deliveryInclude, lines: { include: { batches: true, item: true } } } });
+    if (grn?.status !== 'ACTIVE') throw new AppError(409, 'NOT_ACTIVE', 'This delivery was already cancelled.');
+    if (!grn.bill.paid_amount.isZero()) {
+      throw new AppError(409, 'HAS_PAYMENTS', `${rs(grn.bill.paid_amount)} was paid towards this delivery. Cancel that payment first.`);
+    }
+    const summary = `Cancel delivery GRN-${grn.grn_no} from ${grn.supplier.name}, ${rs(grn.total)}`;
+    const allowedBy = await authorize(req, [{ action: 'stock.grn_cancel', summary }], tx);
+
+    // Items weighed or counted since then already had the right stock, so taking the delivery out makes them wrong.
+    const firstMove = await tx.stockMovement.findFirst({ where: { ref_type: 'GRN', ref_id: id }, orderBy: { id: 'asc' } });
+    const itemIds = [...new Set(grn.lines.map((l) => l.item_id))];
+    const checked = await tx.stockMovement.findMany({
+      where: { item_id: { in: itemIds }, id: { gt: firstMove.id }, type: { in: ['ADJUST', 'RECONCILE'] } },
+      distinct: ['item_id'],
+      include: { item: { select: { name: true } } },
+    });
+
+    await tx.grn.update({
+      where: { id },
+      data: { status: 'CANCELLED', cancelled_by: req.user.id, cancelled_at: new Date(), cancel_reason: reason },
+    });
+    await tx.supplierBill.update({ where: { grn_id: id }, data: { status: 'CANCELLED' } });
+    for (const l of grn.lines) {
+      await takeBack(tx, l.item_id, l.qty, l.batches[0]?.id, {
+        type: 'GRN_CANCEL', reason, ref_type: 'GRN', ref_id: id, unit_cost: l.unit_cost, day_id: openDay.id, user_id: req.user.id,
+      });
+    }
+    for (const itemId of itemIds) {
+      const last = await tx.grnLine.findFirst({ where: { item_id: itemId, grn: { status: 'ACTIVE' } }, orderBy: { id: 'desc' } });
+      if (last) await tx.item.update({ where: { id: itemId }, data: { cost_price: last.unit_cost } });
+    }
+    if (grn.po_id) await updateOrderStatus(tx, grn.po_id);
+    await logActivity(
+      { userId: req.user.id, action: 'grn_cancelled', summary: `${summary.replace('Cancel', 'Cancelled')}: ${reason}`, allowedBy },
+      tx,
+    );
+    return { countAgain: checked.map((m) => m.item.name) };
+  }, TX);

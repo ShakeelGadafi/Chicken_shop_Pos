@@ -151,3 +151,41 @@ export const countSchema = z.object({
     .max(1000)
     .refine((items) => new Set(items.map((i) => i.itemId)).size === items.length, 'An item is on the count twice'),
 });
+
+const date = (label) => z.iso.date(`Enter the ${label}`);
+export const orderSchema = z.object({
+  supplierId: id,
+  expectedDate: date('expected date').nullable(),
+  send: z.boolean(),
+  lines: z
+    .array(z.object({ itemId: id, qty: soldQuantity, cost: price }))
+    .min(1, 'Add an item first')
+    .max(200)
+    .refine((lines) => new Set(lines.map((l) => l.itemId)).size === lines.length, 'An item is on the order twice'),
+});
+export const deliverySchema = z.object({
+  requestId: z.uuid(),
+  supplierId: id,
+  poId: id.nullable(),
+  invoiceNo: optionalText(60),
+  receivedDate: date('delivery date'),
+  // An item may be here twice, once for each expiry date.
+  lines: z
+    .array(z.object({ itemId: id, qty: soldQuantity, cost: price, expiryDate: expiryDate.nullable() }))
+    .min(1, 'Add an item first')
+    .max(200),
+});
+export const supplierPaymentSchema = z
+  .object({
+    requestId: z.uuid(),
+    supplierId: id,
+    amount: money.refine((v) => Number(v) > 0, 'Enter the amount'),
+    method: z.enum(['CASH', 'BANK', 'CHEQUE']),
+    fromDrawer: z.boolean(),
+    chequeNo: optionalText(40),
+    chequeDate: date('cheque date').nullable(),
+  })
+  .refine((p) => p.method !== 'CHEQUE' || (p.chequeNo && p.chequeDate), 'Enter the cheque number and date')
+  .refine((p) => p.method === 'CASH' || !p.fromDrawer, 'Only cash can come out of the drawer');
+// cashMoved: only asked for a drawer payment of an earlier day
+export const cancelPaymentSchema = z.object({ reason, cashMoved: z.boolean().optional() });

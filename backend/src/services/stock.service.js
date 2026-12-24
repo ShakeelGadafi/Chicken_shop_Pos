@@ -45,6 +45,16 @@ export const bringIn = async (tx, itemId, qty, batchId, entry) => {
   return move(tx, itemId, [{ batchId, qty: dated }, { batchId: null, qty: qty.sub(dated) }], entry);
 };
 
+/** Undoes a delivery: its own batch first, then stock without a date, then what expires first. */
+export const takeBack = async (tx, itemId, qty, batchId, entry) => {
+  const item = await tx.item.findUnique({ where: { id: itemId } });
+  const batches = await batchesOf(tx, itemId);
+  const own = batches.filter((b) => b.id === batchId);
+  const undated = { id: null, qty_left: Decimal.max(0, item.stock_qty.sub(total(batches))) };
+  const others = batches.filter((b) => b.id !== batchId);
+  return move(tx, itemId, minus(takeFrom([...own, undated, ...others], qty)), entry);
+};
+
 const findItem = async (tx, id, stockSeen) => {
   const item = await tx.item.findUnique({ where: { id } });
   if (!item) throw new AppError(404, 'NOT_FOUND', 'This item no longer exists.');
@@ -58,7 +68,7 @@ const findItem = async (tx, id, stockSeen) => {
   }
   return item;
 };
-const checkWhole = (item, qtys) => {
+export const checkWhole = (item, qtys) => {
   if (item.unit !== 'KG' && qtys.some((q) => !new Decimal(q).isInteger())) {
     throw new AppError(400, 'WHOLE_UNITS', `${item.name} is counted in whole units.`);
   }
@@ -162,6 +172,9 @@ export const listMovements = async (user, { itemId, type, since } = {}) => {
   const billIds = [...new Set(rows.filter((r) => r.ref_type === 'BILL').map((r) => r.ref_id))];
   const bills = await prisma.bill.findMany({ where: { id: { in: billIds } }, select: { id: true, bill_no: true } });
   const billNo = new Map(bills.map((b) => [b.id, b.bill_no]));
+  const grnIds = [...new Set(rows.filter((r) => r.ref_type === 'GRN').map((r) => r.ref_id))];
+  const grns = await prisma.grn.findMany({ where: { id: { in: grnIds } }, select: { id: true, grn_no: true } });
+  const grnNo = new Map(grns.map((g) => [g.id, g.grn_no]));
   return rows.map((r) => ({
     id: r.id,
     itemId: r.item_id,
@@ -171,6 +184,7 @@ export const listMovements = async (user, { itemId, type, since } = {}) => {
     reason: r.reason,
     note: r.note,
     billNo: r.ref_type === 'BILL' ? billNo.get(r.ref_id) : null,
+    grnNo: r.ref_type === 'GRN' ? grnNo.get(r.ref_id) : null,
     expiryDate: r.batch && day(r.batch.expiry_date),
     user: r.user.name,
     ...(canSeeCost(user) && { cost: r.unit_cost && r.unit_cost.mul(r.qty.abs()).toDecimalPlaces(2, Decimal.ROUND_HALF_UP) }),

@@ -11,6 +11,7 @@ import * as days from '../services/day.service.js';
 import { unlockDevice } from '../services/device.service.js';
 import { createOverride } from '../services/override.service.js';
 import { billing } from './bills.js';
+import { buying } from './buying.js';
 import { setup } from './setup.js';
 import { stock } from './stock.js';
 
@@ -54,3 +55,4 @@ api.get('/activity', requirePermission('master.users', 'See the activity log'), 
 api.use(setup);
 api.use(billing);
 api.use(stock);
+api.use(buying);

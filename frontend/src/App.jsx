@@ -7,6 +7,9 @@ import { api } from '@/lib/api';
 import { ActivityLog } from '@/pages/ActivityLog';
 import { Billing } from '@/pages/billing/Billing';
 import { Bills } from '@/pages/Bills';
+import { Deliveries } from '@/pages/buying/Deliveries';
+import { NewDelivery } from '@/pages/buying/NewDelivery';
+import { Orders } from '@/pages/buying/Orders';
 import { Categories } from '@/pages/Categories';
 import { Customers } from '@/pages/Customers';
 import { DailyPrices } from '@/pages/DailyPrices';
@@ -19,6 +22,8 @@ import { Count } from '@/pages/stock/Count';
 import { Movements } from '@/pages/stock/Movements';
 import { StockOnHand } from '@/pages/stock/StockOnHand';
 import { Wastage } from '@/pages/stock/Wastage';
+import { SupplierBills } from '@/pages/SupplierBills';
+import { SupplierPayments } from '@/pages/SupplierPayments';
 import { Suppliers } from '@/pages/Suppliers';
 import { Unlock } from '@/pages/Unlock';
 import { Users } from '@/pages/Users';
@@ -43,7 +48,12 @@ function Shop() {
         <Route path="stock/wastage" element={<Wastage />} />
         <Route path="stock/count" element={<Count />} />
         <Route path="stock/movements" element={<Movements />} />
+        <Route path="buying" element={<Orders />} />
+        <Route path="buying/deliveries" element={<Deliveries />} />
+        <Route path="buying/new-delivery" element={<NewDelivery />} />
         <Route path="suppliers" element={<Suppliers />} />
+        <Route path="suppliers/bills" element={<SupplierBills />} />
+        <Route path="suppliers/payments" element={<SupplierPayments />} />
         <Route path="customers" element={<Customers />} />
         <Route path="settings" element={<ShopSettings />} />
         <Route path="settings/users" element={<Users />} />
