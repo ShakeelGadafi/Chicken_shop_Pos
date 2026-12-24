@@ -29,9 +29,14 @@ export const useBackup = list('backup', '/backup');
 export const useStatement = (customerId) =>
   useQuery({ queryKey: ['statement', customerId], queryFn: async () => (await api.get(`/customers/${customerId}/statement`)).data });
 
+export const useHome = list('home', '/home');
+/** Also asked again after every save on a stock, buying or credit screen. */
+export const useNotifications = () =>
+  useQuery({ queryKey: ['notifications'], queryFn: async () => (await api.get('/notifications')).data, refetchInterval: 5 * 60_000 });
+
 const useRefresh = (keys) => {
   const queryClient = useQueryClient();
-  return () => Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+  return () => Promise.all([...keys, 'notifications'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 };
 const STOCK = ['items', 'batches', 'wastage', 'movements'];
 /** After stock was changed on a stock screen. */

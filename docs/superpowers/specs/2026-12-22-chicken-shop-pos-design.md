@@ -129,7 +129,7 @@ The backend serves the built frontend (`FRONTEND_DIST`) and listens on this PC o
 | Reconcile + ReconcileLine | day_id, whole_used, parts_made, loss_kg, loss_pct, loss_value, override_by, override_reason, replaced_at; line: item_id, system_qty, weighed_qty, diff, cost_before, cost_per_kg | One current per day (`replaced_at` null). A redo keeps the old row. |
 | ActivityLog | at, user_id, action, summary, details JSON, allowed_by | Written for the events listed in business logic section 3, and every owner override. |
 
-Notifications have no table. They are computed by one query endpoint and polled every 5 minutes, as in CrediFlow.
+Notifications have no table. They are computed by one query endpoint and polled every 5 minutes, as in CrediFlow. The screen also asks again after a save. The owner is also told when no backup folder is set.
 
 ## 7. Auth, permissions and the owner PIN
 

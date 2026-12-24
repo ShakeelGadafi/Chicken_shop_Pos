@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
+import { NoticeBell } from '@/components/Notices';
 import { OwnerPinDialog } from '@/components/OwnerPinDialog';
 import { Button } from '@/components/ui/button';
 import { cn, formatDate, formatTime, initials } from '@/lib/utils';
@@ -156,8 +157,8 @@ function Clock() {
 
 export function Shell({ current }) {
   const { user, logout } = useAuth();
-  const { day, notClosed, backupError } = current;
-  const { pathname } = useLocation();
+  const { day, notClosed } = current;
+  const { pathname, state } = useLocation();
   const page = [...links, settings].find((link) => link.to && (link.to === pathname || pathname.startsWith(`${link.to}/`)));
 
   return (
@@ -191,7 +192,8 @@ export function Shell({ current }) {
               </NavLink>
             ))}
           </nav>
-          <span className="grid size-8 place-items-center rounded-full bg-primary-tint text-xs font-bold text-primary">{initials(user.name)}</span>
+          <NoticeBell />
+          <span className="hidden size-8 shrink-0 place-items-center rounded-full bg-primary-tint text-xs font-bold text-primary lg:grid">{initials(user.name)}</span>
           <div className="text-[13px] whitespace-nowrap">
             <p className="font-semibold">{user.name}</p>
             <p className="text-muted">{user.role === 'OWNER' ? 'Owner' : 'Cashier'}</p>
@@ -210,14 +212,8 @@ export function Shell({ current }) {
           </p>
         )}
 
-        {backupError && (
-          <p role="alert" className="flex items-center gap-2 bg-warn-tint px-4 py-2.5 font-medium text-warn">
-            <TriangleAlert size={16} aria-hidden />
-            The last backup did not work. The owner can check it in Settings, Backup.
-          </p>
-        )}
-
-        <main key={pathname} className="min-h-0 flex-1 overflow-auto">
+        {/* A notice can open another item on the page that is already showing. */}
+        <main key={pathname + (state?.notice ?? '')} className="min-h-0 flex-1 overflow-auto">
           <Outlet context={current} />
         </main>
 

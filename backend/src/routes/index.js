@@ -9,6 +9,7 @@ import { latestActivity } from '../services/activity.service.js';
 import * as auth from '../services/auth.service.js';
 import * as days from '../services/day.service.js';
 import { unlockDevice } from '../services/device.service.js';
+import { homeFigures, listNotifications } from '../services/home.service.js';
 import { createOverride } from '../services/override.service.js';
 import { billing } from './bills.js';
 import { buying } from './buying.js';
@@ -49,6 +50,9 @@ api.get('/day/current', async (req, res) => res.json(await days.currentDay()));
 api.post('/day/open', validate(openDaySchema), async (req, res) => {
   res.status(201).json(await days.openDay({ ...req.body, userId: req.user.id }));
 });
+
+api.get('/home', async (req, res) => res.json(await homeFigures(req.user)));
+api.get('/notifications', async (req, res) => res.json(await listNotifications(req.user)));
 
 api.get('/activity', requirePermission('master.users', 'See the activity log'), async (req, res) => {
   res.json(await latestActivity());

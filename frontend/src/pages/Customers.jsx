@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PaymentDialog, StatementDialog } from '@/components/CustomerPayment';
 import { FormError } from '@/components/LoginCard';
@@ -91,7 +91,8 @@ export function Customers() {
   const customers = useCustomers();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
-  const [selectedId, setSelectedId] = useState(null);
+  const { state } = useLocation();
+  const [selectedId, setSelectedId] = useState(state?.customerId ?? null);
   const [dialog, setDialog] = useState(null); // 'new' | 'edit' | 'pay' | 'statement'
 
   const all = (customers.data ?? []).map((c) => ({ ...c, owes: owes(c), limit: cents(c.creditLimit) }));

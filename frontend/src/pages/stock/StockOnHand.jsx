@@ -1,6 +1,6 @@
 import { ClipboardCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ItemPhoto } from '@/components/ItemPhoto';
 import { Button } from '@/components/ui/button';
 import { Chips, SearchBox } from '@/components/ui/form';
@@ -81,7 +81,8 @@ function StockPanel({ item, batches }) {
 export function StockOnHand() {
   const items = useItems();
   const batches = useBatches();
-  const [query, setQuery] = useState('');
+  const { state } = useLocation();
+  const [query, setQuery] = useState(state?.search ?? '');
   const [filter, setFilter] = useState('all');
   const [selectedId, setSelectedId] = useState(null);
 

@@ -1,0 +1,134 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '../config/prisma.js';
+import { rs } from '../logic/billing.js';
+import { businessDate } from '../logic/dates.js';
+import { quantityText } from '../logic/stock.js';
+import { backupState } from './backup.service.js';
+import { currentDay } from './day.service.js';
+import { listCustomers } from './party.service.js';
+import { listBatches } from './stock.service.js';
+import { listOpenBills } from './supplier-bill.service.js';
+
+const { Decimal } = Prisma;
+const EXPIRY_WARN_DAYS = 7;
+const DUE_WARN_DAYS = 3;
+
+const can = (user, ...wanted) => user.role === 'OWNER' || user.permissions.some((p) => wanted.some((w) => p.startsWith(w)));
+const seesCustomers = (user) => can(user, 'money.customer_payment', 'billing.credit');
+const seesSuppliers = (user) => can(user, 'money.supplier_payment');
+
+/** Whole days from today in the shop until this date. Below zero has passed. */
+const daysLeft = (date) => Math.round((new Date(date) - new Date(businessDate())) / 86_400_000);
+const late = (days) => `${days} ${days === 1 ? 'day' : 'days'} late`;
+const inDays = (days) => (days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`);
+const sumLeft = (bills) => bills.reduce((sum, b) => sum.add(b.left), new Decimal(0));
+const isLate = (b) => daysLeft(b.dueDate) < 0;
+const soonest = (bills) => Math.min(...bills.map((b) => daysLeft(b.dueDate)));
+
+const dayNotices = async () => {
+  const { notClosed } = await currentDay();
+  return notClosed
+    ? [{ id: 'day', tone: 'red', title: 'An earlier day was not closed', detail: 'Close it on the Day end page', to: '/day-end/close' }]
+    : [];
+};
+
+const backupNotices = async () => {
+  const { available, dir, lastError } = await backupState();
+  const to = '/settings/backup';
+  if (lastError) return [{ id: 'backup', tone: 'red', title: 'The last backup did not work', detail: lastError, to }];
+  if (available && !dir) return [{ id: 'backup', tone: 'amber', title: 'No backups are being made', detail: 'Choose a folder on a USB drive', to }];
+  return [];
+};
+
+const customerNotices = async () =>
+  (await listCustomers()).flatMap((c) => {
+    const go = { to: '/customers', state: { customerId: c.id } };
+    const overdue = c.openBills.filter(isLate);
+    const owes = sumLeft(c.openBills);
+    return [
+      overdue.length && { id: `customer-late-${c.id}`, tone: 'red', title: `${c.name} is overdue`, detail: `${rs(sumLeft(overdue))}, ${late(-soonest(overdue))}`, ...go },
+      owes.gt(c.creditLimit) && { id: `customer-limit-${c.id}`, tone: 'amber', title: `${c.name} is over the credit limit`, detail: `Owes ${rs(owes)}, limit ${rs(c.creditLimit)}`, ...go },
+    ].filter(Boolean);
+  });
+
+const supplierNotices = async () => {
+  const names = new Map((await prisma.supplier.findMany()).map((s) => [s.id, s.name]));
+  const due = Map.groupBy((await listOpenBills()).filter((b) => daysLeft(b.dueDate) <= DUE_WARN_DAYS), (b) => b.supplierId);
+  return [...due].map(([supplierId, bills]) => {
+    const days = soonest(bills);
+    return {
+      id: `supplier-${supplierId}`,
+      tone: days <= 0 ? 'red' : 'amber',
+      title: `Pay ${names.get(supplierId)}`,
+      detail: `${rs(sumLeft(bills))}, ${days < 0 ? late(-days) : `due ${inDays(days)}`}`,
+      to: '/suppliers/bills',
+      state: { supplierId },
+    };
+  });
+};
+
+const stockNotices = async () => {
+  const items = await prisma.item.findMany({ where: { OR: [{ is_active: true }, { stock_qty: { not: 0 } }] }, orderBy: { name: 'asc' } });
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const notice = (kind, tone, item, title, detail) => ({ id: `${kind}-${item.id}`, tone, title: `${item.name} ${title}`, detail, to: '/stock', state: { search: item.name } });
+
+  const seen = new Set();
+  const expiring = [];
+  for (const b of await listBatches()) {
+    const days = daysLeft(b.expiryDate);
+    // Soonest date first, so the first one of an item is the one to show.
+    if (days > EXPIRY_WARN_DAYS || seen.has(b.itemId)) continue;
+    seen.add(b.itemId);
+    const item = byId.get(b.itemId);
+    const left = quantityText(b.qty, item.unit);
+    expiring.push(days < 0 ? notice('expiry', 'red', item, 'has expired', `${left} left. Take it off the shelf`) : notice('expiry', 'amber', item, `expires ${inDays(days)}`, `${left} left`));
+  }
+  return [
+    // Parts go below zero every day until the chicken is weighed.
+    ...items
+      .filter((i) => i.stock_qty.lt(0) && i.chicken_role !== 'PART')
+      .map((i) => notice('below', 'red', i, 'is below zero', `${quantityText(i.stock_qty, i.unit)}. Count it, or enter the missing delivery`)),
+    ...expiring,
+    ...items
+      .filter((i) => i.low_stock_level.gt(0) && i.stock_qty.gte(0) && i.stock_qty.lte(i.low_stock_level))
+      .map((i) => notice('low', 'amber', i, 'is low', `${quantityText(i.stock_qty, i.unit)} left`)),
+  ];
+};
+
+/** What needs attention now, urgent first. Nothing is stored: a notice goes away when its cause does. */
+export const listNotifications = async (user) => {
+  const lists = await Promise.all([
+    dayNotices(),
+    can(user, 'money.close_day') ? backupNotices() : [],
+    seesCustomers(user) ? customerNotices() : [],
+    seesSuppliers(user) ? supplierNotices() : [],
+    can(user, 'stock.') ? stockNotices() : [],
+  ]);
+  const all = lists.flat();
+  return [...all.filter((n) => n.tone === 'red'), ...all.filter((n) => n.tone !== 'red')];
+};
+
+const daySales = async (user) => {
+  const rows = await prisma.bill.groupBy({
+    by: ['method'],
+    where: { day: { status: 'OPEN' }, kind: 'SALE', status: 'PAID' },
+    _sum: { total: true },
+    _count: true,
+  });
+  const total = (list) => list.reduce((sum, r) => sum.add(r._sum.total), new Decimal(0));
+  return {
+    bills: rows.reduce((sum, r) => sum + r._count, 0),
+    total: total(rows),
+    ...(can(user, 'reports.view') && {
+      split: Object.fromEntries(['CASH', 'CARD', 'CREDIT'].map((m) => [m, total(rows.filter((r) => r.method === m))])),
+    }),
+  };
+};
+const owed = (bills) => ({ owed: sumLeft(bills), overdue: sumLeft(bills.filter(isLate)) });
+
+/** The cash that should be in the drawer is never here: the count at day end is done without knowing it. */
+export const homeFigures = async (user) => ({
+  sales: await daySales(user),
+  ...(seesCustomers(user) && { customers: owed((await listCustomers()).flatMap((c) => c.openBills)) }),
+  ...(seesSuppliers(user) && { suppliers: owed(await listOpenBills()) }),
+});
