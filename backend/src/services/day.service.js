@@ -1,0 +1,38 @@
+import { logger } from '../config/logger.js';
+import { prisma } from '../config/prisma.js';
+import { businessDate } from '../logic/dates.js';
+import { AppError } from '../middleware/error.js';
+
+const toDay = (d) => ({
+  id: d.id,
+  businessDate: d.business_date.toISOString().slice(0, 10),
+  openingCash: d.opening_cash,
+  openedBy: d.opener.name,
+  openedAt: d.created_at,
+});
+const include = { opener: { select: { name: true } } };
+
+export const currentDay = async () => {
+  const open = await prisma.day.findFirst({ where: { status: 'OPEN' }, include });
+  if (open) {
+    const day = toDay(open);
+    return { day, notClosed: day.businessDate < businessDate(), suggestedOpeningCash: null };
+  }
+  const last = await prisma.day.findFirst({ where: { status: 'CLOSED' }, orderBy: { id: 'desc' } });
+  return { day: null, notClosed: false, suggestedOpeningCash: last?.cash_left ?? null };
+};
+
+export const openDay = async ({ openingCash, userId }) => {
+  try {
+    const day = await prisma.day.create({
+      data: { business_date: new Date(businessDate()), opening_cash: openingCash, opened_by: userId },
+      include,
+    });
+    logger.info('Day opened', { dayId: day.id, userId });
+    return toDay(day);
+  } catch (err) {
+    // The "one open day" index decides, so two people pressing at once cannot open two.
+    if (err.code === 'P2002') throw new AppError(409, 'DAY_ALREADY_OPEN', 'The day is already open.');
+    throw err;
+  }
+};

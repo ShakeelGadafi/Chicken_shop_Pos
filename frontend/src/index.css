@@ -1,0 +1,45 @@
+@import '@fontsource-variable/dm-sans';
+@import '@fontsource/cascadia-mono/latin-400.css';
+@import 'tailwindcss';
+
+/* Colours from the Figma page "Chicken Shop POS". */
+@theme {
+  --font-sans: 'DM Sans Variable', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', monospace;
+
+  --color-rail: #17191c;
+  --color-rail-active: #2b2e33;
+  --color-ink: #17191c;
+  --color-muted: #5f646b;
+  --color-line: #e4e5e3;
+  --color-surface: #ffffff;
+  --color-sunken: #f6f6f4;
+  --color-primary: #1d56a5;
+  --color-primary-dark: #174788;
+  --color-primary-tint: #e8effa;
+  --color-danger: #b23232;
+  --color-danger-tint: #fbe9e9;
+  --color-warn: #8a5200;
+  --color-warn-tint: #fdf3dd;
+  --color-good: #1b7346;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--color-rail);
+    color: var(--color-ink);
+    font-size: 14px;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}

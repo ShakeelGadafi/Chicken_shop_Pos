@@ -1,0 +1,23 @@
+import { useOutletContext } from 'react-router-dom';
+import { formatDate, formatTime, rupees } from '@/lib/utils';
+
+export function Home() {
+  const { day } = useOutletContext();
+  const facts = [
+    ['Business date', formatDate(day.businessDate)],
+    ['Opening cash', rupees(day.openingCash)],
+    ['Opened by', `${day.openedBy}, ${formatTime(day.openedAt)}`],
+  ];
+  return (
+    <div className="p-6">
+      <dl className="grid max-w-3xl grid-cols-3 divide-x divide-line rounded-lg border border-line">
+        {facts.map(([label, value]) => (
+          <div key={label} className="p-4">
+            <dt className="text-[13px] text-muted">{label}</dt>
+            <dd className="mt-1 text-base font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}

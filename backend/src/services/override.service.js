@@ -1,0 +1,24 @@
+import { randomUUID } from 'node:crypto';
+import { prisma } from '../config/prisma.js';
+import { checkPin } from './auth.service.js';
+
+// shortcut: kept in memory, so only one backend process may run; move to a table before running two.
+const pending = new Map();
+
+export const createOverride = async ({ action, pin, userId }) => {
+  const owners = await prisma.user.findMany({ where: { role: 'OWNER', is_active: true } });
+  const owner = await checkPin(owners, pin);
+
+  for (const [key, entry] of pending) if (entry.expires < Date.now()) pending.delete(key);
+  const token = randomUUID();
+  pending.set(token, { action, userId, ownerId: owner.id, expires: Date.now() + 60_000 });
+  return token;
+};
+
+/** Uses the token up. Returns the id of the owner who allowed it, or null. */
+export const useOverride = (token, { action, userId }) => {
+  const entry = pending.get(token);
+  if (!entry || entry.action !== action || entry.userId !== userId) return null;
+  pending.delete(token);
+  return entry.expires >= Date.now() ? entry.ownerId : null;
+};

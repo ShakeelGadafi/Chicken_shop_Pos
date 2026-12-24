@@ -1,0 +1,137 @@
+import {
+  Banknote,
+  ChartColumn,
+  ClipboardList,
+  Drumstick,
+  House,
+  LogOut,
+  Monitor,
+  Package,
+  ReceiptText,
+  Settings,
+  ShoppingBag,
+  TriangleAlert,
+  Truck,
+  User,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '@/auth/AuthContext';
+import { OwnerPinDialog } from '@/components/OwnerPinDialog';
+import { Button } from '@/components/ui/button';
+import { cn, formatDate, formatTime, initials } from '@/lib/utils';
+
+// An entry without `to` belongs to a later build stage.
+const links = [
+  { label: 'Home', icon: House, to: '/' },
+  { label: 'Billing', icon: Monitor },
+  { label: 'Bills', icon: ReceiptText },
+  { label: 'Items', icon: ShoppingBag },
+  { label: 'Stock', icon: Package },
+  { label: 'Buying', icon: ClipboardList },
+  { label: 'Suppliers', icon: Truck },
+  { label: 'Customers', icon: User },
+  { label: 'Day end', icon: Banknote },
+  { label: 'Reports', icon: ChartColumn },
+];
+const settings = { label: 'Settings', icon: Settings, to: '/settings/activity' };
+
+const box = 'flex w-full flex-col items-center gap-1 rounded-md py-2 text-[11px]';
+
+function RailLink({ label, icon: Icon, to }) {
+  const inside = (
+    <>
+      <Icon size={18} strokeWidth={1.75} aria-hidden />
+      {label}
+    </>
+  );
+  if (!to) {
+    return (
+      <span aria-disabled="true" title="Not built yet" className={cn(box, 'cursor-not-allowed text-white/35')}>
+        {inside}
+      </span>
+    );
+  }
+  return (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        cn(box, 'focus-visible:outline-white', isActive ? 'bg-rail-active font-semibold text-white' : 'text-white/75 hover:text-white')
+      }
+    >
+      {inside}
+    </NavLink>
+  );
+}
+
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 10_000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="text-right text-[13px]">
+      <p className="font-semibold">{formatTime(now)}</p>
+      <p className="text-muted">{formatDate(now)}</p>
+    </div>
+  );
+}
+
+export function Shell({ current }) {
+  const { user, logout } = useAuth();
+  const { day, notClosed } = current;
+  const { pathname } = useLocation();
+
+  return (
+    <div className="flex h-full bg-rail p-1.5 pl-0">
+      <nav aria-label="Main" className="flex w-[72px] shrink-0 flex-col gap-0.5 overflow-y-auto px-1.5 py-2">
+        <span className="mx-auto mb-3 grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-white">
+          <Drumstick size={18} aria-hidden />
+        </span>
+        {links.map((link) => (
+          <RailLink key={link.label} {...link} />
+        ))}
+        <div className="mt-auto pt-2">
+          <RailLink {...settings} />
+        </div>
+      </nav>
+
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
+          <h1 className="mr-auto text-lg font-bold">{[...links, settings].find((link) => link.to === pathname)?.label}</h1>
+          <span className="grid size-8 place-items-center rounded-full bg-primary-tint text-xs font-bold text-primary">{initials(user.name)}</span>
+          <div className="text-[13px]">
+            <p className="font-semibold">{user.name}</p>
+            <p className="text-muted">{user.role === 'OWNER' ? 'Owner' : 'Cashier'}</p>
+          </div>
+          <Button variant="outline" onClick={logout}>
+            <LogOut size={16} aria-hidden />
+            Switch user
+          </Button>
+          <Clock />
+        </header>
+
+        {notClosed && (
+          <p role="alert" className="flex items-center gap-2 bg-warn-tint px-4 py-2.5 font-medium text-warn">
+            <TriangleAlert size={16} aria-hidden />
+            {formatDate(day.businessDate)} was not closed. New sales still count in that day until it is closed.
+          </p>
+        )}
+
+        <main className="min-h-0 flex-1 overflow-auto">
+          <Outlet context={current} />
+        </main>
+
+        <footer className="flex h-8 shrink-0 items-center gap-4 border-t border-line px-4 text-xs text-muted">
+          <span className="flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full bg-good" />
+            Day open: {formatDate(day.businessDate)}
+          </span>
+          <span>Opened by {day.openedBy}</span>
+        </footer>
+      </div>
+      <OwnerPinDialog />
+    </div>
+  );
+}

@@ -12,7 +12,7 @@ Same as the owner's CrediFlow app, plus three additions the owner asked for:
 - Client: React + Vite + Tailwind CSS + **shadcn/ui** (the owner wrote "shadesUI"; read as shadcn/ui).
 - Server: Express + Prisma + PostgreSQL.
 - **zod** for validation and **winston** for logging.
-- Runs locally on the shop PC so it works offline.
+- Can be hosted online, and must also work offline (owner, 2026-12-24). Offline means running on the shop PC.
 
 ## Users
 
