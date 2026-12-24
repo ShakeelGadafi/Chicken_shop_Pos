@@ -11,6 +11,7 @@ import { Modal } from '@/components/ui/modal';
 import { Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { grams, gramsText, quantity } from '@/lib/money';
+import { matches } from '@/lib/items';
 import { problem, useBatches, useCategories, useItems, useSave, useStockRefresh } from '@/lib/queries';
 import { stockByDate } from '@/lib/stock';
 import { cn } from '@/lib/utils';
@@ -119,7 +120,7 @@ export function Count() {
 
   const active = (items.data ?? []).filter((i) => i.isActive || grams(i.stockQty) !== 0);
   const text = query.trim().toLowerCase();
-  const shown = active.filter((i) => (category === 'all' || i.categoryId === category) && (i.name.toLowerCase().includes(text) || i.barcode === text));
+  const shown = active.filter((i) => (category === 'all' || i.categoryId === category) && matches(i, text));
   const counted = active.filter((i) => entries[i.id]);
 
   const keep = (next) => {
@@ -166,7 +167,7 @@ export function Count() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
-        <SearchBox label="Search name or barcode" value={query} onChange={(e) => setQuery(e.target.value)} className="w-56" />
+        <SearchBox label="Name, brand or code" value={query} onChange={(e) => setQuery(e.target.value)} className="w-56" />
         <Chips
           value={category}
           onChange={setCategory}

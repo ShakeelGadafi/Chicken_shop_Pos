@@ -141,18 +141,28 @@ const toDelivery = (g) => ({
     qty: l.qty,
     cost: l.unit_cost,
     expiryDate: day(l.expiry_date),
-    total: lineTotal(l.qty, l.unit_cost),
+    total: l.line_total,
   })),
 });
 
 export const listDeliveries = async () =>
   (await prisma.grn.findMany({ orderBy: { id: 'desc' }, take: 500, include: deliveryInclude })).map(toDelivery);
 
+/** What a line cost. A total sent for cartons may differ from qty x cost only by the rounding of the unit cost. */
+const paidFor = ({ qty, cost, total }) => {
+  const worked = lineTotal(qty, cost);
+  if (total === undefined) return worked;
+  if (worked.sub(total).abs().gt(new Decimal(qty).mul('0.005').add('0.01'))) {
+    throw new AppError(400, 'BAD_TOTAL', 'A line total does not match its cost. Load the page again.');
+  }
+  return new Decimal(total);
+};
+
 export const receive = (req) =>
   prisma.$transaction(async (tx) => {
     const { requestId, supplierId, poId, invoiceNo, receivedDate, lines } = req.body;
     const openDay = await lockOpenDay(tx);
-    const total = lines.reduce((sum, l) => sum.add(lineTotal(l.qty, l.cost)), new Decimal(0));
+    const total = lines.reduce((sum, l) => sum.add(paidFor(l)), new Decimal(0));
     const done = await tx.grn.findUnique({ where: { request_id: requestId }, include: deliveryInclude });
     if (done) {
       // Sent again after a lost connection. If the form was edited in between, say so.
@@ -201,7 +211,7 @@ export const receive = (req) =>
     });
     for (const l of lines) {
       const expiry_date = l.expiryDate && new Date(l.expiryDate);
-      const line = await tx.grnLine.create({ data: { grn_id: grn.id, item_id: l.itemId, qty: l.qty, unit_cost: l.cost, expiry_date } });
+      const line = await tx.grnLine.create({ data: { grn_id: grn.id, item_id: l.itemId, qty: l.qty, unit_cost: l.cost, line_total: paidFor(l), expiry_date } });
       const batch =
         expiry_date &&
         (await tx.batch.create({ data: { item_id: l.itemId, grn_line_id: line.id, expiry_date, qty_in: l.qty, qty_left: 0 } }));

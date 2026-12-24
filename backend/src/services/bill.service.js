@@ -5,6 +5,7 @@ import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
 import { lockOpenDay } from './day.service.js';
+import { checkPrinted } from './item.service.js';
 import { customerOwes } from './party.service.js';
 import { bringIn, takeOut } from './stock.service.js';
 
@@ -68,6 +69,7 @@ const priceLines = async (tx, lines, discount) => {
       throw new AppError(400, 'WHOLE_UNITS', `${item.name} is sold in whole units.`);
     }
     const price = new Prisma.Decimal(line.price ?? item.sell_price);
+    checkPrinted(item, price);
     return {
       item_id: item.id,
       name: item.name,

@@ -16,7 +16,7 @@ export function NoticeList({ onOpen }) {
         const Icon = n.tone === 'red' ? CircleAlert : TriangleAlert;
         return (
           <li key={n.id}>
-            <Link to={n.to} state={{ ...n.state, notice: n.id }} onClick={onOpen} className="flex items-center gap-3 px-4 py-2.5 hover:bg-sunken focus-visible:outline-offset-[-2px]">
+            <Link to={n.to} state={{ ...n.state, notice: n.id }} onClick={onOpen} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-sunken focus-visible:outline-offset-[-2px]">
               <Icon size={18} className={cn('shrink-0', n.tone === 'red' ? 'text-danger' : 'text-warn')} aria-label={n.tone === 'red' ? 'Urgent' : 'Warning'} />
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{n.title}</span>
@@ -51,7 +51,7 @@ export function NoticeBell() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={8} className="z-20 w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-surface shadow-lg outline-none">
-          <h2 className="border-b border-line px-4 py-3 font-bold">Needs attention</h2>
+          <h2 className="border-b border-line px-5 py-3 font-bold">Needs attention</h2>
           <div className="max-h-[60vh] overflow-y-auto">
             <NoticeList onOpen={() => setOpen(false)} />
           </div>

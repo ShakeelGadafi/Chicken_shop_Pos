@@ -10,8 +10,10 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { plainQty, todayText } from '@/lib/buying';
-import { amount, cents, centsText, grams, gramsText, lineCents, rs } from '@/lib/money';
+import { amount, cents, centsText, grams, gramsText, lineCents, quantity, rs } from '@/lib/money';
 import { problem, useSave } from '@/lib/queries';
+import { isLow } from '@/lib/stock';
+import { cn } from '@/lib/utils';
 
 export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
   const byId = new Map(items.map((i) => [i.id, i]));
@@ -20,6 +22,12 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
   const [lines, setLines] = useState(
     () => order?.lines.map((l) => ({ itemId: l.itemId, qty: plainQty(grams(l.qty), byId.get(l.itemId)?.unit), cost: centsText(cents(l.cost)) })) ?? [],
   );
+  const available = items.filter((i) => i.isActive && !lines.some((l) => l.itemId === i.id));
+  const fromSupplier = available.filter((i) => supplierId && i.supplierId === Number(supplierId)).sort((a, b) => isLow(b) - isLow(a));
+  const add = (i) => {
+    setLines([...lines, { itemId: i.id, qty: '', cost: i.costPrice > 0 ? centsText(cents(i.costPrice)) : '' }]);
+    setError('');
+  };
   const change = (itemId, update) => setLines(lines.map((l) => (l.itemId === itemId ? { ...l, ...update } : l)));
   const lineTotal = (l) => lineCents(cents(l.cost) ?? 0, grams(l.qty) ?? 0);
 
@@ -69,12 +77,26 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
           </Field>
         </div>
         <ItemPicker
-          items={items.filter((i) => i.isActive && !lines.some((l) => l.itemId === i.id))}
-          onPick={(i) => {
-            setLines([...lines, { itemId: i.id, qty: '', cost: i.costPrice > 0 ? centsText(cents(i.costPrice)) : '' }]);
-            setError('');
-          }}
+          items={[...available].sort((a, b) => fromSupplier.includes(b) - fromSupplier.includes(a))}
+          onPick={add}
         />
+        {fromSupplier.length > 0 && (
+          <div className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">
+            {fromSupplier.map((i) => (
+              <button
+                key={i.id}
+                type="button"
+                onClick={() => add(i)}
+                className={cn('rounded-md border px-3 py-1.5 text-left text-[13px] hover:border-primary', isLow(i) ? 'border-warn/40 bg-warn-tint' : 'border-line')}
+              >
+                <span className="font-semibold">{i.name}</span>{' '}
+                <span className={isLow(i) ? 'text-warn' : 'text-muted'}>
+                  {quantity(grams(i.stockQty), i.unit)} left{isLow(i) && ', low'}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         {lines.length > 0 && (
           <div className="max-h-[40vh] overflow-y-auto">
             <table className="w-full text-left">

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Chips, SearchBox } from '@/components/ui/form';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { amount, cents, grams, lineCents, quantity, rs } from '@/lib/money';
+import { matches } from '@/lib/items';
 import { useBatches, useItems, useMovements } from '@/lib/queries';
 import { dateText, expiryWarning, isLow, movementText, stockByDate } from '@/lib/stock';
 import { cn, formatDate, formatTime } from '@/lib/utils';
@@ -96,7 +97,7 @@ export function StockOnHand() {
     expiring: (i) => next.has(i.id) && expiryWarning(next.get(i.id)),
   };
   const text = query.trim().toLowerCase();
-  const shown = all.filter((i) => tests[filter](i) && (i.name.toLowerCase().includes(text) || i.barcode === text));
+  const shown = all.filter((i) => tests[filter](i) && matches(i, text));
   const selected = shown.find((i) => i.id === selectedId) ?? shown[0];
   const showCost = all.some((i) => i.costPrice !== undefined);
   const value = (i) => lineCents(cents(i.costPrice), Math.max(0, grams(i.stockQty)));
@@ -105,7 +106,7 @@ export function StockOnHand() {
     <div className="flex h-full">
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
-          <SearchBox label="Search name or barcode" value={query} onChange={(e) => setQuery(e.target.value)} className="w-56" />
+          <SearchBox label="Name, brand or code" value={query} onChange={(e) => setQuery(e.target.value)} className="w-56" />
           <Chips
             value={filter}
             onChange={setFilter}

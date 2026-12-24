@@ -1,4 +1,4 @@
-import { cents, centsText, grams, gramsText, lineCents } from '@/lib/money';
+import { cents, centsText, grams, gramsText, lineCents, roundToRupee } from '@/lib/money';
 import { daysLeft } from '@/lib/stock';
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' });
@@ -6,6 +6,17 @@ export const todayText = () => today.format(new Date());
 
 /** For an input box: whole numbers without decimals */
 export const plainQty = (value, unit) => (unit === 'KG' ? gramsText(value) : String(value / 1000));
+
+/** A delivery line typed in cartons is turned into units: [quantity in thousandths, cost of one in cents]. */
+export const inUnits = (line, item) => {
+  const size = (line.cartons && item?.cartonQty) || 1;
+  return [grams(line.qty) * size, Math.round(cents(line.cost) / size)];
+};
+/** The usual cost of a carton. A unit cost was rounded to a cent, so the carton comes back to the nearest rupee it could be. */
+export const cartonCost = (unitCost, size) => {
+  const rupee = roundToRupee(unitCost * size);
+  return Math.abs(rupee - unitCost * size) <= size / 2 ? rupee : unitCost * size;
+};
 
 export const orderTotal = (order) => order.lines.reduce((sum, l) => sum + lineCents(cents(l.cost), grams(l.qty)), 0);
 /** What has not come yet */
@@ -42,7 +53,7 @@ export const emptyDelivery = () => ({
   poNo: null,
   invoiceNo: '',
   receivedDate: todayText(),
-  lines: [], // { key, itemId, qty, cost, expiryDate, ordered (thousandths, only from an order) }
+  lines: [], // { key, itemId, qty, cost, cartons (qty and cost are per carton), expiryDate, ordered (thousandths, only from an order) }
 });
 export const readDelivery = () => {
   try {

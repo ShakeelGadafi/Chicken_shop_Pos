@@ -298,3 +298,25 @@ test('the backup keeps the newest 30, leaves other files alone and reports a mis
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it('a new farm price moves the expected cost of the parts until the next weighing', async () => {
+  const expected = async (as = asOwner) => ok(await call('GET', '/items/costs/expected', { token: as }));
+  await exampleDay();
+  assert.deepEqual(await expected(), {}); // never cut
+  ok(await weigh(EXAMPLE));
+  assert.deepEqual(await expected(), {}); // the farm price is the same
+  const [breastCost, legCost] = await costs();
+  await prisma.item.update({ where: { id: whole.id }, data: { cost_price: '990' } }); // 900 before: 10% up
+  const now = await expected();
+  assert.deepEqual([Number(now[breast.id]), Number(now[leg.id])], [breastCost, legCost].map((c) => Math.round(c * 110) / 100));
+  assert.deepEqual(await expected(token), {}); // costs are not for the cashier
+
+  // A cost typed in by hand is not touched.
+  await prisma.item.update({ where: { id: leg.id }, data: { cost_price: '700' } });
+  assert.deepEqual(Object.keys(await expected()), [breast, wings].map((i) => String(i.id)));
+
+  // The owner is told what they are allowing. Between the old cost and the expected one is already below cost.
+  const price = String(Math.floor(breastCost * 1.05));
+  const { blocked } = await withOwnerPin('PUT', '/items/prices', { token, body: { prices: [{ id: leg.id, price: '1300' }, { id: breast.id, price }] } });
+  assert.match(blocked.summary, /^Change prices\. Breast: Rs\. 1,500\.00 to Rs\. [\d,]+\.00 \(below cost\), Leg: Rs\. 1,200\.00 to Rs\. 1,300\.00$/);
+});

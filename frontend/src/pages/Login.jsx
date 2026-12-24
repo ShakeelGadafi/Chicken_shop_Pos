@@ -1,13 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Lock } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { FormError, LoginCard } from '@/components/LoginCard';
 import { PinPad } from '@/components/PinPad';
 import { Waiting } from '@/components/Waiting';
-import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
-import { cn, errorMessage, formatDate, initials } from '@/lib/utils';
+import { cn, errorMessage, initials } from '@/lib/utils';
 
 export function Login() {
   const { login } = useAuth();
@@ -19,12 +17,10 @@ export function Login() {
 
   if (!tiles.data) return <Waiting error={tiles.error} onRetry={tiles.refetch} />;
 
-  const submit = async () => {
-    if (busy) return;
-    if (!userId) return setError('Choose who is working first.');
+  const submit = async (typed) => {
     setBusy(true);
     try {
-      await login(userId, pin);
+      await login(userId, typed);
     } catch (err) {
       setPin('');
       setError(errorMessage(err));
@@ -32,40 +28,49 @@ export function Login() {
     }
   };
 
+  // The fourth digit logs in, so nobody has to reach for a button between customers.
+  const onPin = (next) => {
+    if (busy) return;
+    if (!userId) return setError('Choose your name first.');
+    setError('');
+    setPin(next);
+    if (next.length === 4) submit(next);
+  };
+
   return (
-    <LoginCard title={tiles.data.shopName} subtitle={formatDate(new Date())}>
-      <h2 className="mb-3 font-bold">Who is working?</h2>
-      <div className="grid grid-cols-3 gap-2">
-        {tiles.data.users.map((user) => (
-          <button
-            key={user.id}
-            type="button"
-            aria-pressed={user.id === userId}
-            onClick={() => {
-              setUserId(user.id);
-              setPin('');
-              setError('');
-            }}
-            className={cn(
-              'flex flex-col items-center gap-1 rounded-lg border-2 p-3',
-              user.id === userId ? 'border-primary bg-primary-tint' : 'border-line hover:bg-sunken',
-            )}
-          >
-            <span className="grid size-9 place-items-center rounded-full bg-primary-tint text-xs font-bold text-primary">{initials(user.name)}</span>
-            <span className="text-[13px] font-semibold">{user.name}</span>
-            <span className="text-xs text-muted">{user.role === 'OWNER' ? 'Owner' : 'Cashier'}</span>
-          </button>
-        ))}
+    <LoginCard title="Who is working?" subtitle="Choose your name, then enter your PIN">
+      <div className="grid max-h-[228px] grid-cols-3 gap-2 overflow-y-auto">
+        {tiles.data.users.map((user) => {
+          const chosen = user.id === userId;
+          return (
+            <button
+              key={user.id}
+              type="button"
+              aria-pressed={chosen}
+              disabled={busy}
+              onClick={() => {
+                setUserId(user.id);
+                setPin('');
+                setError('');
+              }}
+              className={cn(
+                'flex min-h-[108px] flex-col items-center rounded-lg border px-2 py-3 transition-colors focus-visible:outline-offset-[-2px]',
+                chosen ? 'border-primary bg-primary-tint' : 'border-line hover:bg-sunken',
+              )}
+            >
+              <span className={cn('mb-2 grid size-10 place-items-center rounded-full font-semibold transition-colors', chosen ? 'bg-primary text-white' : 'bg-primary-tint text-primary')}>
+                {initials(user.name)}
+              </span>
+              <span className="text-[13px] leading-tight font-semibold">{user.name}</span>
+              <span className="text-xs text-muted">{user.role === 'OWNER' ? 'Owner' : 'Cashier'}</span>
+            </button>
+          );
+        })}
       </div>
-      <p className="mt-5 text-[13px] text-muted">Enter your 4-digit PIN</p>
-      <PinPad value={pin} onChange={setPin} onSubmit={submit} />
-      <div className="py-2">
-        <FormError>{error}</FormError>
+      <div className={cn('mt-4 transition-opacity', !userId && 'opacity-50')}>
+        <PinPad value={pin} onChange={onPin} onSubmit={() => {}} />
       </div>
-      <Button size="lg" className="w-full" disabled={!userId || pin.length < 4 || busy} onClick={submit}>
-        <Lock size={16} aria-hidden />
-        Log in
-      </Button>
+      <div className="mt-3 text-center">{busy ? <p className="min-h-5 text-[13px] text-muted">Checking</p> : <FormError>{error}</FormError>}</div>
     </LoginCard>
   );
 }

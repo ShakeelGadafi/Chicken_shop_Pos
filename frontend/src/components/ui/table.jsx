@@ -30,7 +30,7 @@ export const Table = ({ columns, children }) => (
 
 /** A row that opens something. The first cell should hold a button, so the keyboard can open it too. */
 export const Row = ({ selected, onOpen, children }) => (
-  <tr onClick={onOpen} className={cn('border-b border-line', onOpen && 'cursor-pointer', selected ? 'bg-primary-tint' : onOpen && 'hover:bg-sunken')}>
+  <tr onClick={onOpen} className={cn('border-b border-line', 'transition-colors', onOpen && 'cursor-pointer', selected ? 'bg-primary-tint' : 'hover:bg-sunken')}>
     {children}
   </tr>
 );
@@ -51,6 +51,6 @@ export const ListState = ({ query, empty, isEmpty = query.data?.length === 0, ch
     );
   }
   if (!query.data) return <p className="p-6 text-muted">Loading.</p>;
-  if (isEmpty) return <p className="p-6 text-muted">{empty}</p>;
+  if (isEmpty) return <p className="px-6 py-16 text-center text-muted">{empty}</p>;
   return children;
 };

@@ -12,7 +12,7 @@ import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { problem, useForm, useSave, useSuppliers } from '@/lib/queries';
 
-function SupplierDialog({ supplier, onSaved, onClose }) {
+export function SupplierDialog({ supplier, onSaved, onClose }) {
   const form = useForm({
     name: supplier?.name ?? '',
     phone: supplier?.phone ?? '',
@@ -27,7 +27,7 @@ function SupplierDialog({ supplier, onSaved, onClose }) {
     const body = { ...values, creditDays: Number(values.creditDays) };
     const saved = (supplier ? await api.put(`/suppliers/${supplier.id}`, body) : await api.post('/suppliers', body)).data;
     toast.success(`${saved.name} saved`);
-    await onSaved();
+    await onSaved(saved);
   });
   return (
     <Modal title={supplier ? 'Edit supplier' : 'Add supplier'} description="Who you buy from, and how long you get to pay" busy={busy} onClose={onClose}>

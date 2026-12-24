@@ -14,7 +14,7 @@ beforeEach(async () => {
   categoryId = (await prisma.category.create({ data: { name: 'All' } })).id;
   hotel = await prisma.customer.create({ data: { name: 'Hotel', credit_limit: '1000', credit_days: 30 } });
   farm = await prisma.supplier.create({ data: { name: 'Farm', credit_days: 14 } });
-  await prisma.settings.create({ data: { shop_name: 'Shop', backup_dir: 'E:\\backup' } });
+  await prisma.settings.create({ data: { shop_name: 'Shop', backup_dir: 'E:\\backup', prices_checked_on: inDays(0) } });
   token = (await login(cashier, '1111')).body.token;
   asOwner = (await login(users.owner, '9876')).body.token;
   await call('POST', '/day/open', { token, body: { openingCash: '777' } });
@@ -132,4 +132,23 @@ test('home adds up the sales of the open day, without cancelled bills or opening
     suppliers: { owed: '80', overdue: '80' },
   });
   assert.doesNotMatch(JSON.stringify(body), /777/);
+});
+
+test("chicken prices: a reminder until they are saved or confirmed for the day", async () => {
+  await prisma.settings.updateMany({ data: { prices_checked_on: inDays(-1) } });
+  assert.deepEqual(await notices(), []); // a shop with no chicken items is not asked
+  const leg = await makeItem('Leg', '1', { unit: 'KG', chicken_role: 'PART' });
+  assert.equal((await notices())[0][1], "Today's chicken prices are not set");
+  assert.deepEqual(await notices(token), []); // the cashier cannot change them
+  assert.equal((await call('PUT', '/items/prices', { token: asOwner, body: { prices: [] } })).status, 204);
+  assert.deepEqual(await notices(), []);
+
+  await prisma.settings.updateMany({ data: { prices_checked_on: inDays(-1) } });
+  await call('PUT', '/items/prices', { token: asOwner, body: { prices: [{ id: leg.id, price: '120' }] } });
+  assert.deepEqual(await notices(), []);
+
+  // Yesterday is still open just after midnight: its prices were checked yesterday.
+  await prisma.settings.updateMany({ data: { prices_checked_on: inDays(-1) } });
+  await prisma.day.updateMany({ data: { business_date: inDays(-1) } });
+  assert.deepEqual((await notices()).map((n) => n[1]), ['An earlier day was not closed']);
 });

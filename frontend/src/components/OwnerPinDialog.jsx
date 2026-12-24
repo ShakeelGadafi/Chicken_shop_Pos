@@ -58,7 +58,7 @@ export function OwnerPinDialog() {
             event.preventDefault();
             content.current.focus();
           }}
-          className="fixed top-1/2 left-1/2 max-h-full w-[440px] max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto rounded-xl bg-surface p-5 outline-none"
+          className="fixed top-1/2 left-1/2 max-h-full w-[440px] max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto animate-enter rounded-xl bg-surface p-5 shadow-xl outline-none"
         >
           <div className="flex items-start gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary-tint text-primary">
@@ -72,7 +72,7 @@ export function OwnerPinDialog() {
               <X size={16} aria-hidden />
             </Dialog.Close>
           </div>
-          <p className="mt-4 rounded-lg bg-sunken px-4 py-3 font-semibold">{request?.summary}</p>
+          <p className="mt-4 max-h-32 overflow-y-auto rounded-lg bg-sunken px-4 py-3 font-semibold">{request?.summary}</p>
           <PinPad value={pin} onChange={setPin} onSubmit={allow} />
           <div className="py-2">
             <FormError>{error}</FormError>

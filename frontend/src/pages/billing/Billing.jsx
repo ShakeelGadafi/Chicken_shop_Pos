@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Badge, ListState } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { emptyBill, priceBill, useBill } from '@/lib/bill';
+import { findExact, isScan, matches } from '@/lib/items';
 import { amount, cents, grams, lineQuantity, perUnit, quantity, rs } from '@/lib/money';
 import { useBills, useCategories, useCustomers, useItems, useSave, useSettings } from '@/lib/queries';
 import { isLow } from '@/lib/stock';
@@ -24,15 +25,18 @@ function Tile({ item, marked, onPick }) {
     <button
       type="button"
       onClick={onPick}
-      className={cn('rounded-lg border bg-surface p-2 text-left hover:border-primary', marked ? 'border-primary outline-1 outline-primary' : 'border-line')}
+      className={cn('flex flex-col rounded-lg border bg-surface p-2 text-left transition-colors hover:border-primary active:bg-primary-tint', marked ? 'border-primary outline-1 outline-primary' : 'border-line')}
     >
       <ItemPhoto item={item} iconSize={32} className="mb-2 h-20 w-full rounded-md" />
-      <span className="block truncate font-semibold">{item.name}</span>
-      <span className="block text-[13px]">
+      <span className="mb-0.5 line-clamp-2 text-[15px] leading-tight font-semibold">{item.name}</span>
+      <span className="block">
         <span className="font-bold text-primary">Rs. {amount(cents(item.sellPrice))}</span> <span className="text-muted">{perUnit(item.unit)}</span>
       </span>
-      <span className={cn('block text-[13px] text-muted', stock < 0 && 'text-danger', isLow(item) && 'text-warn')}>
-        {quantity(Math.abs(stock), item.unit)} {stock < 0 ? 'below zero' : 'in stock'}
+      <span className="flex justify-between gap-2 text-[13px] text-muted">
+        <span className={cn(stock < 0 && 'text-danger', isLow(item) && 'text-warn')}>
+          {quantity(Math.abs(stock), item.unit)} {stock < 0 ? 'below zero' : 'in stock'}
+        </span>
+        <span className="tabular-nums">{item.code}</span>
       </span>
     </button>
   );
@@ -64,9 +68,10 @@ export function Billing() {
 
   const tests = { all: () => true, below: (i) => grams(i.stockQty) < 0, low: isLow };
   const text = query.trim().toLowerCase();
-  const shown = active.filter((i) =>
-    text ? i.name.toLowerCase().includes(text) || i.barcode === text : (tests[filter] ?? ((x) => x.categoryId === filter))(i),
-  );
+  const exact = findExact(active, text);
+  const shown = active
+    .filter((i) => (text ? matches(i, text) : (tests[filter] ?? ((x) => x.categoryId === filter))(i)))
+    .sort((a, b) => (b === exact) - (a === exact));
 
   const focusSearch = (event) => {
     event?.preventDefault(); // Radix would otherwise put focus back on the tile
@@ -106,9 +111,8 @@ export function Billing() {
   const onSearchKey = (event) => {
     if (event.key !== 'Enter' || !text) return;
     event.preventDefault();
-    const exact = active.find((i) => i.barcode === query.trim());
     // A scanned number must match exactly, or the wrong item could be sold.
-    const match = exact ?? (/^\d{5,}$/.test(text) ? null : shown[0]);
+    const match = exact ?? (isScan(text) ? null : shown[0]);
     if (match) return pick(match);
     toast.error(`No item found for "${query.trim()}"`);
     event.target.select();
@@ -167,8 +171,8 @@ export function Billing() {
           <Input
             ref={search}
             type="search"
-            aria-label="Scan a barcode or type an item name (F2)"
-            placeholder="Scan a barcode or type an item name (F2)"
+            aria-label="Scan a barcode, or type a name or code (F2)"
+            placeholder="Scan a barcode, or type a name or code (F2)"
             autoComplete="off"
             autoFocus
             value={query}
@@ -193,7 +197,7 @@ export function Billing() {
             ...(categories.data ?? []).map((c) => [c.id, c.name, active.filter((i) => i.categoryId === c.id).length]),
             ['below', 'Below zero', active.filter(tests.below).length],
             ['low', 'Low stock', active.filter(isLow).length],
-          ]}
+          ].filter(([key, , count]) => count || key === 'all' || key === filter)}
         />
         <div className="min-h-0 flex-1 overflow-y-auto p-0.5 pb-4">
           <ListState query={items} isEmpty={!shown.length} empty={text ? `No item matches "${query.trim()}".` : 'No items here.'}>
@@ -259,7 +263,7 @@ export function Billing() {
               </Button>
             </div>
           )}
-          {!lines.length && !last && <p className="p-4 text-muted">Scan or choose an item to start.</p>}
+          {!lines.length && !last && <p className="grid h-full place-items-center p-4 text-center text-muted">Scan or choose an item to start</p>}
           <ul>
             {lines.map((line) => (
               <li key={line.key} className="flex items-center border-b border-line pr-2 hover:bg-sunken">

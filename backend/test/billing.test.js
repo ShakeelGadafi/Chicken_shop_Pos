@@ -182,3 +182,10 @@ test("a closed day's bill cannot be cancelled", async () => {
   assert.equal((await call('GET', '/bills?view=today', { token })).body.length, 0);
   assert.equal((await call('GET', '/bills?view=week', { token })).body.length, 1);
 });
+
+test('nothing is sold above the price printed on the pack, not even with the owner PIN', async () => {
+  await prisma.item.update({ where: { id: eggs.id }, data: { printed_price: '50' } });
+  const at = (price, total) => sale({ lines: [{ itemId: eggs.id, qty: '1', price }], expectedTotal: total, payment: { method: 'CARD' } });
+  assert.equal((await pay(at('51', '51'), asOwner)).body.code, 'ABOVE_PRINTED');
+  assert.equal((await pay(at('50', '50'), asOwner)).status, 200);
+});

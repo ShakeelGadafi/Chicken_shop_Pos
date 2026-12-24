@@ -123,7 +123,7 @@ const settings = {
   ],
 };
 
-const box = 'flex w-full flex-col items-center gap-1 rounded-md py-2 text-[11px]';
+const box = 'flex w-full flex-col items-center gap-1 rounded-md py-2 text-xs transition-colors';
 
 function RailLink({ label, icon: Icon, to }) {
   const inside = (
@@ -137,7 +137,7 @@ function RailLink({ label, icon: Icon, to }) {
       to={to}
       end={to === '/'}
       className={({ isActive }) =>
-        cn(box, 'focus-visible:outline-white', isActive ? 'bg-rail-active font-semibold text-white' : 'text-white/75 hover:text-white')
+        cn(box, 'focus-visible:outline-white', isActive ? 'bg-primary font-medium text-white' : 'text-white/75 hover:bg-rail-active hover:text-white')
       }
     >
       {inside}
@@ -167,7 +167,7 @@ export function Shell({ current }) {
 
   return (
     <div className="flex h-full bg-rail p-1.5 pl-0">
-      <nav aria-label="Main" className="flex w-[72px] shrink-0 flex-col gap-0.5 overflow-y-auto px-1.5 py-2">
+      <nav aria-label="Main" className="flex w-[88px] shrink-0 flex-col gap-0.5 overflow-y-auto px-1.5 py-2">
         <span className="mx-auto mb-3 grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-white">
           <Drumstick size={18} aria-hidden />
         </span>
@@ -189,7 +189,7 @@ export function Shell({ current }) {
                 to={to}
                 end
                 className={({ isActive }) =>
-                  cn('flex items-center border-b-2 px-3 whitespace-nowrap', isActive ? 'border-primary font-semibold' : 'border-transparent text-muted hover:text-ink')
+                  cn('flex items-center border-b-2 px-3 whitespace-nowrap transition-colors', isActive ? 'border-primary font-semibold' : 'border-transparent text-muted hover:text-ink')
                 }
               >
                 {label}

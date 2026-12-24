@@ -206,3 +206,13 @@ it('people who neither receive, order, pay nor see reports cannot see costs', as
     assert.equal((await call('GET', path, { token })).body.code, 'NOT_ALLOWED', path);
   }
 });
+
+it('cartons: the supplier is owed the exact carton price, and the unit cost is rounded', async () => {
+  const line = { itemId: rice.id, qty: '48', cost: '166.67', total: '8000', expiryDate: null }; // 2 cartons of 24 at 4,000
+  const { status, body } = await receive({ lines: [line] });
+  assert.equal(status, 200);
+  assert.deepEqual([body.total, body.lines[0].total, body.lines[0].cost], ['8000', '8000', '166.67']);
+  assert.deepEqual(await bills(), [[body.grnNo, '8000', 'UNPAID']]);
+  assert.equal(await stock(rice), '48');
+  assert.equal((await receive({ lines: [{ ...line, total: '7000' }] })).body.code, 'BAD_TOTAL');
+});

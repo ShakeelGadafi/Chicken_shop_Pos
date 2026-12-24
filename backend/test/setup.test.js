@@ -30,6 +30,7 @@ test('items: cashiers see prices but not costs, and need the owner PIN to edit',
   assert.ok(!('costPrice' in (await call('GET', '/items', { token: asCashier })).body[0]));
   const saved = await withOwnerPin('PUT', `/items/${made.id}`, { token: asCashier, body: item({ sellPrice: '1700' }) });
   assert.deepEqual(saved.blocked.actions, ['master.items']);
+  assert.equal(saved.blocked.summary, 'Change an item. Breast: Rs. 1,650.00 to Rs. 1,700.00');
   assert.equal(saved.status, 200);
   assert.equal((await prisma.item.findUnique({ where: { id: made.id } })).cost_price.toString(), '1300');
 });
@@ -40,6 +41,33 @@ test('items: a used barcode, a bad price and a part not sold by kg are refused',
   for (const bad of [{ sellPrice: '0' }, { sellPrice: '-1' }, { unit: 'EACH' }, { name: ' ' }]) {
     assert.equal((await call('POST', '/items', { token: asOwner, body: item(bad) })).status, 400);
   }
+});
+
+test('items: a grocery item keeps its code, brand, supplier, carton and printed price', async () => {
+  const farm = await prisma.supplier.create({ data: { name: 'Farm' } });
+  const milk = { name: 'Milk powder', unit: 'PACK', chickenPart: false, barcode: '4790001', supplierId: farm.id, cartonQty: 24, printedPrice: '1700' };
+  const made = await addItem({ ...milk, brand: 'Anchor' });
+  assert.deepEqual([made.code, made.brand, made.supplierId, made.cartonQty, made.printedPrice], ['101', 'Anchor', farm.id, 24, '1700']);
+  const next = await addItem({ ...milk, name: 'Butter', barcode: '', brand: 'ANCHOR' });
+  assert.deepEqual([next.code, next.brand], ['102', 'Anchor']);
+
+  const post = async (over) => (await call('POST', '/items', { token: asOwner, body: item({ chickenPart: false, ...over }) })).body.code;
+  assert.equal(await post({ code: '101' }), 'CODE_USED');
+  assert.equal(await post({ code: '4790001' }), 'CODE_USED'); // another item's barcode
+  assert.equal(await post({ barcode: '102' }), 'CODE_USED'); // another item's code
+  assert.equal((await call('POST', '/items', { token: asOwner, body: item({ supplierId: 99999 }) })).status, 400);
+
+  const kept = await call('PUT', `/items/${made.id}`, { token: asOwner, body: item({ ...milk, brand: 'Anchor', code: '' }) });
+  assert.equal(kept.body.code, '101');
+});
+
+test('prices: nothing can be priced above what is printed on the pack', async () => {
+  const milk = { unit: 'PACK', chickenPart: false, printedPrice: '1700' };
+  assert.equal((await call('POST', '/items', { token: asOwner, body: item({ ...milk, sellPrice: '1700.01' }) })).status, 400);
+  const made = await addItem({ ...milk, sellPrice: '1700' });
+  const set = (price) => call('PUT', '/items/prices', { token: asCashier, body: { prices: [{ id: made.id, price }] } });
+  assert.equal((await set('1701')).body.code, 'ABOVE_PRINTED'); // said before the owner PIN is asked for
+  assert.equal((await set('1690')).body.code, 'NEEDS_OWNER_PIN');
 });
 
 test('items: how an item is sold is fixed once it has stock history', async () => {

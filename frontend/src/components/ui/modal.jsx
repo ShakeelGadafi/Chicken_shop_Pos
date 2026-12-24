@@ -11,7 +11,7 @@ export const Modal = ({ title, description, onClose, busy, className, onOpenAuto
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
-          'fixed top-1/2 left-1/2 max-h-[calc(100vh-1rem)] w-[480px] max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto rounded-xl bg-surface p-5 outline-none',
+          'fixed top-1/2 left-1/2 max-h-[calc(100vh-1rem)] w-[480px] max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto animate-enter rounded-xl bg-surface p-5 shadow-xl outline-none',
           className,
         )}
       >

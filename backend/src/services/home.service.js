@@ -32,6 +32,19 @@ const dayNotices = async () => {
     : [];
 };
 
+const priceNotices = async () => {
+  const [settings, chicken, day] = await Promise.all([
+    prisma.settings.findFirst(),
+    prisma.item.count({ where: { is_active: true, chicken_role: { not: null } } }),
+    prisma.day.findFirst({ where: { status: 'OPEN' } }),
+  ]);
+  // After midnight the open day still sells at its own prices.
+  const today = day?.business_date ?? new Date(businessDate());
+  return chicken && !(settings?.prices_checked_on >= today)
+    ? [{ id: 'prices', tone: 'red', title: "Today's chicken prices are not set", detail: 'Still selling at the last prices. Change them, or confirm they are right', to: '/items/prices' }]
+    : [];
+};
+
 const backupNotices = async () => {
   const { available, dir, lastError } = await backupState();
   const to = '/settings/backup';
@@ -99,6 +112,7 @@ const stockNotices = async () => {
 export const listNotifications = async (user) => {
   const lists = await Promise.all([
     dayNotices(),
+    can(user, 'master.items') ? priceNotices() : [],
     can(user, 'money.close_day') ? backupNotices() : [],
     seesCustomers(user) ? customerNotices() : [],
     seesSuppliers(user) ? supplierNotices() : [],

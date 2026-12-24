@@ -7,6 +7,21 @@
   --font-sans: 'DM Sans Variable', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', monospace;
 
+  /* One step softer than the defaults: size and colour carry the hierarchy, not heavy type. */
+  --font-weight-bold: 620;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --default-transition-duration: 140ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-enter: enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
   --color-rail: #17191c;
   --color-rail-active: #2b2e33;
   --color-ink: #17191c;
@@ -39,6 +54,12 @@
   }
   button:not(:disabled) {
     cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation: none !important;
+      transition: none !important;
+    }
   }
   :focus-visible {
     outline: 2px solid var(--color-primary);

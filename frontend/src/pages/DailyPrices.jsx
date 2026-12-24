@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { RotateCcw } from 'lucide-react';
+import { Check, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ItemPhoto } from '@/components/ItemPhoto';
@@ -9,7 +9,7 @@ import { Field, NumberInput, Segmented } from '@/components/ui/form';
 import { Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { amount, cents, centsText, perUnit, roundToRupee } from '@/lib/money';
-import { problem, useItems, useSave } from '@/lib/queries';
+import { problem, useItems, useNotifications, useSave } from '@/lib/queries';
 import { cn, formatDate, formatTime } from '@/lib/utils';
 
 const signed = (value) => (value > 0 ? `+ ${amount(value)}` : `- ${amount(-value)}`);
@@ -41,6 +41,8 @@ export function DailyPrices() {
     queryKey: ['prices-yesterday'],
     queryFn: async () => (await api.get('/items/prices/yesterday')).data,
   });
+  const expected = useQuery({ queryKey: ['items', 'expected-costs'], queryFn: async () => (await api.get('/items/costs/expected')).data });
+  const notSet = useNotifications().data?.some((n) => n.id === 'prices');
   const [typed, setTyped] = useState({}); // item id → text, only for prices being changed
   const [selectedId, setSelectedId] = useState(null);
   const [raise, setRaise] = useState('');
@@ -51,15 +53,20 @@ export function DailyPrices() {
   const selected = active.find((i) => i.id === selectedId) ?? active[0];
   const showCost = active.some((i) => i.costPrice !== undefined);
   const priceOf = (i) => (typed[i.id] === undefined ? cents(i.sellPrice) : cents(typed[i.id]));
+  /** What a part should cost at today's farm price, until the chicken is weighed. */
+  const costOf = (i) => cents(expected.data?.[i.id] ?? i.costPrice);
+  const isBelowCost = (i) => showCost && priceOf(i) > 0 && priceOf(i) < costOf(i);
+  const belowCost = active.filter(isBelowCost);
   const changed = active.filter((i) => typed[i.id] !== undefined && priceOf(i) !== cents(i.sellPrice));
 
   const { save, busy, error, setError } = useSave(async () => {
     const bad = changed.find((i) => !(priceOf(i) > 0));
     if (bad) throw problem(`Check the price of ${bad.name}.`);
     await api.put('/items/prices', { prices: changed.map((i) => ({ id: i.id, price: centsText(priceOf(i)) })) });
-    toast.success(changed.length === 1 ? '1 price saved' : `${changed.length} prices saved`);
+    toast.success(!changed.length ? "Today's prices are confirmed" : changed.length === 1 ? '1 price saved' : `${changed.length} prices saved`);
     await queryClient.invalidateQueries({ queryKey: ['items'] });
     queryClient.invalidateQueries({ queryKey: ['price-history'] });
+    queryClient.invalidateQueries({ queryKey: ['notifications'] });
     setTyped({});
   });
 
@@ -80,7 +87,7 @@ export function DailyPrices() {
   return (
     <div className="flex h-full">
       <section className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-3 border-b border-line p-3">
+        <div className="flex items-center gap-3 border-b border-line px-4 py-3">
           <p>
             <span className="font-semibold">Prices for today, {formatDate(new Date())}</span>
             <span className="block text-[13px] text-muted">New prices reach the counter as soon as you save.</span>
@@ -89,10 +96,22 @@ export function DailyPrices() {
             <RotateCcw size={16} aria-hidden />
             Copy yesterday's prices
           </Button>
-          <Button onClick={() => save()} disabled={!changed.length || busy}>
-            Save {changed.length || ''} {changed.length === 1 ? 'price' : 'prices'}
+          <Button onClick={() => save()} disabled={(!changed.length && !notSet) || busy}>
+            {notSet && !changed.length ? (
+              <>
+                <Check size={16} aria-hidden />
+                Prices are right for today
+              </>
+            ) : (
+              `Save ${changed.length || ''} ${changed.length === 1 ? 'price' : 'prices'}`
+            )}
           </Button>
         </div>
+        {belowCost.length > 0 && (
+          <p role="alert" className="border-b border-line bg-danger-tint px-4 py-2.5 font-medium text-danger">
+            You would lose money on {belowCost.map((i) => i.name).join(', ')}. The price is below the cost.
+          </p>
+        )}
         {error && (
           <div className="border-b border-line px-4 py-2">
             <FormError>{error}</FormError>
@@ -125,7 +144,12 @@ export function DailyPrices() {
                         </span>
                       </span>
                     </Cell>
-                    {showCost && <Cell right>{amount(cents(i.costPrice))}</Cell>}
+                    {showCost && (
+                      <Cell right>
+                        {amount(costOf(i))}
+                        {expected.data?.[i.id] && <span className="block text-xs text-muted">expected</span>}
+                      </Cell>
+                    )}
                     <Cell right>{before === null ? 'New' : amount(before)}</Cell>
                     <Cell right className="w-40">
                       <NumberInput
@@ -142,7 +166,12 @@ export function DailyPrices() {
                     <Cell right className={cn(change > 0 && 'text-good', change < 0 && 'text-danger')}>
                       {change ? signed(change) : ''}
                     </Cell>
-                    {showCost && <Cell right>{now > 0 ? `${Math.round(((now - cents(i.costPrice)) / now) * 100)}%` : ''}</Cell>}
+                    {showCost && (
+                      <Cell right className={cn(isBelowCost(i) && 'font-semibold text-danger')}>
+                        {now > 0 ? `${Math.round(((now - costOf(i)) / now) * 100)}%` : ''}
+                        {isBelowCost(i) && <span className="block text-xs">below cost</span>}
+                      </Cell>
+                    )}
                   </Row>
                 );
               })}
@@ -168,6 +197,9 @@ export function DailyPrices() {
             Apply to {chicken.length} chicken items
           </Button>
         </section>
+        {Object.keys(expected.data ?? {}).length > 0 && (
+          <p className="text-[13px] text-muted">Expected: what a part should cost at the new farm price. Weighing the chicken this evening gives the real cost.</p>
+        )}
         {selected && <History item={selected} />}
       </aside>
     </div>

@@ -46,6 +46,9 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
   const submit = (event) => {
     event.preventDefault();
     if (!(price > 0)) return setError('Check the price.');
+    if (item.printedPrice && price > cents(item.printedPrice)) {
+      return setError(`Rs. ${amount(cents(item.printedPrice))} is printed on the pack. It cannot be sold for more.`);
+    }
     if (!qty) return setError(byWeight ? 'Enter the weight from the scale.' : 'Enter how many.');
     if (!byWeight && qty % 1000) return setError('This item is sold in whole units.');
     if (qty > 999_999_999) return setError('That is too much. Check the number.');

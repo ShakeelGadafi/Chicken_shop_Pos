@@ -20,7 +20,7 @@ export const grams = (text) => parse(text, 3);
 
 /** 165050 → "1,650.50" */
 export const amount = (value) => print(value, 2, true);
-export const rs = (value) => `Rs. ${amount(value)}`;
+export const rs = (value) => `${value < 0 ? '-' : ''}Rs. ${amount(Math.abs(value))}`;
 /** For the backend: 165050 → "1650.50" */
 export const centsText = (value) => print(value, 2);
 export const gramsText = (value) => print(value, 3);

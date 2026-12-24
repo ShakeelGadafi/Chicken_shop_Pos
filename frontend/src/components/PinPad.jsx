@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent } from 'react';
 import { cn } from '@/lib/utils';
 
 const LENGTH = 4;
-const key = 'h-12 rounded-md border border-line bg-sunken text-lg font-semibold hover:bg-line active:bg-line';
+const key = 'h-14 rounded-md border border-line bg-surface text-xl font-medium transition-colors hover:bg-sunken active:border-primary active:bg-primary-tint';
 // Keeps focus where it was, so Enter confirms the PIN instead of pressing the last key again.
 const keepFocus = (event) => event.preventDefault();
 
@@ -31,7 +31,7 @@ export function PinPad({ value, onChange, onSubmit }) {
     <>
       <div role="status" aria-label={`${value.length} of ${LENGTH} digits entered`} className="flex justify-center gap-3 py-4">
         {Array.from({ length: LENGTH }, (_, i) => (
-          <span key={i} className={cn('size-3.5 rounded-full', i < value.length ? 'bg-ink' : 'bg-line')} />
+          <span key={i} className={cn('size-3.5 rounded-full border-2 transition-colors', i < value.length ? 'border-primary bg-primary' : 'border-muted/50')} />
         ))}
       </div>
       <div className="grid grid-cols-3 gap-2" onMouseDown={keepFocus}>

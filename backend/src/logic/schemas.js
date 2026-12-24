@@ -47,15 +47,27 @@ export const itemSchema = z
       .trim()
       .max(50, 'The barcode is too long')
       .transform((v) => v || null),
+    // Left empty: the next number is given.
+    code: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9-]{0,10}$/, 'A product code can have up to 10 letters and numbers')
+      .default('')
+      .transform((v) => v.toUpperCase() || null),
+    brand: optionalText(60),
+    supplierId: id.nullable().default(null),
+    cartonQty: z.number().int('Enter a whole number for the carton').min(1).max(10_000).nullable().default(null),
+    printedPrice: price.nullable().default(null),
     lowStockLevel: quantity,
     chickenPart: z.boolean(),
     trackExpiry: z.boolean(),
     isActive: z.boolean(),
   })
-  .refine((i) => !i.chickenPart || i.unit === 'KG', 'A chicken part must be sold by kg');
+  .refine((i) => !i.chickenPart || i.unit === 'KG', 'A chicken part must be sold by kg')
+  .refine((i) => !i.printedPrice || Number(i.sellPrice) <= Number(i.printedPrice), 'The selling price cannot be more than the price printed on the pack');
 
 export const pricesSchema = z.object({
-  prices: z.array(z.object({ id, price })).min(1, 'No prices were changed').max(1000),
+  prices: z.array(z.object({ id, price })).max(1000),
 });
 export const categorySchema = z.object({ name: text('category name', 40) });
 
@@ -172,7 +184,8 @@ export const deliverySchema = z.object({
   receivedDate: date('delivery date'),
   // An item may be here twice, once for each expiry date.
   lines: z
-    .array(z.object({ itemId: id, qty: soldQuantity, cost: price, expiryDate: expiryDate.nullable() }))
+    // `total` is what was paid, sent for cartons, whose price may not divide into whole cents.
+    .array(z.object({ itemId: id, qty: soldQuantity, cost: price, total: price.optional(), expiryDate: expiryDate.nullable() }))
     .min(1, 'Add an item first')
     .max(200),
 });

@@ -1,15 +1,37 @@
-import { Drumstick, ShoppingBasket } from 'lucide-react';
+import { Bean, Candy, Carrot, Cookie, Croissant, CupSoda, Droplet, Drumstick, Egg, Fish, Ham, Milk, ShoppingBasket, Soup, SprayCan, Wheat } from 'lucide-react';
+import { ChickenPicture } from '@/components/ChickenPicture';
 import { cn } from '@/lib/utils';
 
 const base = import.meta.env.VITE_API_URL.replace(/\/$/, '');
 
+// First match wins. Only a hint for the eye until a photo is added.
+const PICTURES = [
+  [/soap|shampoo|washing|detergent/i, SprayCan],
+  [/sausage|\bham\b|bacon/i, Ham],
+  [/chicken|gizzard|nugget/i, Drumstick],
+  [/egg/i, Egg],
+  [/bread|bun|roll/i, Croissant],
+  [/biscuit|cookie/i, Cookie],
+  [/dhal|lentil|bean|gram/i, Bean],
+  [/rice|flour|noodle/i, Wheat],
+  [/sugar|sweet|toffee/i, Candy],
+  [/milk|curd|yoghurt/i, Milk],
+  [/curry|powder|spice|chilli|salt/i, Soup],
+  [/oil|ghee/i, Droplet],
+  [/onion|potato|carrot|tomato/i, Carrot],
+  [/fish|prawn/i, Fish],
+  [/drink|cola|soda|water|juice/i, CupSoda],
+];
+// Each category keeps its own colour, so the eye finds the shelf before the name.
+const TINTS = ['bg-primary-tint text-primary', 'bg-warn-tint text-warn', 'bg-sunken text-muted', 'bg-good-tint text-good'];
+
 /** The item's photo, or a plain picture until one is added. The name is always written next to it. */
 export const ItemPhoto = ({ item, className, iconSize = 18 }) => {
   if (item.photo) return <img src={base + item.photo} alt="" className={cn('object-cover', className)} />;
-  const Icon = item.chickenRole ? Drumstick : ShoppingBasket;
+  const Icon = PICTURES.find(([words]) => words.test(item.name))?.[1] ?? ShoppingBasket;
   return (
-    <span className={cn('grid place-items-center bg-sunken text-muted', className)}>
-      <Icon size={iconSize} strokeWidth={1.5} aria-hidden />
+    <span className={cn('grid place-items-center', TINTS[item.categoryId % TINTS.length] ?? TINTS[2], className)}>
+      {item.chickenRole ? <ChickenPicture name={item.name} /> : <Icon size={iconSize} strokeWidth={1.5} aria-hidden />}
     </span>
   );
 };

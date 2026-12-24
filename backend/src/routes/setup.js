@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import * as schema from '../logic/schemas.js';
-import { requirePermission } from '../middleware/permission.js';
+import { authorize, requirePermission } from '../middleware/permission.js';
 import { validate } from '../middleware/validate.js';
 import * as items from '../services/item.service.js';
 import * as parties from '../services/party.service.js';
@@ -23,12 +23,19 @@ setup.post('/items', validate(itemSchema), editItems, async (req, res) => {
   res.status(201).json(await items.createItem(req.body, req.user));
 });
 setup.get('/items/prices/yesterday', async (req, res) => res.json(await items.yesterdayPrices()));
-setup.put('/items/prices', validate(pricesSchema), editItems, async (req, res) => {
+setup.get('/items/costs/expected', async (req, res) => res.json(items.canSeeCost(req.user) ? await items.expectedCosts() : {}));
+setup.put('/items/prices', validate(pricesSchema), async (req, res) => {
+  await items.refuseAbovePrinted(req.body.prices);
+  const changes = await items.describePrices(req.body.prices);
+  await authorize(req, [{ action: 'master.items', summary: changes ? `Change prices. ${changes}` : "Keep today's prices as they are" }]);
   await items.updatePrices(req.body.prices, req.user);
   res.sendStatus(204);
 });
-setup.put('/items/:id', validate(itemSchema), editItems, async (req, res) => {
-  res.json(await items.updateItem(Number(req.params.id), req.body, req.user));
+setup.put('/items/:id', validate(itemSchema), async (req, res) => {
+  const id = Number(req.params.id);
+  const price = await items.describePrices([{ id, price: req.body.sellPrice }]);
+  await authorize(req, [{ action: 'master.items', summary: price ? `Change an item. ${price}` : `Change ${req.body.name}` }]);
+  res.json(await items.updateItem(id, req.body, req.user));
 });
 setup.get('/items/:id/prices', async (req, res) => res.json(await items.priceHistory(Number(req.params.id))));
 setup.put('/items/:id/photo', editItems, express.raw({ type: 'image/jpeg', limit: '500kb' }), async (req, res) => {
