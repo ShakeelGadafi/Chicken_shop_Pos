@@ -78,7 +78,7 @@ export function OwnerPinDialog() {
             <FormError>{error}</FormError>
           </div>
           <p className="mb-4 text-[13px] text-muted">
-            Allows this once only. {user.name} stays logged in. Saved in the activity log.
+            Allows this once only. {user.name} stays logged in. Saved in the history.
           </p>
           <div className="flex gap-2">
             <Dialog.Close asChild>

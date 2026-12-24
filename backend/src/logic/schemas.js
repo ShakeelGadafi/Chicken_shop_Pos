@@ -29,7 +29,7 @@ const percent = z
 const creditDays = z.number().int().min(0, 'Credit days cannot be negative').max(365, 'Credit days can be up to 365');
 const permissionKey = z.enum(Object.keys(PERMISSIONS));
 
-export const loginSchema = z.object({ userId: id, pin });
+export const loginSchema = z.object({ pin });
 export const unlockSchema = z.object({ password: z.string().min(1).max(200) });
 export const refreshSchema = z.object({ refreshToken: z.string().min(1).max(200) });
 export const overrideSchema = z.object({ actions: z.array(permissionKey).min(1).max(5), pin });

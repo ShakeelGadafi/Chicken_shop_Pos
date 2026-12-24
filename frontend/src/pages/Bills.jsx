@@ -221,7 +221,7 @@ export function Bills({ view }) {
       {asking && (
         <ReasonDialog
           title={asking === 'cancel' ? `Cancel bill B-${selected.billNo}?` : `Delete held bill B-${selected.billNo}?`}
-          description={asking === 'cancel' ? `${rs(cents(selected.total))}. The items go back in stock.` : 'It stays in the activity log.'}
+          description={asking === 'cancel' ? `${rs(cents(selected.total))}. The items go back in stock.` : 'It stays in the history.'}
           confirm={asking === 'cancel' ? 'Cancel bill' : 'Delete held bill'}
           suggestions={asking === 'cancel' ? ['Customer changed their mind', 'Wrong item', 'Wrong weight', 'Wrong payment type'] : ['Customer left', 'Made by mistake']}
           onConfirm={confirm}

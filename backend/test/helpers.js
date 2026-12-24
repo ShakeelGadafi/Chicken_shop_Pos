@@ -34,7 +34,8 @@ export const call = async (method, path, { body, token, headers, raw } = {}) => 
   return { status: res.status, body: /^[{[]/.test(text) ? JSON.parse(text) : text };
 };
 
-export const login = (user, pin) => call('POST', '/auth/login', { body: { userId: user.id, pin } });
+/** The PIN alone says who it is; `user` only makes the tests readable. */
+export const login = (user, pin) => call('POST', '/auth/login', { body: { pin } });
 export const override = (token, pin, actions = ['master.items']) =>
   call('POST', '/auth/override', { token, body: { actions, pin } });
 

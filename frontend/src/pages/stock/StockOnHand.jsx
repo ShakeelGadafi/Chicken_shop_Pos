@@ -5,6 +5,7 @@ import { ItemPhoto } from '@/components/ItemPhoto';
 import { Button } from '@/components/ui/button';
 import { Chips, SearchBox } from '@/components/ui/form';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
+import { WastageDialog } from '@/components/WastageDialog';
 import { amount, cents, grams, lineCents, quantity, rs } from '@/lib/money';
 import { matches } from '@/lib/items';
 import { useBatches, useItems, useMovements } from '@/lib/queries';
@@ -19,6 +20,7 @@ const Warning = ({ date }) => {
 function StockPanel({ item, batches }) {
   const navigate = useNavigate();
   const movements = useMovements(item.id);
+  const [wasting, setWasting] = useState(false);
   const byDate = stockByDate(item, batches);
   return (
     <aside className="flex w-[340px] shrink-0 flex-col border-l border-line">
@@ -70,11 +72,12 @@ function StockPanel({ item, batches }) {
           <ClipboardCheck size={16} aria-hidden />
           Count
         </Button>
-        <Button variant="outline" size="lg" className="flex-1" onClick={() => navigate('/stock/wastage', { state: { itemId: item.id } })}>
+        <Button variant="outline" size="lg" className="flex-1" onClick={() => setWasting(true)}>
           <Trash2 size={16} aria-hidden />
           Wastage
         </Button>
       </footer>
+      {wasting && <WastageDialog itemId={item.id} onClose={() => setWasting(false)} />}
     </aside>
   );
 }

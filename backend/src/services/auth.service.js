@@ -23,7 +23,7 @@ const publicUser = (u) => ({
   discountLimitPct: u.discount_limit_pct,
 });
 
-/** Finds which of these users the PIN belongs to. A wrong PIN counts against all of them. */
+/** The owner PIN: finds which of these users it belongs to. A wrong PIN counts against all of them. */
 export const checkPin = async (users, pin) => {
   const open = users.filter((u) => !isLocked(u));
   if (!open.length) {
@@ -61,22 +61,41 @@ export const readAccessToken = (token) => {
   }
 };
 
-export const loginTiles = async () => {
-  const [settings, users] = await Promise.all([
-    prisma.settings.findUnique({ where: { id: 1 }, select: { shop_name: true } }),
-    prisma.user.findMany({
-      where: { is_active: true },
-      select: { id: true, name: true, role: true },
-      orderBy: { id: 'asc' },
-    }),
-  ]);
-  return { shopName: settings?.shop_name ?? 'Shop', users };
+/** For the login screen. It never says who works here. */
+export const shopName = async () => {
+  const settings = await prisma.settings.findUnique({ where: { id: 1 }, select: { shop_name: true } });
+  return settings?.shop_name ?? 'Shop';
 };
 
-export const login = async ({ userId, pin }) => {
-  const found = await prisma.user.findFirst({ where: { id: userId, is_active: true } });
-  if (!found) throw new AppError(401, 'UNKNOWN_USER', 'This user can no longer log in.');
-  const user = await checkPin([found], pin);
+// The times of wrong PINs on the login screen, for all computers together: a wrong PIN does not say whose it was.
+// A right PIN does not clear them, or someone could guess forever by logging in between guesses.
+// shortcut: kept in memory, like the owner PIN approvals; move to a table before running two processes.
+let wrongLogins = [];
+
+/** The PIN alone says who it is, so no two people have the same one (see user.service.js). */
+const findByPin = async (pin) => {
+  const now = Date.now();
+  wrongLogins = wrongLogins.filter((t) => t.at > now - LOCK_MINUTES * 60_000);
+  if (wrongLogins.length >= MAX_TRIES) {
+    const wait = Math.ceil((wrongLogins[0].at + LOCK_MINUTES * 60_000 - now) / 60_000);
+    throw new AppError(423, 'PIN_LOCKED', `Too many wrong PINs. Try again in ${wait} min.`);
+  }
+  // Counted before it is checked, so many tries sent at once are counted too.
+  const attempt = { at: now };
+  wrongLogins.push(attempt);
+  const users = await prisma.user.findMany({ where: { is_active: true } });
+  const right = await Promise.all(users.map((u) => bcrypt.compare(pin, u.pin_hash)));
+  const user = users[right.indexOf(true)];
+  if (user) {
+    wrongLogins = wrongLogins.filter((t) => t !== attempt);
+    return user;
+  }
+  const left = Math.max(0, MAX_TRIES - wrongLogins.length);
+  throw new AppError(401, 'WRONG_PIN', `Wrong PIN. ${left} ${left === 1 ? 'try' : 'tries'} left.`);
+};
+
+export const login = async (pin) => {
+  const user = await findByPin(pin);
   await prisma.user.update({ where: { id: user.id }, data: { last_login_at: new Date() } });
   await logActivity({ userId: user.id, action: 'login', summary: 'Logged in' });
 

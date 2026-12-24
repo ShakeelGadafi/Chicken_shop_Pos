@@ -1,99 +1,117 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { ListState } from '@/components/ui/table';
+import { Modal } from '@/components/ui/modal';
+import { Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { useCategories, useSave } from '@/lib/queries';
+import { useCategories, useForm, useSave } from '@/lib/queries';
+
+function CategoryDialog({ category, onSaved, onClose }) {
+  const form = useForm({ name: category?.name ?? '' });
+  const { save, busy, error } = useSave(async () => {
+    const { data } = category ? await api.put(`/categories/${category.id}`, form.values) : await api.post('/categories', form.values);
+    toast.success(`${data.name} saved`);
+    await onSaved();
+  });
+  return (
+    <Modal
+      title={category ? 'Rename category' : 'Add category'}
+      description={category ? 'Its items stay in it' : 'It becomes a filter button on the billing screen once it has items'}
+      busy={busy}
+      onClose={onClose}
+      className="w-[420px]"
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+        className="space-y-3"
+      >
+        <Field label="Name">
+          <Input {...form.text('name')} maxLength={40} autoComplete="off" autoFocus required />
+        </Field>
+        <FormError>{error}</FormError>
+        <div className="flex gap-2">
+          <Button variant="outline" size="lg" className="w-28" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" size="lg" className="flex-1" disabled={busy}>
+            Save category
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
 export function Categories() {
   const queryClient = useQueryClient();
   const categories = useCategories();
-  const [editing, setEditing] = useState(null); // { id, name }
-  const [name, setName] = useState('');
-
-  const { save, busy, error } = useSave(async (action) => {
-    await action();
-    await queryClient.invalidateQueries({ queryKey: ['categories'] });
+  const [editing, setEditing] = useState(null); // a category or 'new'
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['categories'] });
+  const { save: remove, busy, error } = useSave(async (id) => {
+    await api.delete(`/categories/${id}`);
+    await refresh();
   });
-  const add = async () => {
-    await api.post('/categories', { name });
-    setName('');
-  };
-  const rename = async () => {
-    await api.put(`/categories/${editing.id}`, { name: editing.name });
-    setEditing(null);
-  };
 
   return (
-    <div className="max-w-xl space-y-4 p-6">
-      <p className="text-muted">Categories are the filter buttons on the billing screen.</p>
-      <ListState query={categories} empty="No categories yet. Add the first one below.">
-        <ul className="divide-y divide-line rounded-lg border border-line">
-          {categories.data?.map((c) => (
-            <li key={c.id} className="flex min-h-14 items-center gap-2 px-4 py-2">
-              {editing?.id === c.id ? (
-                <form
-                  className="flex flex-1 gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    save(rename);
-                  }}
-                >
-                  <Input
-                    aria-label={`New name for ${c.name}`}
-                    value={editing.name}
-                    onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                    maxLength={40}
-                    autoFocus
-                    required
-                    className="h-9"
-                  />
-                  <Button type="submit" size="sm" disabled={busy}>
-                    Save
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
-                    Cancel
-                  </Button>
-                </form>
-              ) : (
-                <>
-                  <span className="flex-1 font-semibold">{c.name}</span>
-                  <span className="mr-3 text-[13px] text-muted">
-                    {c.items} {c.items === 1 ? 'item' : 'items'}
-                  </span>
-                  <Button variant="outline" size="sm" onClick={() => setEditing({ id: c.id, name: c.name })}>
-                    Rename
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy || c.items > 0}
-                    title={c.items ? 'Move its items to another category first' : undefined}
-                    onClick={() => save(() => api.delete(`/categories/${c.id}`))}
-                  >
-                    Delete
-                  </Button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      </ListState>
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save(add);
-        }}
-      >
-        <Input aria-label="New category name" placeholder="New category name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required />
-        <Button type="submit" className="h-11" disabled={busy}>
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-3 border-b border-line p-3">
+        <p className="text-[13px] text-muted">Categories are the filter buttons on the billing screen</p>
+        <Button className="ml-auto" onClick={() => setEditing('new')}>
+          <Plus size={16} aria-hidden />
           Add category
         </Button>
-      </form>
-      <FormError>{error}</FormError>
+      </div>
+      {error && (
+        <div className="px-4 pt-3">
+          <FormError>{error}</FormError>
+        </div>
+      )}
+      <div className="min-h-0 flex-1 overflow-auto">
+        <ListState query={categories} empty="No categories yet. Press Add category.">
+          <Table columns={[{ label: 'Category' }, { label: 'Items', right: true }, { label: '' }]}>
+            {categories.data?.map((c) => (
+              <Row key={c.id}>
+                <Cell className="font-semibold">{c.name}</Cell>
+                <Cell right>{c.items}</Cell>
+                <Cell>
+                  <span className="flex justify-end gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setEditing(c)}>
+                      Rename
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy || c.items > 0}
+                      title={c.items ? 'Move its items to another category first' : undefined}
+                      onClick={() => remove(c.id)}
+                    >
+                      Delete
+                    </Button>
+                  </span>
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        </ListState>
+      </div>
+      {editing && (
+        <CategoryDialog
+          category={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            await refresh();
+            setEditing(null);
+          }}
+        />
+      )}
     </div>
   );
 }

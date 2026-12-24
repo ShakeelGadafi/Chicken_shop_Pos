@@ -5,9 +5,12 @@ import { prisma } from '../src/config/prisma.js';
 import { CASHIER_PAGES, CASHIER_PRESET, PAGES, PERMISSIONS } from '../src/logic/permissions.js';
 
 const hosted = !/@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL);
+const pins = new Set();
 const pinFor = (name, demo) => {
   const pin = process.env[name] ?? (hosted ? '' : demo);
   if (!/^\d{4}$/.test(pin)) throw new Error(`Set ${name} to a 4-digit PIN before seeding a hosted database`);
+  if (pins.has(pin)) throw new Error(`${name} is the same as another PIN. The PIN alone logs a person in, so each must be different`);
+  pins.add(pin);
   return bcrypt.hash(pin, 10);
 };
 

@@ -134,9 +134,9 @@ Notifications have no table. They are computed by one query endpoint and polled 
 ## 7. Auth, permissions and the owner PIN
 
 **Login**
-- The login screen shows user tiles and a PIN keypad (Figma "Login · Start shift").
-- The PIN is 4 digits, stored as a bcrypt hash.
-- 5 wrong tries lock that user for 5 minutes *(call)*.
+- The login screen shows only a PIN keypad (changed on 2026-12-25; before that it showed user tiles). The PIN alone says who it is, and no endpoint gives names before login.
+- The PIN is 4 digits, stored as a bcrypt hash. No two people can have the same one, also not someone who left.
+- 5 wrong PINs within 5 minutes stop the login screen on all computers until the oldest is 5 minutes old. A right PIN does not clear the count.
 - Login returns a 15-minute JWT access token and a refresh token kept as a hash in the database, as in CrediFlow. A login lasts up to 16 hours.
 - **Switch user** logs out to the PIN screen. Bills are recorded under whoever is logged in.
 - No auto-lock on idle *(call: add later if wanted)*.
@@ -176,7 +176,7 @@ Notifications have no table. They are computed by one query endpoint and polled 
 - a reconcile with a negative loss, or more whole chicken weighed than in the system
 - closing the day
 
-The same lockout counter applies to wrong owner PINs.
+Wrong owner PINs in this popup are counted per owner: 5 wrong tries lock it for 5 minutes. The owner can still log in.
 
 ## 8. Core rules as code
 

@@ -34,8 +34,8 @@ api.post('/device/unlock', limit(10, 15), validate(unlockSchema), (req, res) => 
 });
 api.use(requireDevice);
 
-api.get('/auth/users', async (req, res) => res.json(await auth.loginTiles()));
-api.post('/auth/login', limit(30, 1), validate(loginSchema), async (req, res) => res.json(await auth.login(req.body)));
+api.get('/auth/shop', async (req, res) => res.json({ shopName: await auth.shopName() }));
+api.post('/auth/login', limit(30, 1), validate(loginSchema), async (req, res) => res.json(await auth.login(req.body.pin)));
 api.post('/auth/refresh', validate(refreshSchema), async (req, res) => res.json(await auth.refresh(req.body.refreshToken)));
 api.post('/auth/logout', validate(refreshSchema), async (req, res) => {
   await auth.logout(req.body.refreshToken);

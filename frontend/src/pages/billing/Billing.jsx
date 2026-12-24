@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Clock, Trash2, X } from 'lucide-react';
+import { Banknote, Clock, Trash2, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
+import { CashMoveDialog } from '@/components/CashMoveDialog';
 import { ItemPhoto } from '@/components/ItemPhoto';
 import { printReceipt } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
@@ -58,6 +59,7 @@ export function Billing() {
   const [method, setMethod] = useState('CASH');
   const [editing, setEditing] = useState(null); // { item, line? }
   const [paying, setPaying] = useState(false);
+  const [movingCash, setMovingCash] = useState(false);
   const [last, setLast] = useState(null); // the bill just finished
 
   const active = (items.data ?? []).filter((i) => i.isActive);
@@ -185,6 +187,10 @@ export function Billing() {
               {held.data.length} on hold
             </Link>
           )}
+          <Button variant="outline" className="h-11 shrink-0" onClick={() => setMovingCash(true)}>
+            <Banknote size={16} aria-hidden />
+            Cash in/out
+          </Button>
         </div>
         <Chips
           value={text ? null : filter}
@@ -351,6 +357,7 @@ export function Billing() {
           returnFocus={focusSearch}
         />
       )}
+      {movingCash && <CashMoveDialog onClose={() => setMovingCash(false)} onCloseAutoFocus={focusSearch} />}
       {paying && (
         <PayDialog
           bill={bill}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { prisma } from '../src/config/prisma.js';
 import { businessDate } from '../src/logic/dates.js';
@@ -55,6 +56,10 @@ test('a page still gets what it needs from other pages', async () => {
     assert.equal((await get(path)).status, 200, path);
   }
   assert.equal((await get('/bills?view=today')).body.code, 'PAGE_NOT_ALLOWED');
+  await call('POST', '/day/open', { token: asCashier, body: { openingCash: '1000' } });
+  const ice = { requestId: randomUUID(), direction: 'OUT', reason: 'ICE', amount: '200', note: '' };
+  assert.equal((await call('POST', '/cash-moves', { token: asCashier, body: ice })).status, 200); // from the counter
+  assert.equal((await get('/cash-moves')).body.code, 'PAGE_NOT_ALLOWED');
   assert.equal((await get('/suppliers')).body.code, 'PAGE_NOT_ALLOWED');
   await allow(['buying'], [...CASHIER_PRESET, 'master.items']);
   assert.equal((await call('POST', '/items', { token: asCashier, body: item() })).status, 201); // the popup on a new delivery
@@ -92,6 +97,15 @@ test('staff need at least one page', async () => {
   const made = await call('POST', '/users', { token: asOwner, body: staff({ pin: '5555' }) });
   assert.equal(made.status, 201);
   assert.deepEqual((await login({ id: made.body.id }, '5555')).body.user.pages, ['billing']);
+});
+
+test('two people cannot have the same PIN', async () => {
+  const add = (pin) => call('POST', '/users', { token: asOwner, body: staff({ pin }) });
+  assert.equal((await add('1111')).body.code, 'PIN_USED');
+  const made = (await add('5555')).body;
+  const change = (pin) => call('PUT', `/users/${made.id}`, { token: asOwner, body: staff({ pin }) });
+  assert.equal((await change('9876')).body.code, 'PIN_USED');
+  assert.equal((await change('5555')).status, 200); // their own again
 });
 
 test('history: a staff change says what changed, and never the PIN', async () => {

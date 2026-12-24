@@ -25,7 +25,7 @@ const page = (key, label, hint, actions = []) => ({ key, label, hint, actions: a
 /** What the owner can give, and what can be done on each page. Settings is never here: it is for the owner only. */
 export const PAGES = [
   page('home', 'Home', "Today's sales and what needs attention"),
-  page('billing', 'Billing', 'The selling screen', ['billing.sell', 'billing.credit', 'billing.discount', 'billing.over_limit', 'billing.change_price']),
+  page('billing', 'Billing', 'The selling screen', ['billing.sell', 'billing.credit', 'billing.discount', 'billing.over_limit', 'billing.change_price', 'money.cash_out']),
   page('bills', 'Bills', 'Past, held and cancelled bills', ['billing.cancel']),
   page('items', 'Items', 'Items, daily prices, categories', ['master.items']),
   page('stock', 'Stock', 'What is in the shop', ['stock.wastage', 'stock.adjust']),

@@ -29,7 +29,7 @@ function DeleteDialog({ order, onDeleted, onClose }) {
     await onDeleted();
   });
   return (
-    <Modal title={`Delete PO-${order.poNo}?`} description={`${order.supplier.name}, ${rs(orderTotal(order))}. It stays in the activity log.`} busy={busy} onClose={onClose} className="w-[420px]">
+    <Modal title={`Delete PO-${order.poNo}?`} description={`${order.supplier.name}, ${rs(orderTotal(order))}. It stays in the history.`} busy={busy} onClose={onClose} className="w-[420px]">
       <FormError>{error}</FormError>
       <div className="flex gap-2">
         <Button variant="outline" size="lg" className="w-28" onClick={onClose} disabled={busy}>

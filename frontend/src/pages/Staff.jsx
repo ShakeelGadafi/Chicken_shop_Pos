@@ -78,7 +78,7 @@ function StaffDialog({ user, onSaved, onClose }) {
           <Field label="Name">
             <Input {...form.text('name')} maxLength={60} autoComplete="off" autoFocus={!user} required />
           </Field>
-          <Field label={user ? 'New PIN' : '4-digit PIN'} hint={user && 'Leave empty to keep the present PIN'}>
+          <Field label={user ? 'New PIN' : '4-digit PIN'} hint={user ? 'Leave empty to keep the present PIN' : 'They log in with this, so it must be only theirs'}>
             <Input {...form.text('pin')} type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" />
           </Field>
           <div className="space-y-1.5">

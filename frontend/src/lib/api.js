@@ -28,8 +28,8 @@ export const unlockDevice = async (password) => {
   localStorage.setItem(DEVICE, data.deviceToken);
 };
 
-export const login = async (userId, pin) => {
-  const { data } = await api.post('/auth/login', { userId, pin });
+export const login = async (pin) => {
+  const { data } = await api.post('/auth/login', { pin });
   accessToken = data.token;
   sessionStorage.setItem(REFRESH, data.refreshToken);
   return data.user;

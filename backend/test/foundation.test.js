@@ -9,10 +9,10 @@ before(start);
 after(stop);
 beforeEach(async () => ({ owner, cashier, other } = await reset()));
 
-test('an unknown computer sees nothing, not even the names', async () => {
+test('an unknown computer sees nothing', async () => {
   const saved = device.token;
   device.token = null;
-  assert.equal((await call('GET', '/auth/users')).body.code, 'DEVICE_LOCKED');
+  assert.equal((await call('GET', '/auth/shop')).body.code, 'DEVICE_LOCKED');
   assert.equal((await login(owner, '9876')).status, 401);
   assert.equal((await call('POST', '/device/unlock', { body: { password: 'wrong' } })).status, 401);
   device.token = saved;
@@ -25,13 +25,30 @@ test('the right PIN logs in; the hash is never sent', async () => {
   assert.ok(!JSON.stringify(res.body).includes('pin_hash'));
 });
 
-test('5 wrong PINs lock the user, even for the right PIN', async () => {
-  for (let i = 0; i < 4; i++) assert.equal((await login(cashier, '0000')).body.code, 'WRONG_PIN');
-  assert.equal((await login(cashier, '0000')).body.code, 'PIN_LOCKED');
+test('the login screen does not say who works here', async () => {
+  assert.deepEqual((await call('GET', '/auth/shop')).body, { shopName: 'Shop' });
+  assert.equal((await call('GET', '/auth/users')).body.code, 'LOGIN_NEEDED');
+});
+
+test('the PIN alone says who it is, and someone switched off cannot use theirs', async () => {
+  assert.equal((await login(other, '2222')).body.user.name, 'Other');
+  assert.equal((await login(owner, '9876')).body.user.name, 'Owner');
+  await prisma.user.update({ where: { id: other.id }, data: { is_active: false } });
+  assert.equal((await login(other, '2222')).body.code, 'WRONG_PIN');
+});
+
+test('5 wrong PINs stop the login for a while, also when sent at once or with a right one in between', async (t) => {
+  // Starts clean, whatever the tests before typed.
+  const start = Date.now() + 10 * 60_000;
+  const clock = t.mock.method(Date, 'now', () => start);
+  assert.equal((await login(cashier, '0000')).body.code, 'WRONG_PIN');
+  assert.equal((await login(cashier, '1111')).status, 200);
+  const burst = await Promise.all(Array.from({ length: 10 }, () => login(cashier, '0000')));
+  assert.equal(burst.filter((r) => r.body.code === 'WRONG_PIN').length, 4);
   const locked = await login(cashier, '1111');
   assert.equal(locked.status, 423);
   assert.match(locked.body.message, /5 min/);
-  await prisma.user.update({ where: { id: cashier.id }, data: { locked_until: new Date(Date.now() - 1000) } });
+  clock.mock.mockImplementation(() => start + 5 * 60_000 + 1);
   assert.equal((await login(cashier, '1111')).status, 200);
 });
 

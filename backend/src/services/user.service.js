@@ -28,6 +28,13 @@ const FIELDS = [
   ...Object.entries(PERMISSIONS).map(([key, label]) => [label, (u) => u.permissions.includes(key)]),
 ];
 
+/** The PIN alone logs a person in. Someone who left keeps theirs, in case they come back. */
+const checkPinFree = async (pin, id) => {
+  const others = await prisma.user.findMany({ where: { id: { not: id } }, select: { pin_hash: true } });
+  const same = await Promise.all(others.map((u) => bcrypt.compare(pin, u.pin_hash)));
+  if (same.includes(true)) throw new AppError(409, 'PIN_USED', 'Someone else already has this PIN. Choose another one.');
+};
+
 const toData = async (body) => ({
   name: body.name,
   role: body.role,
@@ -39,6 +46,7 @@ const toData = async (body) => ({
 });
 
 export const createUser = async (body, by) => {
+  await checkPinFree(body.pin);
   const data = await toData(body);
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.create({ data });
@@ -49,6 +57,7 @@ export const createUser = async (body, by) => {
 };
 
 export const updateUser = async (id, body, by) => {
+  if (body.pin) await checkPinFree(body.pin, id);
   const data = await toData(body);
   return prisma.$transaction(async (tx) => {
     // Locking the owners means two people cannot each remove the other as the last one.

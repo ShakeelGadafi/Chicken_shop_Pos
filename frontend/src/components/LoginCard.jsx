@@ -5,7 +5,7 @@ import { formatDate } from '@/lib/utils';
 /** The shop counter beside a short form, shared by the screens before the shop is open. */
 export const LoginCard = ({ title, subtitle, children }) => {
   // Only reads what the login page already asked for: before that there may be no permission to ask.
-  const shop = useQuery({ queryKey: ['login-tiles'], enabled: false }).data?.shopName ?? 'Chicken Shop POS';
+  const shop = useQuery({ queryKey: ['shop-name'], enabled: false }).data?.shopName ?? 'Chicken Shop POS';
   return (
     <div className="flex h-full bg-surface">
       <section className="hidden min-w-0 flex-[1.2] flex-col overflow-hidden bg-primary text-white lg:flex">

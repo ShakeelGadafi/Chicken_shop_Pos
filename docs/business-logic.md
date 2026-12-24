@@ -49,7 +49,7 @@ New staff start with the usual cashier setup: every page except Items, Suppliers
 | | Adjust stock, make purchase orders | No |
 | | Cancel a delivery | No |
 | Money | Take a payment from a credit customer | Yes |
-| | Cash in or out of the drawer (change money, ice, transport) | Yes |
+| | Cash in or out of the drawer (change money, ice, transport), also from the Billing page | Yes |
 | | Pay a supplier, close the day | No |
 | | Cancel a payment (customer or supplier) | No |
 | Master data | Edit items and prices, customers, suppliers | No |
@@ -225,7 +225,7 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 
 ## 9. Cash and day end
 
-**Starting a shift.** The user logs in with their PIN and enters the opening cash.
+**Starting a shift.** The user types their PIN and enters the opening cash. The login screen shows no names: the PIN alone says who it is, so everybody has a different one.
 
 **Cash into the drawer**
 - cash sales
