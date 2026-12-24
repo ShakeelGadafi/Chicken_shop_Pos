@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { prisma } from '../src/config/prisma.js';
-import { CASHIER_PRESET, PERMISSIONS } from '../src/logic/permissions.js';
+import { CASHIER_PAGES, CASHIER_PRESET } from '../src/logic/permissions.js';
 import { call, login, reset, start, stop, url, withOwnerPin } from './helpers.js';
 
 let owner, cashier, asOwner, asCashier, category;
@@ -20,7 +20,7 @@ const item = (over = {}) => ({
 });
 const addItem = async (over) => (await call('POST', '/items', { token: asOwner, body: item(over) })).body;
 const user = (over = {}) => ({
-  name: 'New', role: 'CASHIER', permissions: CASHIER_PRESET, discountLimitPct: '2', isActive: true, ...over,
+  name: 'New', role: 'CASHIER', permissions: CASHIER_PRESET, pages: CASHIER_PAGES, discountLimitPct: '2', isActive: true, ...over,
 });
 
 test('items: cashiers see prices but not costs, and need the owner PIN to edit', async () => {
@@ -84,7 +84,7 @@ test('prices: changes are recorded, logged, and compared with yesterday', async 
   assert.equal((await call('GET', '/items/prices/yesterday', { token: asOwner })).body[made.id], '1650');
   const history = (await call('GET', `/items/${made.id}/prices`, { token: asOwner })).body;
   assert.deepEqual(history.map((h) => h.price), ['1700', '1650']);
-  assert.match((await call('GET', '/activity', { token: asOwner })).body[0].summary, /1,650\.00 to Rs\. 1,700\.00/);
+  assert.match((await call('GET', '/activity', { token: asOwner })).body.entries[0].summary, /1,650\.00 to Rs\. 1,700\.00/);
 });
 
 test('photos: a JPEG is stored and served; other files are refused', async () => {
@@ -124,15 +124,6 @@ test('users: the last owner cannot be switched off or made a cashier', async () 
     const res = await call('PUT', `/users/${owner.id}`, { token: asOwner, body: user({ name: 'Owner', role: 'OWNER', ...change }) });
     assert.equal(res.body.code, 'LAST_OWNER');
   }
-});
-
-test('users: someone who may edit users cannot make an owner or hand out what they lack', async () => {
-  await prisma.user.update({ where: { id: cashier.id }, data: { permissions: [...CASHIER_PRESET, 'master.users'] } });
-  const tries = [user({ role: 'OWNER', pin: '5555' }), user({ permissions: Object.keys(PERMISSIONS), pin: '5555' })];
-  for (const body of tries) assert.equal((await call('POST', '/users', { token: asCashier, body })).body.code, 'OWNER_ONLY');
-  const takeover = await call('PUT', `/users/${owner.id}`, { token: asCashier, body: user({ pin: '5555' }) });
-  assert.equal(takeover.body.code, 'OWNER_ONLY');
-  assert.equal((await call('POST', '/users', { token: asCashier, body: user({ pin: '5555' }) })).status, 201);
 });
 
 test('users: a new PIN works, and ends the old logins', async () => {

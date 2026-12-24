@@ -3,9 +3,11 @@ import { prisma } from '../config/prisma.js';
 import { lineTotal, rs } from '../logic/billing.js';
 import { orderStatus } from '../logic/buying.js';
 import { businessDate } from '../logic/dates.js';
+import { changesOf } from '../logic/history.js';
+import { quantityText } from '../logic/stock.js';
 import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
-import { logActivity } from './activity.service.js';
+import { logActivity, logEdit } from './activity.service.js';
 import { lockOpenDay } from './day.service.js';
 import { bringIn, checkWhole, takeBack } from './stock.service.js';
 
@@ -82,16 +84,31 @@ export const saveOrder = (req, id) =>
     const old = id && (await lockUnreceived(tx, id));
     const supplier = await findSupplier(tx, supplierId);
     await findItems(tx, lines);
-    await authorize(req, [{ action: 'stock.po', summary: `Purchase order to ${supplier.name}` }], tx);
+    const allowedBy = await authorize(req, [{ action: 'stock.po', summary: `Purchase order to ${supplier.name}` }], tx);
     const data = {
       supplier_id: supplierId,
       expected_date: expectedDate && new Date(expectedDate),
       status: send || old?.status === 'SENT' ? 'SENT' : 'DRAFT',
       lines: { create: lines.map((l) => ({ item_id: l.itemId, qty: l.qty, expected_cost: l.cost })) },
     };
-    if (!old) return toOrder(await tx.purchaseOrder.create({ data: { ...data, user_id: req.user.id }, include: orderInclude }));
-    await tx.poLine.deleteMany({ where: { po_id: id } });
-    return toOrder(await tx.purchaseOrder.update({ where: { id }, data, include: orderInclude }));
+    if (old) await tx.poLine.deleteMany({ where: { po_id: id } });
+    const saved = old
+      ? await tx.purchaseOrder.update({ where: { id }, data, include: orderInclude })
+      : await tx.purchaseOrder.create({ data: { ...data, user_id: req.user.id }, include: orderInclude });
+    // Each item is one line in the history, so a changed quantity or cost shows as from and to.
+    const onOrder = await tx.item.findMany({ where: { id: { in: [...(old?.lines ?? []), ...saved.lines].map((l) => l.item_id) } } });
+    const fields = [
+      ['Supplier', (o) => o.supplier.name],
+      ['Expected on', (o) => day(o.expected_date)],
+      ['Status', (o) => o.status.toLowerCase()],
+      ...onOrder.map((i) => [
+        i.name,
+        (o) => o.lines.filter((l) => l.item_id === i.id).map((l) => `${quantityText(l.qty, i.unit)} at ${rs(l.expected_cost)}`)[0],
+      ]),
+    ];
+    const summary = `${old ? 'Changed' : 'Made'} PO-${saved.po_no} to ${supplier.name}`;
+    await logEdit({ actor: req.user, allowedBy }, { action: 'order', summary, changes: changesOf(fields, old, saved) }, tx);
+    return toOrder(saved);
   }, TX);
 
 export const deleteOrder = (req, id) =>
@@ -192,7 +209,7 @@ export const receive = (req) =>
       }));
     if (same) throw new AppError(409, 'INVOICE_USED', `Invoice ${invoiceNo} from ${supplier.name} was already entered as GRN-${same.grn_no}.`);
 
-    await authorize(req, [{ action: 'stock.grn', summary: `Receive goods from ${supplier.name}, ${rs(total)}` }], tx);
+    const allowedBy = await authorize(req, [{ action: 'stock.grn', summary: `Receive goods from ${supplier.name}, ${rs(total)}` }], tx);
 
     const due = new Date(receivedDate);
     due.setUTCDate(due.getUTCDate() + supplier.credit_days);
@@ -221,6 +238,12 @@ export const receive = (req) =>
       await tx.item.update({ where: { id: l.itemId }, data: { cost_price: l.cost } });
     }
     if (poId) await updateOrderStatus(tx, poId);
+    const changes = lines.map((l) => {
+      const { name, unit } = items.get(l.itemId);
+      return { label: name, from: '', to: `${quantityText(l.qty, unit)}, ${rs(paidFor(l))}` };
+    });
+    const received = `Received GRN-${grn.grn_no} from ${supplier.name}, ${rs(total)}`;
+    await logActivity({ userId: req.user.id, action: 'delivery', summary: received, changes, allowedBy }, tx);
     return toDelivery(await tx.grn.findUnique({ where: { id: grn.id }, include: deliveryInclude }));
   }, TX);
 

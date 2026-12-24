@@ -1,57 +1,72 @@
 // The keys must match backend/src/logic/permissions.js, which is what decides.
-export const PERMISSION_GROUPS = [
-  [
-    'Billing',
-    [
-      ['billing.sell', 'Sell, hold and reprint bills'],
-      ['billing.credit', 'Sell on credit'],
-      ['billing.discount', 'Give a discount'],
-      ['billing.over_limit', 'Sell past a credit limit'],
-      ['billing.cancel', 'Cancel a bill'],
-      ['billing.change_price', 'Change a price on a bill'],
-    ],
-  ],
-  [
-    'Stock',
-    [
-      ['stock.grn', 'Receive goods'],
-      ['stock.grn_cancel', 'Cancel a delivery'],
-      ['stock.wastage', 'Record wastage'],
-      ['stock.reconcile', 'Day-end chicken reconcile'],
-      ['stock.adjust', 'Adjust stock'],
-      ['stock.po', 'Make purchase orders'],
-    ],
-  ],
-  [
-    'Money',
-    [
-      ['money.customer_payment', 'Take payments from credit customers'],
-      ['money.cash_out', 'Cash in or out (ice, transport)'],
-      ['money.supplier_payment', 'Pay suppliers'],
-      ['money.payment_cancel', 'Cancel a payment'],
-      ['money.close_day', 'Close the day'],
-    ],
-  ],
-  [
-    'Setup and reports',
-    [
-      ['master.items', 'Edit items and prices'],
-      ['master.parties', 'Edit customers and suppliers'],
-      ['master.users', 'Manage users, settings and the log'],
-      ['reports.view', 'See reports, costs and profit'],
-    ],
-  ],
-];
+const LABELS = {
+  'billing.sell': 'Sell, hold and reprint bills',
+  'billing.credit': 'Sell on credit',
+  'billing.discount': 'Give a discount',
+  'billing.over_limit': 'Sell past a credit limit',
+  'billing.change_price': 'Change a price on a bill',
+  'billing.cancel': 'Cancel a bill',
+  'master.items': 'Add and edit items and prices',
+  'stock.wastage': 'Record wastage',
+  'stock.adjust': 'Correct the stock after a count',
+  'stock.po': 'Make purchase orders',
+  'stock.grn': 'Receive goods',
+  'stock.grn_cancel': 'Cancel a delivery',
+  'money.supplier_payment': 'Pay suppliers',
+  'money.customer_payment': 'Take payments',
+  'money.payment_cancel': 'Cancel a payment',
+  'master.parties': 'Edit customers and suppliers',
+  'stock.reconcile': 'Weigh the chicken',
+  'money.cash_out': 'Cash in or out (ice, transport)',
+  'money.close_day': 'Close the day',
+};
 
-export const CASHIER_PRESET = [
-  'billing.sell',
-  'billing.credit',
-  'billing.discount',
-  'stock.grn',
-  'stock.wastage',
-  'stock.reconcile',
-  'money.customer_payment',
-  'money.cash_out',
+const page = (key, label, hint, actions = []) => ({ key, label, hint, actions: actions.map((a) => [a, LABELS[a]]) });
+/** What the owner can give, and what can be done on each page. Settings is never here: it is for the owner only. */
+export const PAGES = [
+  page('home', 'Home', "Today's sales and what needs attention"),
+  page('billing', 'Billing', 'The selling screen', ['billing.sell', 'billing.credit', 'billing.discount', 'billing.over_limit', 'billing.change_price']),
+  page('bills', 'Bills', 'Past, held and cancelled bills', ['billing.cancel']),
+  page('items', 'Items', 'Items, daily prices, categories', ['master.items']),
+  page('stock', 'Stock', 'What is in the shop', ['stock.wastage', 'stock.adjust']),
+  page('buying', 'Buying', 'Orders and deliveries', ['stock.po', 'stock.grn', 'stock.grn_cancel', 'master.items']),
+  page('suppliers', 'Suppliers', 'What we owe them', ['money.supplier_payment', 'money.payment_cancel', 'master.parties']),
+  page('customers', 'Customers', 'What they owe us', ['money.customer_payment', 'money.payment_cancel', 'master.parties']),
+  page('day-end', 'Day end', 'Weigh, count cash, close', ['stock.reconcile', 'money.cash_out', 'money.close_day']),
+  page('reports', 'Reports', 'Also shows costs and profit on other pages'),
 ];
+const actionsOf = (keys) => PAGES.filter((p) => keys.includes(p.key)).flatMap((p) => p.actions.map(([a]) => a));
+
+export const CASHIER = {
+  pages: ['home', 'billing', 'bills', 'stock', 'buying', 'customers', 'day-end'],
+  permissions: [
+    'billing.sell',
+    'billing.credit',
+    'billing.discount',
+    'stock.grn',
+    'stock.wastage',
+    'stock.reconcile',
+    'money.customer_payment',
+    'money.cash_out',
+  ],
+};
+
+/** Reports is a permission, not a stored page, so these two change both lists together. */
+export const hasPage = ({ pages, permissions }, key) => (key === 'reports' ? permissions.includes('reports.view') : pages.includes(key));
+export const setPage = ({ pages, permissions }, key, on) => {
+  if (key === 'reports') return { permissions: on ? [...permissions, 'reports.view'] : permissions.filter((p) => p !== 'reports.view') };
+  const next = on ? [...pages, key] : pages.filter((p) => p !== key);
+  // A new page starts with what a cashier may do on it. A page taken away takes its actions with it.
+  const started = on ? actionsOf([key]).filter((a) => CASHIER.permissions.includes(a)) : [];
+  const kept = permissions.filter((p) => p === 'reports.view' || actionsOf(next).includes(p));
+  return { pages: next, permissions: [...new Set([...kept, ...started])] };
+};
 
 export const seesReports = (user) => user.role === 'OWNER' || user.permissions.includes('reports.view');
+
+/** May this person open this address? The server checks every request again. */
+export const canOpen = (user, path) => {
+  if (user.role === 'OWNER') return true;
+  if (path === '/bills/held' && user.pages.includes('billing')) return true; // the counter brings held bills back
+  return hasPage(user, path.split('/')[1] || 'home');
+};

@@ -3,7 +3,9 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
+import { PAGES } from '../logic/permissions.js';
 import { AppError } from '../middleware/error.js';
+import { logActivity } from './activity.service.js';
 
 const MAX_TRIES = 5;
 const LOCK_MINUTES = 5;
@@ -17,6 +19,7 @@ const publicUser = (u) => ({
   name: u.name,
   role: u.role,
   permissions: u.permissions,
+  pages: u.role === 'OWNER' ? Object.keys(PAGES) : u.pages,
   discountLimitPct: u.discount_limit_pct,
 });
 
@@ -75,6 +78,7 @@ export const login = async ({ userId, pin }) => {
   if (!found) throw new AppError(401, 'UNKNOWN_USER', 'This user can no longer log in.');
   const user = await checkPin([found], pin);
   await prisma.user.update({ where: { id: user.id }, data: { last_login_at: new Date() } });
+  await logActivity({ userId: user.id, action: 'login', summary: 'Logged in' });
 
   await prisma.refreshToken.deleteMany({ where: { expires_at: { lt: new Date() } } });
   const refreshToken = randomBytes(32).toString('hex');

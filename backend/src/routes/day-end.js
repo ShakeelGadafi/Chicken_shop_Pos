@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { backupDirSchema, cashCountSchema, cashMoveSchema, closeDaySchema, reconcileSchema } from '../logic/schemas.js';
-import { AppError } from '../middleware/error.js';
 import { validate } from '../middleware/validate.js';
 import * as backup from '../services/backup.service.js';
 import * as dayEnd from '../services/day-end.service.js';
@@ -22,10 +21,7 @@ closing.post('/day/count', validate(cashCountSchema), async (req, res) => {
 closing.post('/day/close', validate(closeDaySchema), async (req, res) => res.json(await dayEnd.closeDay(req)));
 closing.get('/days', async (req, res) => res.json(await dayEnd.listDays(req.user)));
 
-closing.use('/backup', (req, res, next) => {
-  if (req.user.role !== 'OWNER') throw new AppError(403, 'NOT_ALLOWED', 'Only the owner can use backups.');
-  next();
-});
+// For the owner only: see middleware/pages.js.
 closing.get('/backup', async (req, res) => res.json(await backup.backupState()));
-closing.put('/backup', validate(backupDirSchema), async (req, res) => res.json(await backup.setBackupDir(req.body.dir)));
+closing.put('/backup', validate(backupDirSchema), async (req, res) => res.json(await backup.setBackupDir(req.body.dir, req.user)));
 closing.post('/backup', async (req, res) => res.json(await backup.backupNow()));

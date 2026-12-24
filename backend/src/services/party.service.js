@@ -1,10 +1,30 @@
 import { prisma } from '../config/prisma.js';
+import { rs } from '../logic/billing.js';
+import { changesOf } from '../logic/history.js';
 import { AppError } from '../middleware/error.js';
+import { logEdit } from './activity.service.js';
 
 const gone = (what) => (err) => {
   if (err.code === 'P2025') throw new AppError(404, 'NOT_FOUND', `This ${what} no longer exists.`);
   throw err;
 };
+
+/** Saves and writes the history in one go. `table` is also the name used in the history. */
+const saveParty = (table, fields, id, data, by, include) =>
+  prisma.$transaction(async (tx) => {
+    const old = id && (await tx[table].findUnique({ where: { id } }));
+    const saved = id ? await tx[table].update({ where: { id }, data, include }) : await tx[table].create({ data, include });
+    await logEdit(by, { action: table, entityId: saved.id, summary: `${id ? 'Changed' : 'Added'} ${table} ${saved.name}`, changes: changesOf(fields, old, saved) }, tx);
+    return saved;
+  });
+const CONTACT = [
+  ['Name', (p) => p.name],
+  ['Phone', (p) => p.phone],
+  ['Address', (p) => p.address],
+  ['Days to pay', (p) => p.credit_days],
+];
+const SUPPLIER_FIELDS = [...CONTACT, ['What they supply', (s) => s.supplies], ['Active', (s) => s.is_active]];
+const CUSTOMER_FIELDS = [...CONTACT, ['Credit limit', (c) => rs(c.credit_limit)], ['Can buy on credit', (c) => c.can_buy_on_credit]];
 
 const toSupplier = (s) => ({
   id: s.id,
@@ -24,9 +44,9 @@ const supplierData = (b) => ({
   is_active: b.isActive,
 });
 export const listSuppliers = async () => (await prisma.supplier.findMany({ orderBy: { name: 'asc' } })).map(toSupplier);
-export const createSupplier = async (b) => toSupplier(await prisma.supplier.create({ data: supplierData(b) }));
-export const updateSupplier = async (id, b) =>
-  toSupplier(await prisma.supplier.update({ where: { id }, data: supplierData(b) }).catch(gone('supplier')));
+export const createSupplier = async (b, by) => toSupplier(await saveParty('supplier', SUPPLIER_FIELDS, null, supplierData(b), by));
+export const updateSupplier = async (id, b, by) =>
+  toSupplier(await saveParty('supplier', SUPPLIER_FIELDS, id, supplierData(b), by).catch(gone('supplier')));
 
 /** Credit bills with something still owed, oldest first. */
 export const openBills = { status: 'PAID', method: 'CREDIT', credit_status: { not: 'PAID' } };
@@ -70,8 +90,6 @@ const withBills = { bills: { where: openBills, orderBy: oldestFirst } };
 
 export const listCustomers = async () =>
   (await prisma.customer.findMany({ orderBy: { name: 'asc' }, include: withBills })).map(toCustomer);
-export const createCustomer = async (b) => toCustomer(await prisma.customer.create({ data: customerData(b) }));
-export const updateCustomer = async (id, b) =>
-  toCustomer(
-    await prisma.customer.update({ where: { id }, data: customerData(b), include: withBills }).catch(gone('customer')),
-  );
+export const createCustomer = async (b, by) => toCustomer(await saveParty('customer', CUSTOMER_FIELDS, null, customerData(b), by));
+export const updateCustomer = async (id, b, by) =>
+  toCustomer(await saveParty('customer', CUSTOMER_FIELDS, id, customerData(b), by, withBills).catch(gone('customer')));

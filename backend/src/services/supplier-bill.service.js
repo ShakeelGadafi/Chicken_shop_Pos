@@ -79,12 +79,14 @@ export const paySupplier = (req) =>
     const owed = bills.reduce((sum, b) => sum.add(b.amount.sub(b.paid_amount)), new Decimal(0));
     if (owed.lt(amount)) throw new AppError(409, 'TOO_MUCH', `Only ${rs(owed)} is owed to ${supplier.name}.`);
 
-    await authorize(req, [{ action: 'money.supplier_payment', summary: `Pay ${supplier.name} ${rs(amount)} ${METHOD[method]}` }], tx);
+    const allowedBy = await authorize(req, [{ action: 'money.supplier_payment', summary: `Pay ${supplier.name} ${rs(amount)} ${METHOD[method]}` }], tx);
 
     const parts = allocate(bills.map((b) => ({ id: b.id, left: b.amount.sub(b.paid_amount) })), amount);
     const byId = new Map(bills.map((b) => [b.id, b]));
     for (const p of parts) await setPaid(tx, byId.get(p.id), byId.get(p.id).paid_amount.add(p.amount));
     const cheque = method === 'CHEQUE' && { cheque_no: chequeNo, cheque_date: new Date(chequeDate) };
+    const summary = `Paid ${supplier.name} ${rs(amount)} ${METHOD[method]}`;
+    await logActivity({ userId: req.user.id, action: 'supplier_payment', summary, allowedBy }, tx);
     return toPayment(
       await tx.supplierPayment.create({
         data: {

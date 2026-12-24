@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PaymentDialog, StatementDialog } from '@/components/CustomerPayment';
+import { HistoryButton } from '@/components/History';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Chips, Field, NumberInput, SearchBox } from '@/components/ui/form';
@@ -75,6 +76,7 @@ function CustomerDialog({ customer, onSaved, onClose }) {
           <Button variant="outline" size="lg" className="w-28" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
+          <HistoryButton record="customer" id={customer?.id} name={customer?.name} />
           <Button type="submit" size="lg" className="flex-1" disabled={busy}>
             Save customer
           </Button>

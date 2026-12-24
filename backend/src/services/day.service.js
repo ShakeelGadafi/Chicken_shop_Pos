@@ -1,7 +1,9 @@
 import { logger } from '../config/logger.js';
 import { prisma } from '../config/prisma.js';
 import { businessDate } from '../logic/dates.js';
+import { rs } from '../logic/billing.js';
 import { AppError } from '../middleware/error.js';
+import { logActivity } from './activity.service.js';
 
 const toDay = (d) => ({
   id: d.id,
@@ -42,6 +44,7 @@ export const openDay = async ({ openingCash, userId }) => {
       data: { business_date: new Date(businessDate()), opening_cash: openingCash, opened_by: userId },
       include,
     });
+    await logActivity({ userId, action: 'day_opened', summary: `Opened ${toDay(day).businessDate} with ${rs(day.opening_cash)} in the drawer` });
     logger.info('Day opened', { dayId: day.id, userId });
     return toDay(day);
   } catch (err) {

@@ -28,7 +28,13 @@ Units (kg, each, pack, bottle) and wastage reasons (cutting loss, spoiled, expir
 
 ## 3. Users and permissions
 
-Permissions are set **per user** as a list of ticks. When adding a user there are two shortcuts: **Owner** (everything ticked) and **Cashier** (the basics ticked). The owner can change any tick afterwards.
+**Only the owner** adds staff, changes them, and sees the history. Nobody else can be given this.
+
+For each person the owner chooses two things:
+1. **Which pages they can open:** Home, Billing, Bills, Items, Stock, Buying, Suppliers, Customers, Day end, Reports. A page that is not ticked is not in their menu and cannot be opened, not even with the owner PIN. Settings (shop, staff, history, backup) is always for the owner only.
+2. **What they can do on those pages**, as in the table below. Something not ticked asks for the owner PIN.
+
+New staff start with the usual cashier setup: every page except Items, Suppliers and Reports, and the ticks marked Yes below. When someone leaves, untick "Can log in". Their bills and history stay.
 
 | Area | Permission | Cashier default |
 |---|---|---|
@@ -46,15 +52,18 @@ Permissions are set **per user** as a list of ticks. When adding a user there ar
 | | Cash in or out of the drawer (change money, ice, transport) | Yes |
 | | Pay a supplier, close the day | No |
 | | Cancel a payment (customer or supplier) | No |
-| Master data | Edit items and prices, customers, suppliers, users | No |
+| Master data | Edit items and prices, customers, suppliers | No |
 | Reports | See reports, cost prices and profit | No |
 
-**Owner PIN override (decided).** If a cashier tries something they are not allowed to do, a popup asks for the owner's PIN right there. A correct PIN allows **that one action only**. The cashier stays logged in, and the override is written to the activity log.
+**Owner PIN override (decided).** If a cashier tries something they are not allowed to do, a popup asks for the owner's PIN right there. A correct PIN allows **that one action only**. The cashier stays logged in, and the override is written to the history.
 
-**Activity log.** Every bill, payment and stock change records who did it and when. These also go into an activity log the owner can read:
+**History.** The owner can see who did what, when, and who allowed it. For a change it shows the old and the new value. It can be filtered by person, by kind and by date, and each item, customer, supplier and staff member has its own History button. Nobody can change or delete it from the app. It records:
+- adding or changing an item, category, customer, supplier, staff member or shop setting
+- logging in, opening and closing the day
+- orders, deliveries and payments
 - cancelling a bill
 - changing a price
-- adjusting stock
+- counting or adjusting stock
 - deleting a held bill
 - recording wastage
 - cancelling a delivery or a payment

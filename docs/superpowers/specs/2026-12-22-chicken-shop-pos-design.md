@@ -107,7 +107,7 @@ The backend serves the built frontend (`FRONTEND_DIST`) and listens on this PC o
 
 | Model | Key fields | Notes |
 |---|---|---|
-| User | name, pin_hash, role OWNER/CASHIER, permissions `String[]`, discount_limit_pct, is_active, failed_pins, locked_until | OWNER bypasses permission checks. `role` only sets the preset ticks. |
+| User | name, pin_hash, role OWNER/CASHIER, permissions `String[]`, pages `String[]`, discount_limit_pct, is_active, failed_pins, locked_until | OWNER bypasses permission and page checks. `pages` are the pages staff may open. |
 | Settings | single row: shop name, address, phone, receipt_footer, print_after_sale, open_drawer_after_cash, whole_chicken_item_id, normal_loss_pct (10), loss_warn_points (3), loss_pin_points (5), cash_diff_limit (50), backup_dir, last_backup_at, last_backup_error | |
 | Category | name, sort | |
 | Item | name, category_id, unit KG/EACH/PACK/BOTTLE, sell_price, cost_price, code (unique, the next number when left empty), barcode (unique, nullable), brand (text), supplier_id (main supplier, nullable), carton_qty (nullable), printed_price (nullable), low_stock_level, chicken_role WHOLE/PART/null, track_expiry, is_active, **stock_qty** | `stock_qty` is a cached balance, updated in the same transaction as each movement. Only one active item may have `chicken_role = WHOLE`. Nothing is priced or sold above `printed_price`, not even with the owner PIN. |
@@ -127,7 +127,7 @@ The backend serves the built frontend (`FRONTEND_DIST`) and listens on this PC o
 | SupplierPayment + SupplierPaymentAlloc | request_id (unique, so a retry never pays twice), supplier_id, amount, method CASH/BANK/CHEQUE, cheque_no, cheque_date, from_drawer, day_id, user_id, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason | |
 | CashMove | request_id, day_id, direction IN/OUT, reason CHANGE/ICE/TRANSPORT/PAYMENT_CANCELLED/OTHER, amount, note, user_id | Cash in and cash out. |
 | Reconcile + ReconcileLine | day_id, whole_used, parts_made, loss_kg, loss_pct, loss_value, override_by, override_reason, replaced_at; line: item_id, system_qty, weighed_qty, diff, cost_before, cost_per_kg | One current per day (`replaced_at` null). A redo keeps the old row. |
-| ActivityLog | at, user_id, action, summary, details JSON, allowed_by | Written for the events listed in business logic section 3, and every owner override. |
+| ActivityLog | at, user_id, action, summary, details JSON, allowed_by, entity_id | Written for the events listed in business logic section 3, and every owner override. `details.changes` is `[{ label, from, to }]`; `entity_id` is the item, customer, supplier or user. |
 
 Notifications have no table. They are computed by one query endpoint and polled every 5 minutes, as in CrediFlow. The screen also asks again after a save. The owner is also told when no backup folder is set.
 
@@ -151,9 +151,13 @@ Notifications have no table. They are computed by one query endpoint and polled 
 - `billing.sell`, `billing.credit`, `billing.discount`, `billing.over_limit`, `billing.cancel`, `billing.change_price`
 - `stock.grn`, `stock.grn_cancel`, `stock.wastage`, `stock.reconcile`, `stock.adjust`, `stock.po`
 - `money.customer_payment`, `money.cash_out` (covers cash in too), `money.supplier_payment`, `money.payment_cancel`, `money.close_day`
-- `master.items`, `master.parties`, `master.users`, `reports.view`
+- `master.items`, `master.parties`, `reports.view`
 
 `reports.view` also covers cost prices and profit. The Cashier preset is the business logic table.
+
+**Page access (added 2026-12-25).** `backend/src/middleware/pages.js` runs on every request after login and lists which pages may use each route. A route that is not listed is for the owner only, so a new route is closed until it is added there. The answer is 403 `PAGE_NOT_ALLOWED` or `OWNER_ONLY`, and the owner PIN does not lift it. Reports has no page key: it follows `reports.view`. The front end hides the same pages with `canOpen` in `frontend/src/lib/permissions.js`.
+
+**History.** `GET /api/activity?area&userId&from&to&record&recordId&before` (owner only), newest first, 100 at a time.
 
 **Owner PIN override**
 1. A route or service that needs a permission the user lacks answers **403** with `{ code: "NEEDS_OWNER_PIN", action: "<key>", summary: "<what will happen>" }`.
@@ -298,7 +302,7 @@ Closing locks the day: no edits to its bills, payments or movements after that. 
 
 ## 9. Client
 
-**Screens.** One route per Figma screen group: Login, Home, Billing, Bills, Items (list, daily prices, categories), Stock (on hand, wastage, count), Buying (POs, GRN), Suppliers, Customers, Day end (reconcile → count and close), Reports, Settings (shop, users and permissions, activity log). The Backup tab in Settings shows the folder, the last result and a "Back up now" button (OWNER only).
+**Screens.** One route per Figma screen group: Login, Home, Billing, Bills, Items (list, daily prices, categories), Stock (on hand, wastage, count), Buying (POs, GRN), Suppliers, Customers, Day end (reconcile → count and close), Reports, Settings (shop, staff, history), for the owner only. The Backup tab in Settings shows the folder, the last result and a "Back up now" button (OWNER only).
 
 **Added on 2026-12-24, on existing screens:** Cancel on a GRN and on a payment (with reason), a cash in/out switch on the cash popup, "Redo" on the reconcile, a hidden expected cash until the count is saved, and the loss and cash limits in shop settings.
 

@@ -7,6 +7,7 @@ import { logger } from '../config/logger.js';
 import { pgEnv, pgTool } from '../config/postgres.js';
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../middleware/error.js';
+import { logActivity } from './activity.service.js';
 
 const run = promisify(execFile);
 const KEEP = 30;
@@ -30,14 +31,18 @@ const openFolder = async (dir) => {
   }
 };
 
-export const setBackupDir = async (dir) => {
+export const setBackupDir = async (dir, actor) => {
   if (dir) {
     if (!isAbsolute(dir)) throw new AppError(400, 'BAD_FOLDER', 'Enter the full folder, like E:\\POS backup.');
     await openFolder(dir).catch((err) => {
       throw new AppError(400, 'BAD_FOLDER', err.message);
     });
   }
+  const { backup_dir: old } = await prisma.settings.findUniqueOrThrow({ where: { id: 1 } });
   await prisma.settings.update({ where: { id: 1 }, data: { backup_dir: dir, last_backup_error: null } });
+  if (old !== dir) {
+    await logActivity({ userId: actor.id, action: 'backup', summary: 'Changed the backup folder', changes: [{ label: 'Backup folder', from: old, to: dir }] });
+  }
   return backupState();
 };
 

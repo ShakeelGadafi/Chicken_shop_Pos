@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { HistoryButton } from '@/components/History';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, NumberInput, SearchBox } from '@/components/ui/form';
@@ -61,6 +62,7 @@ export function SupplierDialog({ supplier, onSaved, onClose }) {
           <Button variant="outline" size="lg" className="w-28" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
+          <HistoryButton record="supplier" id={supplier?.id} name={supplier?.name} />
           <Button type="submit" size="lg" className="flex-1" disabled={busy}>
             Save supplier
           </Button>

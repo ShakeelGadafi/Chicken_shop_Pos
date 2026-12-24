@@ -1,8 +1,9 @@
 import { prisma } from '../config/prisma.js';
 import { rs } from '../logic/billing.js';
 import { businessDate } from '../logic/dates.js';
+import { changesOf } from '../logic/history.js';
 import { AppError } from '../middleware/error.js';
-import { logActivity } from './activity.service.js';
+import { logActivity, logEdit } from './activity.service.js';
 
 export const canSeeCost = (user) => user.role === 'OWNER' || user.permissions.includes('reports.view');
 
@@ -27,6 +28,25 @@ const toItem = (i, user) => ({
   photo: i.photo_at && `/photos/${i.id}?v=${i.photo_at.getTime()}`,
 });
 
+const withNames = { category: true, supplier: true };
+const FIELDS = [
+  ['Name', (i) => i.name],
+  ['Product code', (i) => i.code],
+  ['Barcode', (i) => i.barcode],
+  ['Brand', (i) => i.brand],
+  ['Category', (i) => i.category.name],
+  ['Supplier', (i) => i.supplier?.name],
+  ['Sold by', (i) => i.unit.toLowerCase()],
+  ['How many in a carton', (i) => i.carton_qty],
+  ['Cost price', (i) => rs(i.cost_price)],
+  ['Price printed on pack', (i) => i.printed_price && rs(i.printed_price)],
+  ['Selling price', (i) => rs(i.sell_price)],
+  ['Low-stock level', (i) => i.low_stock_level],
+  ['Cut from whole chicken', (i) => i.chicken_role === 'PART'],
+  ['Track expiry dates', (i) => i.track_expiry],
+  ['Sold in the shop', (i) => i.is_active],
+];
+
 const clash = (err) => {
   if (err.code === 'P2002' && String(err.meta?.target).includes('barcode')) {
     throw new AppError(409, 'BARCODE_USED', 'Another item already has this barcode.');
@@ -42,14 +62,13 @@ export const listItems = async (user) => {
 };
 
 /** Every selling price is recorded, so "yesterday" and the price history can be shown. */
-const setPrice = async (tx, item, price, userId) => {
+const setPrice = async (tx, item, price, { actor, allowedBy }) => {
   if (item.sell_price.equals(price)) return;
   await tx.item.update({ where: { id: item.id }, data: { sell_price: price } });
-  await tx.priceChange.create({ data: { item_id: item.id, price, user_id: userId } });
-  await logActivity(
-    { userId, action: 'item_price', summary: `${item.name}: price ${rs(item.sell_price)} to ${rs(price)}` },
-    tx,
-  );
+  await tx.priceChange.create({ data: { item_id: item.id, price, user_id: actor.id } });
+  const changes = [{ label: 'Selling price', from: rs(item.sell_price), to: rs(price) }];
+  const summary = `${item.name}: price ${rs(item.sell_price)} to ${rs(price)}`;
+  await logActivity({ userId: actor.id, action: 'item_price', entityId: item.id, summary, changes, allowedBy }, tx);
 };
 
 const toData = (body, user) => ({
@@ -81,24 +100,28 @@ const checkCodes = async (tx, { code, barcode }, id) => {
   if (other) throw new AppError(409, 'CODE_USED', `${other.name} already uses this number as its code or barcode.`);
 };
 
-export const createItem = (body, user) =>
+export const createItem = (body, by) =>
   prisma
     .$transaction(async (tx) => {
+      const { actor: user } = by;
       const code = body.code ?? (await nextCode(tx));
       await checkCodes(tx, { code, barcode: body.barcode });
       const brand = await brandOf(tx, body.brand);
       const item = await tx.item.create({
         data: { ...toData(body, user), code, brand, sell_price: body.sellPrice, chicken_role: body.chickenPart ? 'PART' : null },
+        include: withNames,
       });
       await tx.priceChange.create({ data: { item_id: item.id, price: item.sell_price, user_id: user.id } });
+      const changes = changesOf(FIELDS, null, item).filter((c) => c.to !== 'No');
+      await logEdit(by, { action: 'item', entityId: item.id, summary: `Added item ${item.name}`, changes }, tx);
       return toItem(item, user);
     })
     .catch(clash);
 
-export const updateItem = (id, body, user) =>
+export const updateItem = (id, body, by) =>
   prisma
     .$transaction(async (tx) => {
-      const old = await tx.item.findUnique({ where: { id }, include: { _count: { select: { movements: true } } } });
+      const old = await tx.item.findUnique({ where: { id }, include: { ...withNames, _count: { select: { movements: true } } } });
       if (!old) throw new AppError(404, 'NOT_FOUND', 'This item no longer exists.');
       if (old.unit !== body.unit && old._count.movements) {
         throw new AppError(409, 'UNIT_FIXED', 'This item already has stock history, so how it is sold cannot change. Make a new item instead.');
@@ -110,9 +133,13 @@ export const updateItem = (id, body, user) =>
       const code = body.code ?? old.code;
       await checkCodes(tx, { code, barcode: body.barcode }, id);
       const brand = await brandOf(tx, body.brand);
-      await setPrice(tx, old, body.sellPrice, user.id);
+      await setPrice(tx, old, body.sellPrice, by);
       const chicken_role = isWhole ? 'WHOLE' : body.chickenPart ? 'PART' : null;
-      return toItem(await tx.item.update({ where: { id }, data: { ...toData(body, user), code, brand, chicken_role } }), user);
+      const item = await tx.item.update({ where: { id }, data: { ...toData(body, by.actor), code, brand, chicken_role }, include: withNames });
+      // The selling price already has its own entry.
+      const changes = changesOf(FIELDS, { ...old, sell_price: item.sell_price }, item);
+      await logEdit(by, { action: 'item', entityId: id, summary: `Changed item ${item.name}`, changes }, tx);
+      return toItem(item, by.actor);
     })
     .catch(clash);
 
@@ -168,13 +195,14 @@ export const refuseAbovePrinted = async (prices) => {
 };
 
 /** An empty list says that today's prices are right as they are. */
-export const updatePrices = (prices, user) =>
+export const updatePrices = (prices, by) =>
   prisma.$transaction(
     async (tx) => {
       await tx.settings.updateMany({ data: { prices_checked_on: new Date(businessDate()) } });
       const items = await tx.item.findMany({ where: { id: { in: prices.map((p) => p.id) } } });
       const byId = new Map(items.map((i) => [i.id, i]));
-      for (const { id, price } of prices) if (byId.has(id)) await setPrice(tx, byId.get(id), price, user.id);
+      for (const { id, price } of prices) if (byId.has(id)) await setPrice(tx, byId.get(id), price, by);
+      if (!prices.length) await logActivity({ userId: by.actor.id, action: 'prices_confirmed', summary: "Confirmed today's prices", allowedBy: by.allowedBy }, tx);
     },
     { timeout: 30_000 },
   );
@@ -200,7 +228,7 @@ export const priceHistory = async (id) => {
   return rows.map((r) => ({ id: r.id, price: r.price, at: r.created_at, user: r.user.name }));
 };
 
-export const savePhoto = async (id, data, user) => {
+export const savePhoto = async (id, data, by) => {
   // The browser sends a shrunk JPEG. Anything else is refused, since photos are served back to every screen.
   if (!Buffer.isBuffer(data) || data.readUIntBE(0, 3) !== 0xffd8ff) {
     throw new AppError(400, 'BAD_PHOTO', 'This photo could not be read. Try a JPG or PNG.');
@@ -210,7 +238,8 @@ export const savePhoto = async (id, data, user) => {
     prisma.itemPhoto.upsert({ where: { item_id: id }, create: { item_id: id, data }, update: { data } }),
     prisma.item.update({ where: { id }, data: { photo_at: new Date() } }),
   ]);
-  return toItem(item, user);
+  await logActivity({ userId: by.actor.id, action: 'item', entityId: id, summary: `Changed the photo of ${item.name}`, allowedBy: by.allowedBy });
+  return toItem(item, by.actor);
 };
 
 export const readPhoto = async (id) => (await prisma.itemPhoto.findUnique({ where: { item_id: id } }))?.data;
@@ -229,10 +258,29 @@ const categoryClash = (err) => {
   if (err.code === 'P2003') throw new AppError(409, 'CATEGORY_USED', 'Move its items to another category first.');
   throw err;
 };
-export const createCategory = async ({ name }) => {
-  const last = await prisma.category.aggregate({ _max: { sort: true } });
-  return prisma.category.create({ data: { name, sort: (last._max.sort ?? -1) + 1 } }).catch(categoryClash);
-};
-export const renameCategory = (id, { name }) =>
-  prisma.category.update({ where: { id }, data: { name } }).catch(categoryClash);
-export const deleteCategory = (id) => prisma.category.delete({ where: { id } }).catch(categoryClash);
+const logCategory = ({ actor, allowedBy }, summary, tx) => logActivity({ userId: actor.id, action: 'item_category', summary, allowedBy }, tx);
+export const createCategory = ({ name }, by) =>
+  prisma
+    .$transaction(async (tx) => {
+      const last = await tx.category.aggregate({ _max: { sort: true } });
+      const saved = await tx.category.create({ data: { name, sort: (last._max.sort ?? -1) + 1 } });
+      await logCategory(by, `Added category ${name}`, tx);
+      return saved;
+    })
+    .catch(categoryClash);
+export const renameCategory = (id, { name }, by) =>
+  prisma
+    .$transaction(async (tx) => {
+      const old = await tx.category.findUniqueOrThrow({ where: { id } });
+      const saved = await tx.category.update({ where: { id }, data: { name } });
+      if (old.name !== name) await logCategory(by, `Renamed category ${old.name} to ${name}`, tx);
+      return saved;
+    })
+    .catch(categoryClash);
+export const deleteCategory = (id, by) =>
+  prisma
+    .$transaction(async (tx) => {
+      const { name } = await tx.category.delete({ where: { id } });
+      await logCategory(by, `Deleted category ${name}`, tx);
+    })
+    .catch(categoryClash);

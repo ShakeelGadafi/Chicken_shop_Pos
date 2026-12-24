@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DENOMINATIONS } from './cash.js';
-import { PERMISSIONS } from './permissions.js';
+import { AREAS, RECORDS } from './history.js';
+import { PAGES, PERMISSIONS } from './permissions.js';
 import { WASTAGE_REASONS } from './stock.js';
 
 const pin = z.string().regex(/^\d{4}$/, 'The PIN is 4 digits');
@@ -92,11 +93,16 @@ const userFields = {
   name: text('name', 60),
   role: z.enum(['OWNER', 'CASHIER']),
   permissions: z.array(permissionKey),
+  pages: z.array(z.enum(Object.keys(PAGES))),
   discountLimitPct: percent,
   isActive: z.boolean(),
 };
-export const newUserSchema = z.object({ ...userFields, pin });
-export const userSchema = z.object({ ...userFields, pin: pin.optional() });
+const opensSomething = [
+  (u) => u.role === 'OWNER' || u.pages.length || u.permissions.includes('reports.view'),
+  'Choose at least one page',
+];
+export const newUserSchema = z.object({ ...userFields, pin }).refine(...opensSomething);
+export const userSchema = z.object({ ...userFields, pin: pin.optional() }).refine(...opensSomething);
 
 export const settingsSchema = z
   .object({
@@ -246,3 +252,16 @@ export const reportRangeSchema = z
   .object({ from: date('first day'), to: date('last day') })
   .refine((r) => r.from <= r.to, 'The first day must be before the last day')
   .refine((r) => new Date(r.to) - new Date(r.from) <= 366 * 86_400_000, 'Choose one year or less');
+// From the address, so every number arrives as text.
+const idText = z.coerce.number().int().positive();
+export const activitySchema = z
+  .object({
+    area: z.enum(Object.keys(AREAS)).optional(),
+    userId: idText.optional(),
+    from: date('first day').optional(),
+    to: date('last day').optional(),
+    record: z.enum(Object.keys(RECORDS)).optional(),
+    recordId: idText.optional(),
+    before: idText.optional(),
+  })
+  .refine((q) => !q.record === !q.recordId, 'Say which record');

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { rs } from '../logic/billing.js';
 import { businessDate } from '../logic/dates.js';
+import { mayOpen } from '../logic/permissions.js';
 import { quantityText } from '../logic/stock.js';
 import { backupState } from './backup.service.js';
 import { currentDay } from './day.service.js';
@@ -14,8 +15,8 @@ const EXPIRY_WARN_DAYS = 7;
 const DUE_WARN_DAYS = 3;
 
 const can = (user, ...wanted) => user.role === 'OWNER' || user.permissions.some((p) => wanted.some((w) => p.startsWith(w)));
-const seesCustomers = (user) => can(user, 'money.customer_payment', 'billing.credit');
-const seesSuppliers = (user) => can(user, 'money.supplier_payment');
+const seesCustomers = (user) => mayOpen(user, 'customers') && can(user, 'money.customer_payment', 'billing.credit');
+const seesSuppliers = (user) => mayOpen(user, 'suppliers') && can(user, 'money.supplier_payment');
 
 /** Whole days from today in the shop until this date. Below zero has passed. */
 const daysLeft = (date) => Math.round((new Date(date) - new Date(businessDate())) / 86_400_000);
@@ -113,12 +114,13 @@ export const listNotifications = async (user) => {
   const lists = await Promise.all([
     dayNotices(),
     can(user, 'master.items') ? priceNotices() : [],
-    can(user, 'money.close_day') ? backupNotices() : [],
+    user.role === 'OWNER' ? backupNotices() : [],
     seesCustomers(user) ? customerNotices() : [],
     seesSuppliers(user) ? supplierNotices() : [],
     can(user, 'stock.') ? stockNotices() : [],
   ]);
-  const all = lists.flat();
+  // Each notice leads to a page, so it is only for those who may open it.
+  const all = lists.flat().filter((n) => mayOpen(user, n.to.split('/')[1]));
   return [...all.filter((n) => n.tone === 'red'), ...all.filter((n) => n.tone !== 'red')];
 };
 

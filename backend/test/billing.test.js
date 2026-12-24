@@ -109,7 +109,7 @@ test('a small discount is allowed; a big one and a new price share one owner PIN
   assert.match(res.blocked.summary, /Eggs: Rs\. 48\.00 to Rs\. 40\.00/);
   assert.equal(res.status, 200);
   assert.equal(res.body.lines[0].originalPrice, '48');
-  const log = (await call('GET', '/activity', { token: asOwner })).body.map((a) => a.action);
+  const log = (await call('GET', '/activity', { token: asOwner })).body.entries.map((a) => a.action);
   assert.ok(log.includes('bill_price') && log.includes('owner_pin'));
 });
 
@@ -157,7 +157,7 @@ test('deleting a held bill needs a reason, keeps the row and is logged', async (
   assert.equal((await call('POST', `/bills/${id}/discard`, { token, body: { reason: ' ' } })).status, 400);
   assert.equal((await call('POST', `/bills/${id}/discard`, { token, body: { reason: 'Left' } })).status, 204);
   assert.equal((await prisma.bill.findUnique({ where: { id } })).status, 'DISCARDED');
-  assert.match((await call('GET', '/activity', { token: asOwner })).body[0].summary, /held bill B-1.*Left/);
+  assert.match((await call('GET', '/activity', { token: asOwner })).body.entries[0].summary, /held bill B-1.*Left/);
 });
 
 test('cancelling: owner PIN, stock back, credit gone, only once', async () => {

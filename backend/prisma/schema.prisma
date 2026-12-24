@@ -123,6 +123,8 @@ model User {
   pin_hash           String
   role               Role
   permissions        String[]
+  // The pages this person may open. The owner opens all of them.
+  pages              String[]  @default([])
   discount_limit_pct Decimal   @default(0) @db.Decimal(5, 2)
   is_active          Boolean   @default(true)
   failed_pins        Int       @default(0)
@@ -648,8 +650,11 @@ model ActivityLog {
   summary    String
   details    Json?
   allowed_by Int?
+  // The item, customer, supplier or user that was changed; `action` says which.
+  entity_id  Int?
   user       User     @relation("actor", fields: [user_id], references: [id])
   allower    User?    @relation("allowed", fields: [allowed_by], references: [id])
 
   @@index([at])
+  @@index([entity_id])
 }

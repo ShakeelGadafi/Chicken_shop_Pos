@@ -125,7 +125,7 @@ it('orders: draft, edit, delete, owner PIN for cashiers, and the right supplier'
   const twice = [{ itemId: rice.id, qty: '3', cost: '40' }, { itemId: rice.id, qty: '1', cost: '40' }];
   assert.equal((await call('POST', '/purchase-orders', { token: asOwner, body: order({ lines: twice }) })).body.code, 'INVALID');
   assert.equal((await call('DELETE', `/purchase-orders/${id}`, { token: asOwner })).status, 204);
-  assert.match((await call('GET', '/activity', { token: asOwner })).body[0].summary, /Deleted PO-\d+ to Farm/);
+  assert.match((await call('GET', '/activity', { token: asOwner })).body.entries[0].summary, /Deleted PO-\d+ to Farm/);
 });
 
 it('cancelling a delivery: stock, date, cost and bill go back, once, with the owner PIN', async () => {

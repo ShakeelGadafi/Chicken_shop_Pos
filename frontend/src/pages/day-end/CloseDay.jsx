@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useAuth } from '@/auth/AuthContext';
 import { FormError } from '@/components/LoginCard';
 import { printReport } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
@@ -12,23 +13,27 @@ import { ListState } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { DENOMINATIONS, difference, enterMovesOn, keepDraft, readDraft } from '@/lib/dayEnd';
 import { amount, cents, centsText, grams, quantity, rs } from '@/lib/money';
+import { canOpen } from '@/lib/permissions';
 import { problem, useDayEnd, useSave, useSettings } from '@/lib/queries';
 import { cn, formatDate } from '@/lib/utils';
 
 const KEY = 'cash-count';
 const pieces = (text) => (/^\d{0,5}$/.test(text.trim()) ? Number(text) : null);
 
-const Check = ({ ok, warn, to, action, children }) => (
-  <li className="flex items-center gap-2.5 py-1.5">
-    {ok ? <CircleCheck size={18} className="shrink-0 text-good" aria-label="Done" /> : <CircleAlert size={18} className={cn('shrink-0', warn ? 'text-warn' : 'text-danger')} aria-label={warn ? 'Check' : 'To do'} />}
-    <span className="flex-1">{children}</span>
-    {!ok && (
-      <Link to={to} className="font-semibold whitespace-nowrap text-primary hover:underline">
-        {action}
-      </Link>
-    )}
-  </li>
-);
+const Check = ({ ok, warn, to, action, children }) => {
+  const { user } = useAuth();
+  return (
+    <li className="flex items-center gap-2.5 py-1.5">
+      {ok ? <CircleCheck size={18} className="shrink-0 text-good" aria-label="Done" /> : <CircleAlert size={18} className={cn('shrink-0', warn ? 'text-warn' : 'text-danger')} aria-label={warn ? 'Check' : 'To do'} />}
+      <span className="flex-1">{children}</span>
+      {!ok && canOpen(user, to) && (
+        <Link to={to} className="font-semibold whitespace-nowrap text-primary hover:underline">
+          {action}
+        </Link>
+      )}
+    </li>
+  );
+};
 
 const Figure = ({ label, value, className }) => (
   <p className={cn('flex justify-between py-1', className)}>

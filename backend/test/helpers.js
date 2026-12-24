@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import bcrypt from 'bcrypt';
 import { app } from '../src/app.js';
 import { prisma } from '../src/config/prisma.js';
-import { CASHIER_PRESET } from '../src/logic/permissions.js';
+import { CASHIER_PRESET, PAGES } from '../src/logic/permissions.js';
 
 let server, base;
 export const device = { token: null };
@@ -35,7 +35,7 @@ export const call = async (method, path, { body, token, headers, raw } = {}) => 
 };
 
 export const login = (user, pin) => call('POST', '/auth/login', { body: { userId: user.id, pin } });
-export const override = (token, pin, actions = ['master.users']) =>
+export const override = (token, pin, actions = ['master.items']) =>
   call('POST', '/auth/override', { token, body: { actions, pin } });
 
 /** Sends a request, and if it needs the owner PIN, gives it and sends again, as the screen does. */
@@ -46,8 +46,9 @@ export const withOwnerPin = async (method, path, options) => {
   return { blocked: blocked.body, ...(await call(method, path, { ...options, headers: { 'X-Override-Token': overrideToken } })) };
 };
 
+// Staff here may open every page; what a page blocks is tested in access.test.js.
 const makeUser = async (name, role, pin, permissions = []) =>
-  prisma.user.create({ data: { name, role, permissions, discount_limit_pct: 2, pin_hash: await bcrypt.hash(pin, 4) } });
+  prisma.user.create({ data: { name, role, permissions, pages: Object.keys(PAGES), discount_limit_pct: 2, pin_hash: await bcrypt.hash(pin, 4) } });
 
 /** Plain deletes, children first: truncating rewrites every related table and takes seconds per test. */
 export const reset = async () => {

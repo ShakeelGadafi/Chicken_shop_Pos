@@ -55,26 +55,27 @@ export const takePayment = (req) =>
     const owed = bills.reduce((sum, b) => sum.add(b.credit_amount.sub(b.credit_paid)), new Decimal(0));
     if (owed.lt(amount)) throw new AppError(409, 'TOO_MUCH', `${customer.name} owes only ${rs(owed)}.`);
 
-    await authorize(req, [{ action: 'money.customer_payment', summary: `Take ${rs(amount)} from ${customer.name} ${METHOD[method]}` }], tx);
+    const allowedBy = await authorize(req, [{ action: 'money.customer_payment', summary: `Take ${rs(amount)} from ${customer.name} ${METHOD[method]}` }], tx);
 
     const parts = allocate(bills.map((b) => ({ id: b.id, left: b.credit_amount.sub(b.credit_paid) })), amount);
     const byId = new Map(bills.map((b) => [b.id, b]));
     for (const p of parts) await setPaid(tx, byId.get(p.id), byId.get(p.id).credit_paid.add(p.amount));
-    return saved(
-      await tx.customerPayment.create({
-        data: {
-          request_id: requestId,
-          customer_id: customerId,
-          amount,
-          method,
-          into_drawer: intoDrawer,
-          day_id: openDay.id,
-          user_id: req.user.id,
-          allocs: { create: parts.map((p) => ({ bill_id: p.id, amount: p.amount })) },
-        },
-        include,
-      }),
-    );
+    const payment = await tx.customerPayment.create({
+      data: {
+        request_id: requestId,
+        customer_id: customerId,
+        amount,
+        method,
+        into_drawer: intoDrawer,
+        day_id: openDay.id,
+        user_id: req.user.id,
+        allocs: { create: parts.map((p) => ({ bill_id: p.id, amount: p.amount })) },
+      },
+      include,
+    });
+    const summary = `Took ${rs(amount)} from ${payment.customer.name}, payment ${payment.payment_no}`;
+    await logActivity({ userId: req.user.id, action: 'customer_payment', summary, allowedBy }, tx);
+    return saved(payment);
   }, TX);
 
 export const cancelPayment = (req, id) =>

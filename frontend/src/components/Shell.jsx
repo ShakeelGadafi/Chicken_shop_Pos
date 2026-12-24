@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Drumstick,
   House,
+  Lock,
   LogOut,
   Monitor,
   Package,
@@ -15,11 +16,12 @@ import {
   User,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { NoticeBell } from '@/components/Notices';
 import { OwnerPinDialog } from '@/components/OwnerPinDialog';
 import { Button } from '@/components/ui/button';
+import { canOpen } from '@/lib/permissions';
 import { cn, formatDate, formatTime, initials } from '@/lib/utils';
 
 // `tabs` show in the top bar.
@@ -117,8 +119,8 @@ const settings = {
   to: '/settings',
   tabs: [
     ['/settings', 'Shop'],
-    ['/settings/users', 'Users'],
-    ['/settings/activity', 'Activity log'],
+    ['/settings/staff', 'Staff'],
+    ['/settings/history', 'History'],
     ['/settings/backup', 'Backup'],
   ],
 };
@@ -164,6 +166,10 @@ export function Shell({ current }) {
   const { day, notClosed } = current;
   const { pathname, state } = useLocation();
   const page = [...links, settings].find((link) => link.to && (link.to === pathname || pathname.startsWith(`${link.to}/`)));
+  const allowed = canOpen(user, pathname);
+  const mine = links.filter((link) => canOpen(user, link.to));
+  // Someone without the Home page starts on the first page they have.
+  if (pathname === '/' && !allowed && mine.length) return <Navigate to={mine[0].to} replace />;
 
   return (
     <div className="flex h-full bg-rail p-1.5 pl-0">
@@ -171,19 +177,21 @@ export function Shell({ current }) {
         <span className="mx-auto mb-3 grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-white">
           <Drumstick size={18} aria-hidden />
         </span>
-        {links.map((link) => (
+        {mine.map((link) => (
           <RailLink key={link.label} {...link} />
         ))}
-        <div className="mt-auto pt-2">
-          <RailLink {...settings} />
-        </div>
+        {user.role === 'OWNER' && (
+          <div className="mt-auto pt-2">
+            <RailLink {...settings} />
+          </div>
+        )}
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
           <h1 className="text-lg font-bold whitespace-nowrap">{page?.label}</h1>
           <nav aria-label={page?.label} className="mr-auto flex h-full gap-1 pl-3">
-            {page?.tabs?.map(([to, label]) => (
+            {page?.tabs?.filter(([to]) => canOpen(user, to)).map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}
@@ -200,7 +208,7 @@ export function Shell({ current }) {
           <span className="hidden size-8 shrink-0 place-items-center rounded-full bg-primary-tint text-xs font-bold text-primary lg:grid">{initials(user.name)}</span>
           <div className="text-[13px] whitespace-nowrap">
             <p className="font-semibold">{user.name}</p>
-            <p className="text-muted">{user.role === 'OWNER' ? 'Owner' : 'Cashier'}</p>
+            <p className="text-muted">{user.role === 'OWNER' ? 'Owner' : 'Staff'}</p>
           </div>
           <Button variant="outline" onClick={logout}>
             <LogOut size={16} aria-hidden />
@@ -218,7 +226,15 @@ export function Shell({ current }) {
 
         {/* A notice can open another item on the page that is already showing. */}
         <main key={pathname + (state?.notice ?? '')} className="min-h-0 flex-1 overflow-auto">
-          <Outlet context={current} />
+          {allowed ? (
+            <Outlet context={current} />
+          ) : (
+            <div className="grid h-full place-content-center justify-items-center gap-2 p-6 text-center">
+              <Lock size={24} className="text-muted" aria-hidden />
+              <h2 className="text-base font-bold">You can&apos;t open this page</h2>
+              <p className="text-muted">Ask the owner if you need it</p>
+            </div>
+          )}
         </main>
 
         <footer className="flex h-8 shrink-0 items-center gap-4 border-t border-line px-4 text-xs text-muted">

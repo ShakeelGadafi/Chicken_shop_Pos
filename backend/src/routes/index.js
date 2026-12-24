@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../config/env.js';
-import { loginSchema, openDaySchema, overrideSchema, refreshSchema, unlockSchema } from '../logic/schemas.js';
+import { activitySchema, loginSchema, openDaySchema, overrideSchema, refreshSchema, unlockSchema } from '../logic/schemas.js';
 import { requireDevice, requireUser } from '../middleware/auth.js';
-import { requirePermission } from '../middleware/permission.js';
+import { requirePage } from '../middleware/pages.js';
 import { validate } from '../middleware/validate.js';
-import { latestActivity } from '../services/activity.service.js';
+import { listActivity } from '../services/activity.service.js';
 import * as auth from '../services/auth.service.js';
 import * as days from '../services/day.service.js';
 import { unlockDevice } from '../services/device.service.js';
@@ -41,7 +41,7 @@ api.post('/auth/logout', validate(refreshSchema), async (req, res) => {
   await auth.logout(req.body.refreshToken);
   res.sendStatus(204);
 });
-api.use(requireUser);
+api.use(requireUser, requirePage);
 
 api.post('/auth/override', limit(30, 1), validate(overrideSchema), async (req, res) => {
   res.json({ overrideToken: await createOverride({ ...req.body, userId: req.user.id }) });
@@ -55,9 +55,7 @@ api.post('/day/open', validate(openDaySchema), async (req, res) => {
 api.get('/home', async (req, res) => res.json(await homeFigures(req.user)));
 api.get('/notifications', async (req, res) => res.json(await listNotifications(req.user)));
 
-api.get('/activity', requirePermission('master.users', 'See the activity log'), async (req, res) => {
-  res.json(await latestActivity());
-});
+api.get('/activity', async (req, res) => res.json(await listActivity(activitySchema.parse(req.query))));
 
 api.use(setup);
 api.use(billing);

@@ -103,7 +103,7 @@ it('wastage: from the chosen date, logged, cost hidden from cashiers', async () 
   assert.equal(mine.length, 3);
   assert.ok(!('cost' in mine[0]));
   assert.equal((await call('GET', '/stock/wastage', { token: asOwner })).body.at(-1).cost, '160');
-  assert.match((await call('GET', '/activity', { token: asOwner })).body[0].summary, /Bread 1, spoiled/);
+  assert.match((await call('GET', '/activity', { token: asOwner })).body.entries[0].summary, /Bread 1, spoiled/);
 });
 
 it('wastage of a chicken part may go below zero; bad entries are refused', async () => {

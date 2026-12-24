@@ -1,17 +1,23 @@
 import { Link, useOutletContext } from 'react-router-dom';
+import { useAuth } from '@/auth/AuthContext';
 import { NoticeList } from '@/components/Notices';
 import { difference } from '@/lib/dayEnd';
 import { amount, cents, rs } from '@/lib/money';
+import { canOpen } from '@/lib/permissions';
 import { useDays, useHome } from '@/lib/queries';
 import { cn, errorMessage, formatDate, formatTime } from '@/lib/utils';
 
-const Figure = ({ label, value, to, children }) => (
-  <Link to={to} className="block rounded-lg border border-line p-5 transition-colors hover:bg-sunken">
-    <p className="text-[13px] text-muted">{label}</p>
-    <p className="mt-1 text-[28px] leading-9 font-semibold tabular-nums">{value}</p>
-    <p className="mt-1 text-[13px] text-muted">{children}</p>
-  </Link>
-);
+const Figure = ({ label, value, to, children }) => {
+  const { user } = useAuth();
+  const [Box, link] = canOpen(user, to) ? [Link, { to }] : ['div'];
+  return (
+    <Box {...link} className={cn('block rounded-lg border border-line p-5', link && 'transition-colors hover:bg-sunken')}>
+      <p className="text-[13px] text-muted">{label}</p>
+      <p className="mt-1 text-[28px] leading-9 font-semibold tabular-nums">{value}</p>
+      <p className="mt-1 text-[13px] text-muted">{children}</p>
+    </Box>
+  );
+};
 const Overdue = ({ value }) => (cents(value) ? <span className="font-semibold text-danger">{rs(cents(value))} overdue</span> : 'Nothing overdue');
 
 const DAYS = 14;
@@ -67,6 +73,7 @@ function SalesChart({ days, today, soldToday }) {
 
 export function Home() {
   const { day } = useOutletContext();
+  const { user } = useAuth();
   const home = useHome();
   const days = useDays().data ?? [];
   const { sales, customers, suppliers } = home.data ?? {};
@@ -122,7 +129,7 @@ export function Home() {
               </p>
             );
           })}
-          {days.length > 0 && (
+          {days.length > 0 && canOpen(user, '/day-end') && (
             <Link to="/day-end/past" className="block border-t border-line px-5 py-3 text-[13px] font-semibold text-primary hover:underline">
               See all days
             </Link>

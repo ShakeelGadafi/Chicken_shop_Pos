@@ -82,7 +82,7 @@ test('sales go to the business date of their day, and days of one date are added
 });
 
 test('only people who may see reports, and only a sensible range', async () => {
-  assert.equal((await get(today, today, token)).body.code, 'NOT_ALLOWED');
+  assert.equal((await get(today, today, token)).body.code, 'PAGE_NOT_ALLOWED');
   assert.equal((await get('2026-02-02', '2026-02-01')).status, 400);
   assert.equal((await get('2020-01-01', '2026-02-01')).status, 400);
   assert.equal((await get('x', 'y')).status, 400);

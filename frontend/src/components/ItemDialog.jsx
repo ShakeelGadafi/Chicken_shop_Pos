@@ -3,6 +3,7 @@ import { Drumstick, ImageUp, Plus, Scissors, ShoppingBasket } from 'lucide-react
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthContext';
+import { HistoryButton } from '@/components/History';
 import { ItemPhoto, shrinkPhoto } from '@/components/ItemPhoto';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
@@ -310,6 +311,7 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
           <Button variant="outline" size="lg" className="w-28" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
+          <HistoryButton record="item" id={item?.id} name={item?.name} />
           <Button type="submit" size="lg" className="flex-1" disabled={busy}>
             Save item
           </Button>

@@ -2,7 +2,7 @@
 import '../src/config/env.js';
 import bcrypt from 'bcrypt';
 import { prisma } from '../src/config/prisma.js';
-import { CASHIER_PRESET, PERMISSIONS } from '../src/logic/permissions.js';
+import { CASHIER_PAGES, CASHIER_PRESET, PAGES, PERMISSIONS } from '../src/logic/permissions.js';
 
 const hosted = !/@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL);
 const pinFor = (name, demo) => {
@@ -44,7 +44,7 @@ await prisma.$transaction(
     if (await tx.user.count()) throw new Error('This database already has users. Nothing was changed.');
 
     const owner = await tx.user.create({
-      data: { name: 'Kasun Silva', role: 'OWNER', pin_hash: hashes[0], permissions: Object.keys(PERMISSIONS), discount_limit_pct: 100 },
+      data: { name: 'Kasun Silva', role: 'OWNER', pin_hash: hashes[0], permissions: Object.keys(PERMISSIONS), pages: Object.keys(PAGES), discount_limit_pct: 100 },
     });
     await tx.user.createMany({
       data: ['Nimal Perera', 'Dilani R.'].map((name, i) => ({
@@ -52,6 +52,7 @@ await prisma.$transaction(
         role: 'CASHIER',
         pin_hash: hashes[i + 1],
         permissions: CASHIER_PRESET,
+        pages: CASHIER_PAGES,
         discount_limit_pct: 2,
       })),
     });

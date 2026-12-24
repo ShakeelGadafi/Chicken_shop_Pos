@@ -2,6 +2,7 @@ import { ArrowLeft, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useAuth } from '@/auth/AuthContext';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
 import { Chips, Field, NumberInput, Select } from '@/components/ui/form';
@@ -11,6 +12,7 @@ import { Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { todayText } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
+import { canOpen } from '@/lib/permissions';
 import { problem, useBalancesRefresh, useCustomers, useForm, useOpeningBalances, useSave, useSuppliers } from '@/lib/queries';
 import { formatDate } from '@/lib/utils';
 
@@ -100,6 +102,7 @@ function BalanceDialog({ type, balance, parties, onDone, onClose }) {
 }
 
 export function OpeningBalances({ type }) {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const balances = useOpeningBalances();
   const customers = useCustomers();
@@ -124,7 +127,9 @@ export function OpeningBalances({ type }) {
           options={[
             ['customer', 'Customers'],
             ['supplier', 'Suppliers'],
-          ].map(([key, label]) => [key, label, all.filter((b) => b.type === key).length])}
+          ]
+            .filter(([key]) => canOpen(user, `/${key}s`))
+            .map(([key, label]) => [key, label, all.filter((b) => b.type === key).length])}
         />
         <Button className="ml-auto" onClick={() => setEditing('new')} disabled={!balances.data || !parties}>
           <Plus size={16} aria-hidden />

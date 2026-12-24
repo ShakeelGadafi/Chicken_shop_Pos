@@ -48,7 +48,11 @@ export function AuthProvider({ children }) {
       await api.unlockDevice(password);
       setDeviceLocked(false);
     },
-    login: async (userId, pin) => setUser(await api.login(userId, pin)),
+    login: async (userId, pin) => {
+      const loggedIn = await api.login(userId, pin);
+      setUser(loggedIn);
+      return loggedIn;
+    },
     logout: async () => {
       await api.logout();
       signedOut();

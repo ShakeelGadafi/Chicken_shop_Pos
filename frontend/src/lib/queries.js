@@ -25,6 +25,7 @@ export const useReconcile = list('reconcile', '/reconcile');
 export const useCashMoves = list('cash-moves', '/cash-moves');
 export const useDayEnd = list('day-end', '/day/end');
 export const useDays = list('days', '/days');
+export const useStaff = list('staff', '/users');
 export const useBackup = list('backup', '/backup');
 export const useReport = (from, to) =>
   useQuery({ queryKey: ['report', from, to], queryFn: async () => (await api.get('/reports', { params: { from, to } })).data });

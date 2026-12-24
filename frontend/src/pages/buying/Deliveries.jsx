@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useAuth } from '@/auth/AuthContext';
 import { ReasonDialog } from '@/components/ReasonDialog';
 import { Button } from '@/components/ui/button';
 import { SearchBox } from '@/components/ui/form';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { amount, cents, grams, lineQuantity, rs } from '@/lib/money';
+import { canOpen } from '@/lib/permissions';
 import { useBuyingRefresh, useDeliveries, useItems } from '@/lib/queries';
 import { cn, formatDate } from '@/lib/utils';
 
@@ -20,6 +22,7 @@ const Fact = ({ label, value, strong }) => (
 );
 
 export function Deliveries() {
+  const { user } = useAuth();
   const { state } = useLocation();
   const navigate = useNavigate();
   const deliveries = useDeliveries();
@@ -129,7 +132,7 @@ export function Deliveries() {
                 <Button variant="outline" size="lg" className="flex-1" disabled={paid} onClick={() => setCancelling(true)}>
                   Cancel delivery
                 </Button>
-                {selected.billStatus !== 'PAID' && (
+                {selected.billStatus !== 'PAID' && canOpen(user, '/suppliers') && (
                   <Button size="lg" className="flex-1" onClick={() => navigate('/suppliers/bills', { state: { supplierId: selected.supplier.id } })}>
                     Pay supplier
                   </Button>

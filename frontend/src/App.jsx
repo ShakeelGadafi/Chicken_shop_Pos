@@ -6,7 +6,6 @@ import { Shell } from '@/components/Shell';
 import { Waiting } from '@/components/Waiting';
 import { api } from '@/lib/api';
 import { seesReports } from '@/lib/permissions';
-import { ActivityLog } from '@/pages/ActivityLog';
 import { BackupSettings } from '@/pages/BackupSettings';
 import { Billing } from '@/pages/billing/Billing';
 import { Bills } from '@/pages/Bills';
@@ -20,12 +19,14 @@ import { CashMoves } from '@/pages/day-end/CashMoves';
 import { CloseDay } from '@/pages/day-end/CloseDay';
 import { PastDays } from '@/pages/day-end/PastDays';
 import { WeighChicken } from '@/pages/day-end/WeighChicken';
+import { History } from '@/pages/History';
 import { Home } from '@/pages/Home';
 import { Items } from '@/pages/Items';
 import { Login } from '@/pages/Login';
 import { OpenDay } from '@/pages/OpenDay';
 import { Reports, StockAndDebts } from '@/pages/Reports';
 import { ShopSettings } from '@/pages/ShopSettings';
+import { Staff } from '@/pages/Staff';
 import { Count } from '@/pages/stock/Count';
 import { Movements } from '@/pages/stock/Movements';
 import { StockOnHand } from '@/pages/stock/StockOnHand';
@@ -35,7 +36,6 @@ import { Payments } from '@/pages/Payments';
 import { SupplierBills } from '@/pages/SupplierBills';
 import { Suppliers } from '@/pages/Suppliers';
 import { Unlock } from '@/pages/Unlock';
-import { Users } from '@/pages/Users';
 
 function Shop() {
   const { user } = useAuth();
@@ -80,8 +80,8 @@ function Shop() {
         <Route path="reports/stock" element={<StockAndDebts />} />
         <Route path="reports/days" element={<PastDays />} />
         <Route path="settings" element={<ShopSettings />} />
-        <Route path="settings/users" element={<Users />} />
-        <Route path="settings/activity" element={<ActivityLog />} />
+        <Route path="settings/staff" element={<Staff />} />
+        <Route path="settings/history" element={<History />} />
         <Route path="settings/backup" element={<BackupSettings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

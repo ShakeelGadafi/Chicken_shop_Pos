@@ -1,14 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { FormError, LoginCard } from '@/components/LoginCard';
 import { PinPad } from '@/components/PinPad';
 import { Waiting } from '@/components/Waiting';
 import { api } from '@/lib/api';
+import { canOpen } from '@/lib/permissions';
 import { cn, errorMessage, initials } from '@/lib/utils';
 
 export function Login() {
   const { login } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const tiles = useQuery({ queryKey: ['login-tiles'], queryFn: async () => (await api.get('/auth/users')).data });
   const [userId, setUserId] = useState(null);
   const [pin, setPin] = useState('');
@@ -20,7 +24,9 @@ export function Login() {
   const submit = async (typed) => {
     setBusy(true);
     try {
-      await login(userId, typed);
+      const user = await login(userId, typed);
+      // The person before may have left a page open that this one does not have.
+      if (!canOpen(user, pathname)) navigate('/');
     } catch (err) {
       setPin('');
       setError(errorMessage(err));
@@ -62,7 +68,7 @@ export function Login() {
                 {initials(user.name)}
               </span>
               <span className="text-[13px] leading-tight font-semibold">{user.name}</span>
-              <span className="text-xs text-muted">{user.role === 'OWNER' ? 'Owner' : 'Cashier'}</span>
+              <span className="text-xs text-muted">{user.role === 'OWNER' ? 'Owner' : 'Staff'}</span>
             </button>
           );
         })}

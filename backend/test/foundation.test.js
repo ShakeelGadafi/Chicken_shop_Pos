@@ -51,13 +51,14 @@ test('a user switched off while logged in is refused at once', async () => {
 
 test('the owner PIN allows one action once, for one person, and is logged', async () => {
   const { token } = (await login(cashier, '1111')).body;
-  const blocked = await call('GET', '/activity', { token });
+  const add = (t, headers) => call('POST', '/categories', { token: t, body: { name: 'Eggs' }, headers });
+  const blocked = await add(token);
   assert.equal(blocked.status, 403);
   assert.equal(blocked.body.code, 'NEEDS_OWNER_PIN');
-  assert.deepEqual(blocked.body.actions, ['master.users']);
+  assert.deepEqual(blocked.body.actions, ['master.items']);
 
   assert.equal((await override(token, '1111')).body.code, 'WRONG_PIN');
-  const withToken = async (t, o) => call('GET', '/activity', { token: t, headers: { 'X-Override-Token': o } });
+  const withToken = (t, o) => add(t, { 'X-Override-Token': o });
 
   const wrongAction = (await override(token, '9876', ['billing.cancel'])).body.overrideToken;
   assert.equal((await withToken(token, wrongAction)).status, 403);
@@ -67,9 +68,11 @@ test('the owner PIN allows one action once, for one person, and is logged', asyn
   assert.equal((await withToken(otherToken, overrideToken)).status, 403);
 
   const allowed = await withToken(token, overrideToken);
-  assert.equal(allowed.status, 200);
-  assert.equal(allowed.body[0].user, 'Cashier');
-  assert.equal(allowed.body[0].allowedBy, 'Owner');
+  assert.equal(allowed.status, 201);
+  const asOwner = (await login(owner, '9876')).body.token;
+  const { entries } = (await call('GET', '/activity', { token: asOwner })).body;
+  const used = entries.find((e) => e.action === 'owner_pin');
+  assert.deepEqual([used.user, used.allowedBy], ['Cashier', 'Owner']);
   assert.equal((await withToken(token, overrideToken)).status, 403);
 });
 
@@ -78,7 +81,7 @@ test('an override runs out after 60 seconds', async (t) => {
   const { overrideToken } = (await override(token, '9876')).body;
   const now = Date.now();
   t.mock.method(Date, 'now', () => now + 61_000);
-  const res = await call('GET', '/activity', { token, headers: { 'X-Override-Token': overrideToken } });
+  const res = await call('POST', '/categories', { token, body: { name: 'Eggs' }, headers: { 'X-Override-Token': overrideToken } });
   assert.equal(res.status, 403);
 });
 
