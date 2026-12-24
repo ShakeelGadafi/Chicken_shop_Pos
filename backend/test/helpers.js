@@ -54,7 +54,7 @@ export const reset = async () => {
   for (const model of [
     'activityLog', 'refreshToken', 'stockMovement', 'batch', 'cashMove',
     'supplierPaymentAlloc', 'supplierPayment', 'supplierBill', 'grnLine', 'grn', 'poLine', 'purchaseOrder',
-    'billLine', 'bill', 'customer', 'supplier', 'day',
+    'customerPaymentAlloc', 'customerPayment', 'billLine', 'bill', 'customer', 'supplier', 'day',
   ]) {
     await prisma[model].deleteMany();
   }

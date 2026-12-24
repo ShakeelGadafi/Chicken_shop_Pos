@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
@@ -71,6 +72,7 @@ function SupplierDialog({ supplier, onSaved, onClose }) {
 
 export function Suppliers() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const suppliers = useSuppliers();
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null); // a supplier or 'new'
@@ -81,7 +83,10 @@ export function Suppliers() {
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-line p-3">
         <SearchBox label="Name, phone or what they supply" value={query} onChange={(e) => setQuery(e.target.value)} className="w-80" />
-        <Button className="ml-auto" onClick={() => setEditing('new')}>
+        <Button variant="outline" className="ml-auto" onClick={() => navigate('/suppliers/opening')}>
+          Opening balances
+        </Button>
+        <Button onClick={() => setEditing('new')}>
           <Plus size={16} aria-hidden />
           Add supplier
         </Button>

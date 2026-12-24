@@ -119,7 +119,7 @@ The backend serves the built frontend (`FRONTEND_DIST`) and listens on this PC o
 | Bill | kind SALE/OPENING, bill_no (unique, next number taken while the open day row is locked, so there are no gaps; null for OPENING), request_id (unique, so a retry never saves a sale twice), day_id (null for OPENING), status HELD/PAID/CANCELLED/DISCARDED, customer_id, subtotal, discount, rounding, total, method CASH/CARD/CREDIT, cash_received, change_given, paid_now, credit_amount, credit_paid, credit_status UNPAID/PARTIAL/PAID, due_date, created_by, cancelled_by, cancel_reason | A held bill gets its number when it is created. Deleting a held bill sets DISCARDED with a reason; the row and number stay. |
 | BillLine | bill_id, item_id, name (snapshot), qty, unit_price, original_price (set when changed), line_total, cost_at_sale | |
 | Customer | name, phone, address, credit_limit, credit_days, can_buy_on_credit | |
-| CustomerPayment + CustomerPaymentAlloc | customer_id, amount, method CASH/CARD/BANK, into_drawer, day_id, user_id, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason; alloc: bill_id, amount | Allocated oldest bill first. |
+| CustomerPayment + CustomerPaymentAlloc | request_id (unique, so a retry never takes a payment twice), customer_id, amount, method CASH/CARD/BANK, into_drawer, day_id, user_id, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason; alloc: bill_id, amount | Allocated oldest bill first. |
 | Supplier | name, phone, address, credit_days, supplies, is_active | |
 | PurchaseOrder + PoLine | po_no, supplier_id, expected_date, status DRAFT/SENT/PART_RECEIVED/RECEIVED; line: item_id, qty, expected_cost | |
 | Grn + GrnLine | request_id (unique, so a retry never receives twice), grn_no, supplier_id, po_id, invoice_no, received_date, day_id, total, status ACTIVE/CANCELLED, cancelled_by, cancelled_at, cancel_reason; line: item_id, qty, unit_cost, expiry_date | |
@@ -219,7 +219,9 @@ Each of these lives in `backend/src/logic/` as a pure function, so each can be t
   - The amount cannot go below what has been paid.
   - An entry cannot be deleted once any payment is allocated to it.
   - Every change writes an ActivityLog row.
-  - Needs `master.parties`.
+  - Needs `master.parties`. Others are refused, not asked for the owner PIN.
+  - Deleting marks the entry CANCELLED, because a cancelled payment may still point at it.
+- Credit sales set `owed_from` to the business day, so sales and opening balances share one oldest-first order.
 
 **First day.** Opening stock is entered with the Stock count screen *(call)*.
 

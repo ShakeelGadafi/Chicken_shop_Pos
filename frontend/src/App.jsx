@@ -22,8 +22,9 @@ import { Count } from '@/pages/stock/Count';
 import { Movements } from '@/pages/stock/Movements';
 import { StockOnHand } from '@/pages/stock/StockOnHand';
 import { Wastage } from '@/pages/stock/Wastage';
+import { OpeningBalances } from '@/pages/OpeningBalances';
+import { Payments } from '@/pages/Payments';
 import { SupplierBills } from '@/pages/SupplierBills';
-import { SupplierPayments } from '@/pages/SupplierPayments';
 import { Suppliers } from '@/pages/Suppliers';
 import { Unlock } from '@/pages/Unlock';
 import { Users } from '@/pages/Users';
@@ -53,7 +54,10 @@ function Shop() {
         <Route path="buying/new-delivery" element={<NewDelivery />} />
         <Route path="suppliers" element={<Suppliers />} />
         <Route path="suppliers/bills" element={<SupplierBills />} />
-        <Route path="suppliers/payments" element={<SupplierPayments />} />
+        <Route path="suppliers/payments" element={<Payments kind="supplier" />} />
+        <Route path="suppliers/opening" element={<OpeningBalances type="supplier" />} />
+        <Route path="customers/payments" element={<Payments kind="customer" />} />
+        <Route path="customers/opening" element={<OpeningBalances type="customer" />} />
         <Route path="customers" element={<Customers />} />
         <Route path="settings" element={<ShopSettings />} />
         <Route path="settings/users" element={<Users />} />

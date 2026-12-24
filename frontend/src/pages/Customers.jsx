@@ -1,7 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { PaymentDialog, StatementDialog } from '@/components/CustomerPayment';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Chips, Field, NumberInput, SearchBox } from '@/components/ui/form';
@@ -9,8 +11,9 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
+import { billName } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
-import { problem, useCustomers, useForm, useSave } from '@/lib/queries';
+import { problem, useBalancesRefresh, useCustomers, useForm, useSave } from '@/lib/queries';
 import { cn, daysSince, formatDate, isPast } from '@/lib/utils';
 
 export const owes = (customer) => customer.openBills.reduce((sum, b) => sum + cents(b.left), 0);
@@ -83,11 +86,13 @@ function CustomerDialog({ customer, onSaved, onClose }) {
 
 export function Customers() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const refresh = useBalancesRefresh();
   const customers = useCustomers();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [selectedId, setSelectedId] = useState(null);
-  const [dialog, setDialog] = useState(null); // 'new' | 'edit'
+  const [dialog, setDialog] = useState(null); // 'new' | 'edit' | 'pay' | 'statement'
 
   const all = (customers.data ?? []).map((c) => ({ ...c, owes: owes(c), limit: cents(c.creditLimit) }));
   const tests = {
@@ -117,10 +122,15 @@ export function Customers() {
             ].map(([key, label]) => [key, label, all.filter(tests[key]).length])}
           />
           <p className="ml-auto font-semibold">Owed to us: {rs(all.reduce((sum, c) => sum + c.owes, 0))}</p>
-          <Button onClick={() => setDialog('new')}>
-            <Plus size={16} aria-hidden />
-            Add customer
-          </Button>
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={() => navigate('/customers/opening')}>
+              Opening balances
+            </Button>
+            <Button onClick={() => setDialog('new')}>
+              <Plus size={16} aria-hidden />
+              Add customer
+            </Button>
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           <ListState query={customers} isEmpty={!shown.length} empty={all.length ? 'No customer matches.' : 'No credit customers yet. Press Add customer.'}>
@@ -174,12 +184,20 @@ export function Customers() {
               <div className={cn('h-full rounded-full', used >= 80 ? 'bg-warn' : 'bg-primary')} style={{ width: `${used}%` }} />
             </div>
           </div>
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => setDialog('statement')}>
+              Statement
+            </Button>
+            <Button className="flex-1" disabled={!selected.owes} onClick={() => setDialog('pay')}>
+              Take payment
+            </Button>
+          </div>
           <h3 className="text-[13px] text-muted">{selected.openBills.length ? 'Open bills, oldest first' : 'Nothing owed.'}</h3>
           <ul className="divide-y divide-line">
             {selected.openBills.map((b) => (
               <li key={b.id} className="flex items-center justify-between py-2.5">
                 <span>
-                  <span className="font-mono text-[13px]">B-{b.billNo}</span>
+                  <span className="font-mono text-[13px]">{billName(b)}</span>
                   <span className="block text-xs text-muted">Pay by {formatDate(b.dueDate)}</span>
                 </span>
                 <span className="flex items-center gap-2 font-semibold tabular-nums">
@@ -191,7 +209,19 @@ export function Customers() {
           </ul>
         </aside>
       )}
-      {dialog && (
+      {dialog === 'pay' && (
+        <PaymentDialog
+          customer={selected}
+          owed={selected.owes}
+          onClose={() => setDialog(null)}
+          onSaved={async () => {
+            await refresh();
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === 'statement' && <StatementDialog customer={selected} onClose={() => setDialog(null)} />}
+      {(dialog === 'new' || dialog === 'edit') && (
         <CustomerDialog
           customer={dialog === 'edit' ? selected : null}
           onClose={() => setDialog(null)}

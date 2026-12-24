@@ -189,3 +189,19 @@ export const supplierPaymentSchema = z
   .refine((p) => p.method === 'CASH' || !p.fromDrawer, 'Only cash can come out of the drawer');
 // cashMoved: only asked for a drawer payment of an earlier day
 export const cancelPaymentSchema = z.object({ reason, cashMoved: z.boolean().optional() });
+
+const paidAmount = money.refine((v) => Number(v) > 0, 'Enter the amount');
+export const customerPaymentSchema = z
+  .object({
+    requestId: z.uuid(),
+    customerId: id,
+    amount: paidAmount,
+    method: z.enum(['CASH', 'CARD', 'BANK']),
+    intoDrawer: z.boolean(),
+  })
+  .refine((p) => p.method === 'CASH' || !p.intoDrawer, 'Only cash can go into the drawer');
+
+export const partyTypeSchema = z.enum(['customer', 'supplier']);
+const balance = { amount: paidAmount, owedFrom: date('date it was owed from'), note: optionalText() };
+export const editBalanceSchema = z.object(balance);
+export const openingBalanceSchema = z.object({ type: partyTypeSchema, partyId: id, ...balance });

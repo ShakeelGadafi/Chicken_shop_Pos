@@ -1,0 +1,20 @@
+import { billName, splitPayment } from '@/lib/buying';
+import { amount, cents } from '@/lib/money';
+
+/** Shows which bills a payment will clear. `bills` come oldest first. */
+export function OldestFirst({ bills, paying, owed }) {
+  const parts = splitPayment(bills, paying > 0 && paying <= owed ? paying : 0);
+  return (
+    <div className="rounded-lg bg-sunken p-3 text-[13px]">
+      <p className="mb-1 text-muted">The oldest bill is paid first</p>
+      {parts.map(({ bill, part, clears }) => (
+        <p key={bill.id} className="flex justify-between py-0.5">
+          <span>
+            {billName(bill)}, {amount(cents(bill.left))}
+          </span>
+          <span className="font-semibold">{clears ? 'Paid' : part > 0 ? `${amount(cents(bill.left) - part)} left` : ''}</span>
+        </p>
+      ))}
+    </div>
+  );
+}

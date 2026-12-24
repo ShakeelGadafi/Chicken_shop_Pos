@@ -382,6 +382,7 @@ model BillLine {
 model CustomerPayment {
   id            Int               @id @default(autoincrement())
   payment_no    Int               @unique @default(autoincrement())
+  request_id    String?           @unique
   customer_id   Int
   amount        Decimal           @db.Decimal(12, 2)
   method        CustomerPayMethod

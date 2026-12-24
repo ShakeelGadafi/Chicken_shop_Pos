@@ -19,6 +19,10 @@ export const useOrders = list('orders', '/purchase-orders');
 export const useDeliveries = list('deliveries', '/deliveries');
 export const useSupplierBills = list('supplier-bills', '/supplier-bills');
 export const useSupplierPayments = list('supplier-payments', '/supplier-payments');
+export const useCustomerPayments = list('customer-payments', '/customer-payments');
+export const useOpeningBalances = list('opening-balances', '/opening-balances');
+export const useStatement = (customerId) =>
+  useQuery({ queryKey: ['statement', customerId], queryFn: async () => (await api.get(`/customers/${customerId}/statement`)).data });
 
 const useRefresh = (keys) => {
   const queryClient = useQueryClient();
@@ -29,6 +33,9 @@ const STOCK = ['items', 'batches', 'wastage', 'movements'];
 export const useStockRefresh = () => useRefresh(STOCK);
 /** After an order, a delivery or a supplier payment was saved or cancelled. */
 export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'supplier-bills', 'supplier-payments']);
+/** After a payment or an opening balance was saved or cancelled. */
+export const useBalancesRefresh = () =>
+  useRefresh(['customers', 'customer-payments', 'statement', 'opening-balances', 'deliveries', 'supplier-bills', 'supplier-payments']);
 export const useBills = (view) =>
   useQuery({ queryKey: ['bills', view], queryFn: async () => (await api.get('/bills', { params: { view } })).data });
 

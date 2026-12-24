@@ -107,7 +107,7 @@ const creditTerms = async (tx, { customerId, payment, total, day }) => {
   const due = new Date(day.business_date);
   due.setUTCDate(due.getUTCDate() + customer.credit_days);
   return {
-    data: { paid_now: payment.paidNow, credit_amount: credit, credit_status: 'UNPAID', due_date: due },
+    data: { paid_now: payment.paidNow, credit_amount: credit, credit_status: 'UNPAID', owed_from: day.business_date, due_date: due },
     needs: [
       { action: 'billing.credit', summary: `Sell on credit to ${customer.name}` },
       ...(owes.gt(customer.credit_limit)

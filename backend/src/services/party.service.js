@@ -29,7 +29,8 @@ export const updateSupplier = async (id, b) =>
   toSupplier(await prisma.supplier.update({ where: { id }, data: supplierData(b) }).catch(gone('supplier')));
 
 /** Credit bills with something still owed, oldest first. */
-const openBills = { status: 'PAID', method: 'CREDIT', credit_status: { not: 'PAID' } };
+export const openBills = { status: 'PAID', method: 'CREDIT', credit_status: { not: 'PAID' } };
+export const oldestFirst = [{ owed_from: 'asc' }, { id: 'asc' }];
 
 export const customerOwes = async (id, db = prisma) => {
   const { _sum } = await db.bill.aggregate({
@@ -50,7 +51,7 @@ const toCustomer = (c) => ({
   openBills: (c.bills ?? []).map((b) => ({
     id: b.id,
     billNo: b.bill_no,
-    date: b.paid_at,
+    date: b.owed_from,
     dueDate: b.due_date,
     amount: b.credit_amount,
     left: b.credit_amount.sub(b.credit_paid),
@@ -65,7 +66,7 @@ const customerData = (b) => ({
   credit_days: b.creditDays,
   can_buy_on_credit: b.canBuyOnCredit,
 });
-const withBills = { bills: { where: openBills, orderBy: { id: 'asc' } } };
+const withBills = { bills: { where: openBills, orderBy: oldestFirst } };
 
 export const listCustomers = async () =>
   (await prisma.customer.findMany({ orderBy: { name: 'asc' }, include: withBills })).map(toCustomer);

@@ -22,12 +22,15 @@ export const currentDay = async () => {
   return { day: null, notClosed: false, suggestedOpeningCash: last?.cash_left ?? null };
 };
 
+/** For changes that are also allowed while no day is open. */
+export const lockDay = async (tx) => (await tx.$queryRaw`SELECT id, business_date FROM "Day" WHERE status = 'OPEN' FOR UPDATE`)[0];
+
 /**
  * Everything that sells or moves stock takes this lock first. It then happens one at a time, which keeps
  * bill numbers without gaps, and the day cannot be closed in the middle of a sale.
  */
 export const lockOpenDay = async (tx) => {
-  const [day] = await tx.$queryRaw`SELECT id, business_date FROM "Day" WHERE status = 'OPEN' FOR UPDATE`;
+  const day = await lockDay(tx);
   if (!day) throw new AppError(409, 'DAY_NOT_OPEN', 'Open the day first.');
   return day;
 };

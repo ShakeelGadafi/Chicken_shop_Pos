@@ -2,18 +2,18 @@ import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { FormError } from '@/components/LoginCard';
+import { OldestFirst } from '@/components/OldestFirst';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Chips, Field, NumberInput, SearchBox, Segmented } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { dueBadge, splitPayment } from '@/lib/buying';
+import { billName, dueBadge } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
 import { problem, useBuyingRefresh, useForm, useSave, useSupplierBills, useSuppliers } from '@/lib/queries';
 import { daysLeft } from '@/lib/stock';
 import { formatDate } from '@/lib/utils';
 
-const billName = (b) => (b.grnNo ? `GRN-${b.grnNo}` : 'Opening balance');
 const sumLeft = (bills) => bills.reduce((sum, b) => sum + cents(b.left), 0);
 
 function PaymentForm({ supplier, bills }) {
@@ -24,7 +24,6 @@ function PaymentForm({ supplier, bills }) {
   const owed = sumLeft(bills);
   const late = sumLeft(bills.filter((b) => daysLeft(b.dueDate) < 0));
   const paying = cents(values.amount);
-  const parts = paying > 0 && paying <= owed ? splitPayment(bills, paying) : [];
 
   const { save, busy, error, setError } = useSave(async () => {
     if (!(paying > 0)) throw problem('Enter the amount.');
@@ -105,17 +104,7 @@ function PaymentForm({ supplier, bills }) {
             </Field>
           </div>
         )}
-        <div className="rounded-lg bg-sunken p-3 text-[13px]">
-          <p className="mb-1 text-muted">The oldest bill is paid first</p>
-          {(parts.length ? parts : bills.map((bill) => ({ bill, part: 0 }))).map(({ bill, part, clears }) => (
-            <p key={bill.id} className="flex justify-between py-0.5">
-              <span>
-                {billName(bill)}, {amount(cents(bill.left))}
-              </span>
-              <span className="font-semibold">{clears ? 'Paid' : part > 0 ? `${amount(cents(bill.left) - part)} left` : ''}</span>
-            </p>
-          ))}
-        </div>
+        <OldestFirst bills={bills} paying={paying} owed={owed} />
       </div>
       <footer className="border-t border-line p-4">
         <FormError>{error}</FormError>

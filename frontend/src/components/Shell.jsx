@@ -78,7 +78,15 @@ const links = [
       ['/suppliers/payments', 'Payments'],
     ],
   },
-  { label: 'Customers', icon: User, to: '/customers' },
+  {
+    label: 'Customers',
+    icon: User,
+    to: '/customers',
+    tabs: [
+      ['/customers', 'All customers'],
+      ['/customers/payments', 'Payments'],
+    ],
+  },
   { label: 'Day end', icon: Banknote },
   { label: 'Reports', icon: ChartColumn },
 ];
