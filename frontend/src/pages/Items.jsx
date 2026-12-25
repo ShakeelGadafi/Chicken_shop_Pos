@@ -93,7 +93,7 @@ export function Items() {
                     <Cell>
                       <span className="flex gap-1.5">
                         {!i.isActive && <Badge tone="red">Not sold</Badge>}
-                        {i.chickenRole === 'WHOLE' && <Badge>Whole chicken</Badge>}
+                        {i.chickenRole === 'WHOLE' && <Badge>Main chicken</Badge>}
                         {i.chickenRole === 'PART' && <Badge>Chicken part</Badge>}
                         {i.trackExpiry && <Badge tone="blue">Expiry</Badge>}
                       </span>

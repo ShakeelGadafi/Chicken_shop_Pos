@@ -34,7 +34,7 @@ const sell = async (lines, total, payment, discount = '0') =>
     }),
   );
 const get = (from = today, to = today, as = asOwner) => call('GET', `/reports?from=${from}&to=${to}`, { token: as });
-const CARD = { method: 'CARD' };
+const CARD = { method: 'CARD', cardType: 'VISA', cardLast4: '1234' };
 
 test('sales, items, cutting loss and wastage add up to each other', async () => {
   ok(await call('POST', '/stock/count', { token: asOwner, body: { reason: 'Opening stock', items: [{ itemId: whole.id, stockQty: '0', counted: '10' }, { itemId: soap.id, stockQty: '0', counted: '20' }] } }));
@@ -44,28 +44,23 @@ test('sales, items, cutting loss and wastage add up to each other', async () => 
   ok(await call('POST', `/bills/${wrong.id}/cancel`, { token: asOwner, body: { reason: 'Mistake' } }));
   ok(await call('POST', '/stock/wastage', { token: asOwner, body: { itemId: soap.id, qty: '2', stockQty: '17', reason: 'Damaged', note: '' } }));
 
-  // 4 kg cut into 3.6 kg of leg, which costs 1000 a kg because of the 0.4 kg lost
-  const weigh = async (legLeft) => {
-    const items = ok(await call('GET', '/reconcile', { token })).items.map((i) => ({ itemId: i.id, stockQty: i.stockQty, weighed: i.id === whole.id ? '5' : legLeft }));
-    return ok(await call('POST', '/reconcile', { token: asOwner, body: { items, reason: '' } }));
-  };
-  await weigh('2');
-  await weigh('2.1');
+  // 2.5 of 10 kg sold. Weighed twice: only the second loss counts.
+  for (const weighed of ['7', '7.25']) ok(await call('POST', '/reconcile', { token: asOwner, body: { itemId: whole.id, stockQty: '7.5', weighed, reason: '' } }));
 
   const { sales, items, losses, wastage } = ok(await get());
   assert.deepEqual(sales, [
-    { date: today, bills: 2, total: '3089', cash: '2790', card: '299', credit: '0', discount: '10', rounding: '0.5', cost: '2499.99' },
+    { date: today, bills: 2, total: '3089', cash: '2790', card: '299', credit: '0', discount: '10', rounding: '0.5', cost: '2349.99' },
   ]);
   assert.deepEqual(items.map((i) => [i.name, i.category, i.qty, i.total, i.cost]), [
-    ['Leg', 'Chicken', '1.5', '1800', '1500'],
+    ['Leg', 'Chicken', '1.5', '1800', '1350'],
     ['Whole', 'Chicken', '1', '1000', '900'],
     ['Soap', 'Grocery', '3', '298.5', '99.99'],
   ]);
   const sum = (rows, key) => rows.reduce((n, r) => n + Number(r[key]), 0);
   assert.equal(sum(items, 'total') - 10 + 0.5, 3089);
-  assert.equal(sum(items, 'cost').toFixed(2), '2499.99');
-  assert.deepEqual(losses, [{ date: today, used: '4', made: '3.6', loss: '0.4', lossPct: '10', value: '360' }]);
-  assert.deepEqual(wastage.map((w) => [w.name, w.reason, w.qty, w.cost]), [['Soap', 'Damaged', '2', '66.66']]);
+  assert.equal(sum(items, 'cost').toFixed(2), '2349.99');
+  assert.deepEqual(losses, [{ date: today, name: 'Whole', used: '2.75', sold: '2.5', loss: '0.25', lossPct: '9.09', value: '225' }]);
+  assert.deepEqual(wastage.map((w) => [w.name, w.reason, w.qty, w.cost]), [['Whole', 'Missing when weighed', '0.25', '225'], ['Soap', 'Damaged', '2', '66.66']]);
 });
 
 test('sales go to the business date of their day, and days of one date are added together', async () => {

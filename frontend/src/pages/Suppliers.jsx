@@ -24,7 +24,7 @@ export function SupplierDialog({ supplier, onSaved, onClose }) {
   });
   const { values } = form;
   const { save, busy, error } = useSave(async () => {
-    if (!/^\d{1,3}$/.test(values.creditDays)) throw problem('Enter the number of days to pay, like 30. Use 0 for cash on delivery.');
+    if (!/^\d{1,3}$/.test(values.creditDays)) throw problem('Enter the number of days to pay, like 30. Use 0 if you pay when the goods come.');
     const body = { ...values, creditDays: Number(values.creditDays) };
     const saved = (supplier ? await api.put(`/suppliers/${supplier.id}`, body) : await api.post('/suppliers', body)).data;
     toast.success(`${saved.name} saved`);
@@ -86,7 +86,7 @@ export function Suppliers() {
       <div className="flex items-center gap-3 border-b border-line p-3">
         <SearchBox label="Name, phone or what they supply" value={query} onChange={(e) => setQuery(e.target.value)} className="w-80" />
         <Button variant="outline" className="ml-auto" onClick={() => navigate('/suppliers/opening')}>
-          Opening balances
+          Old debts
         </Button>
         <Button onClick={() => setEditing('new')}>
           <Plus size={16} aria-hidden />
@@ -106,7 +106,7 @@ export function Suppliers() {
                 </Cell>
                 <Cell>{s.supplies}</Cell>
                 <Cell>{s.address}</Cell>
-                <Cell right>{s.creditDays ? `${s.creditDays} days` : 'On delivery'}</Cell>
+                <Cell right>{s.creditDays ? `${s.creditDays} days` : 'When it comes'}</Cell>
                 <Cell>{!s.isActive && <Badge>Not active</Badge>}</Cell>
               </Row>
             ))}

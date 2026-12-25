@@ -5,10 +5,10 @@ export const PERMISSIONS = {
   'billing.over_limit': "Sell past a customer's credit limit",
   'billing.cancel': 'Cancel a bill',
   'billing.change_price': 'Change a price on a bill',
-  'stock.grn': 'Receive goods',
-  'stock.grn_cancel': 'Cancel a delivery',
+  'stock.grn': 'Enter purchases',
+  'stock.grn_cancel': 'Cancel a purchase',
   'stock.wastage': 'Record wastage',
-  'stock.reconcile': 'Do the day-end chicken reconcile',
+  'stock.reconcile': 'Weigh the chicken',
   'stock.adjust': 'Adjust stock',
   'stock.po': 'Make purchase orders',
   'money.customer_payment': 'Take a payment from a credit customer',
@@ -24,14 +24,14 @@ export const PERMISSIONS = {
 /** Pages an owner can give to staff. Reports is not here: it follows the permission 'reports.view'. Settings is for the owner only. */
 export const PAGES = {
   home: 'Home',
-  billing: 'Billing',
+  billing: 'Sell',
   bills: 'Bills',
   items: 'Items',
   stock: 'Stock',
-  buying: 'Buying',
+  buying: 'Buy',
   suppliers: 'Suppliers',
   customers: 'Customers',
-  'day-end': 'Day end',
+  'day-end': 'Close shop',
 };
 
 /** May this person open at least one of these pages? */

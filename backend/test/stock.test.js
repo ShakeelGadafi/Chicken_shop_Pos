@@ -50,7 +50,7 @@ const sell = async (item, qty) => {
   const res = await call('POST', '/bills/pay', {
     token,
     body: {
-      requestId: randomUUID(), discount: '0', lines: [{ itemId: item.id, qty }], expectedTotal: total, payment: { method: 'CARD' },
+      requestId: randomUUID(), discount: '0', lines: [{ itemId: item.id, qty }], expectedTotal: total, payment: { method: 'CARD', cardType: 'VISA', cardLast4: '1234' },
     },
   });
   assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -162,4 +162,17 @@ it('movements show the bill, the date and who did it', async () => {
     [['SALE', '-1', billNo, SOON, 'Cashier'], ['ADJUST', '3', null, SOON, 'Owner']],
   );
   assert.equal((await call('GET', '/stock/movements', { token })).body.length, 3);
+});
+
+it('with a main chicken, a bad part comes off it, and a part cannot be counted or delivered', async () => {
+  const main = await prisma.item.create({ data: { name: 'Skinless', unit: 'KG', sell_price: '100', cost_price: '80', category_id: leg.category_id, chicken_role: 'WHOLE' } });
+  await count(main, '5');
+  assert.equal((await waste(leg, '1', { stockQty: '5' })).status, 204);
+  assert.deepEqual([await seen(main), await seen(leg)], ['4', '0']);
+  assert.equal((await waste(leg, '1', { stockQty: '5' })).body.code, 'STOCK_CHANGED');
+  assert.equal((await count(leg, '1')).body.code, 'NO_OWN_STOCK');
+  const farm = await prisma.supplier.create({ data: { name: 'Farm' } });
+  const lines = [{ itemId: leg.id, qty: '1', cost: '80', expiryDate: null }];
+  const body = { requestId: randomUUID(), supplierId: farm.id, poId: null, invoiceNo: '', receivedDate: '2026-01-01', lines };
+  assert.equal((await call('POST', '/deliveries', { token: asOwner, body })).body.code, 'NO_OWN_STOCK');
 });

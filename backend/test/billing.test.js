@@ -56,9 +56,21 @@ test('a cash sale: total, change, bill number and stock', async () => {
 });
 
 test('stock below zero never blocks a sale', async () => {
-  const body = sale({ lines: [{ itemId: breast.id, qty: '3' }], expectedTotal: '5670', payment: { method: 'CARD' } });
+  const body = sale({ lines: [{ itemId: breast.id, qty: '3' }], expectedTotal: '5670', payment: { method: 'CARD', cardType: 'VISA', cardLast4: '1234' } });
   assert.equal((await pay(body)).status, 200);
   assert.equal(await stock(breast), '-2');
+});
+
+test('a card sale keeps the card type and only the last 4 numbers', async () => {
+  const card = (more) => pay(sale({ payment: { method: 'CARD', cardType: 'MASTER', cardLast4: '0042', ...more } }));
+  for (const wrong of [{ cardType: undefined }, { cardType: 'CASH' }, { cardLast4: undefined }, { cardLast4: '42' }, { cardLast4: '4111111111111111' }, { cardLast4: '12a4' }]) {
+    assert.equal((await card(wrong)).status, 400);
+  }
+  assert.equal(await prisma.bill.count(), 0);
+  const { body } = await card();
+  assert.deepEqual([body.method, body.cardType, body.cardLast4], ['CARD', 'MASTER', '0042']);
+  const cash = (await pay(sale())).body;
+  assert.deepEqual([cash.cardType, cash.cardLast4], [null, null]);
 });
 
 test('the same sale sent twice at once is one bill', async () => {
@@ -185,7 +197,7 @@ test("a closed day's bill cannot be cancelled", async () => {
 
 test('nothing is sold above the price printed on the pack, not even with the owner PIN', async () => {
   await prisma.item.update({ where: { id: eggs.id }, data: { printed_price: '50' } });
-  const at = (price, total) => sale({ lines: [{ itemId: eggs.id, qty: '1', price }], expectedTotal: total, payment: { method: 'CARD' } });
+  const at = (price, total) => sale({ lines: [{ itemId: eggs.id, qty: '1', price }], expectedTotal: total, payment: { method: 'CARD', cardType: 'VISA', cardLast4: '1234' } });
   assert.equal((await pay(at('51', '51'), asOwner)).body.code, 'ABOVE_PRINTED');
   assert.equal((await pay(at('50', '50'), asOwner)).status, 200);
 });

@@ -8,6 +8,7 @@ import { prisma } from '../src/config/prisma.js';
 import { countedTotal } from '../src/logic/cash.js';
 import { reconcile } from '../src/logic/reconcile.js';
 import { runBackup } from '../src/services/backup.service.js';
+import { businessDate } from '../src/logic/dates.js';
 import { call, checkStock, login, reset, start, stop, withOwnerPin } from './helpers.js';
 
 let token, asOwner, whole, breast, leg, wings, soap, hotel, farm, dayId;
@@ -42,7 +43,6 @@ const ok = (res) => {
 };
 const item = (i) => prisma.item.findUnique({ where: { id: i.id } });
 const stocks = async () => (await Promise.all([whole, breast, leg, wings].map(item))).map((i) => Number(i.stock_qty));
-const costs = async () => (await Promise.all([breast, leg, wings].map(item))).map((i) => Number(i.cost_price));
 const stockUp = async (kg = '10') =>
   ok(await call('POST', '/stock/count', { token: asOwner, body: { reason: 'Opening stock', items: [{ itemId: whole.id, stockQty: String((await item(whole)).stock_qty), counted: kg }] } }));
 const sell = async (i, qty, price, payment, customerId) =>
@@ -51,119 +51,184 @@ const sell = async (i, qty, price, payment, customerId) =>
       token: asOwner,
       body: {
         requestId: randomUUID(), customerId, discount: '0', lines: [{ itemId: i.id, qty }],
-        expectedTotal: String(Math.round(Number(qty) * price)), payment: payment ?? { method: 'CARD' },
+        expectedTotal: String(Math.round(Number(qty) * price)), payment: payment ?? { method: 'CARD', cardType: 'VISA', cardLast4: '1234' },
       },
     }),
   );
 const CASH = { method: 'CASH', cashReceived: '99999' };
-const sheet = async () => ok(await call('GET', '/reconcile', { token }));
-/** Weights in the order whole, breast, leg, wings */
-const body = async (weights, reason = '') => ({
-  reason,
-  items: (await sheet()).items.map((i, n) => ({ itemId: i.id, stockQty: i.stockQty, weighed: weights[n] })),
-});
-const weigh = async (weights, { reason, as = token } = {}) => call('POST', '/reconcile', { token: as, body: await body(weights, reason) });
+const sheets = async () => ok(await call('GET', '/reconcile', { token }));
+const sheet = async (i = whole) => (await sheets()).find((s) => s.item.id === i.id);
+const weigh = async (weighed, { reason = '', as = token, of = whole } = {}) =>
+  call('POST', '/reconcile', { token: as, body: { itemId: of.id, stockQty: (await sheet(of)).stockQty, weighed, reason } });
 const count = async (denominations, as = token) => call('POST', '/day/count', { token: as, body: { denominations } });
 const close = (over, as = asOwner) => call('POST', '/day/close', { token: as, body: { dayId, cashLeft: '500', reason: '', ...over } });
 const moveCash = (over) => call('POST', '/cash-moves', { token, body: { requestId: randomUUID(), direction: 'OUT', reason: 'ICE', amount: '200', note: '', ...over } });
 
-/** The example from the business logic: 1.6 kg whole, 1.0 breast and 0.5 leg sold out of 10 kg. */
+/** 1.6 kg sold whole, 1.0 breast and 0.5 leg, out of 10 kg. */
 const exampleDay = async () => {
   await stockUp();
   await sell(whole, '1.6', 1000);
   await sell(breast, '1', 1500);
   await sell(leg, '0.5', 1200);
 };
-const EXAMPLE = ['4.4', '0', '0.6', '1.5'];
 
-test('the sums: loss, percentage and costs that add back up', () => {
-  const part = (id, system, weighed, sellPrice) => ({ id, system, weighed, sellPrice });
-  const parts = [part(1, '-1', '0', '1500'), part(2, '-0.5', '0.6', '1200'), part(3, '0', '0.8', '1000'), part(4, '0', '0.7', '500')];
-  const r = reconcile({ whole: { system: '8.4', weighed: '4.4', cost: '900' }, parts });
-  assert.deepEqual([r.used, r.totalMade, r.loss, r.lossPct, r.wrong].map(String), ['4', '3.6', '0.4', '10', 'false']);
-  const back = parts.reduce((sum, p) => sum + Number(r.made.get(p.id)) * Number(r.costs.get(p.id)), 0);
-  assert.ok(Math.abs(back - 3600) < 0.05, `costs add up to ${back}`);
-
-  const none = reconcile({ whole: { system: '5', weighed: '5', cost: '900' }, parts: [part(1, '0', '0', '1500')] });
-  assert.deepEqual([none.loss.toString(), none.lossPct, none.wrong, none.costs.size], ['0', null, false, 0]);
-  const negative = reconcile({ whole: { system: '5', weighed: '4', cost: '900' }, parts: [part(1, '-2', '0', '1500')] });
-  assert.deepEqual([negative.loss.toString(), negative.wrong, negative.costs.size], ['-1', true, 0]);
+test('the sums: loss and percentage', () => {
+  const sums = (system, weighed, sold) => Object.values(reconcile({ system, weighed, sold })).map(String);
+  assert.deepEqual(sums('10', '4', '90'), ['6', '96', '6.25']); // 100 kg bought, 90 sold, 4 on the scale
+  assert.deepEqual(sums('5', '5', '0'), ['0', '0', 'null']);
+  assert.deepEqual(sums('5', '6', '3'), ['-1', '2', 'null']);
   assert.equal(countedTotal({ 5000: 2, 100: 7, 1: 3 }).toString(), '10703');
 });
 
-it('the example day ends with every stock equal to the scale, and the costs are shared by selling price', async () => {
+it('a part comes off the main chicken when it is sold, at its cost, and goes back when the bill is cancelled', async () => {
   await exampleDay();
-  const done = ok(await weigh(EXAMPLE));
-  assert.deepEqual([done.used, done.made, done.loss, done.lossPct], ['4', '3.6', '0.4', '10']);
-  assert.deepEqual(await stocks(), [4.4, 0, 0.6, 1.5]);
-  assert.deepEqual(await costs(), [1250, 1000, 833.33]);
+  assert.deepEqual(await stocks(), [6.9, 0, 0, 0]);
   const lines = await prisma.billLine.findMany({ orderBy: { id: 'asc' } });
-  assert.deepEqual(lines.map((l) => Number(l.cost_at_sale)), [900, 1250, 1000]);
+  assert.deepEqual(lines.map((l) => [l.name, Number(l.cost_at_sale)]), [['Whole', 900], ['Breast', 900], ['Leg', 900]]);
+  const shown = ok(await call('GET', '/items', { token: asOwner })).find((i) => i.id === leg.id);
+  assert.deepEqual([shown.stockQty, shown.costPrice], ['6.9', '900']);
+  const bill = await prisma.bill.findFirst({ orderBy: { id: 'desc' } });
+  ok(await call('POST', `/bills/${bill.id}/cancel`, { token: asOwner, body: { reason: 'Mistake' } }));
+  assert.deepEqual(await stocks(), [7.4, 0, 0, 0]);
+  const [back] = ok(await call('GET', `/stock/movements?itemId=${whole.id}`, { token: asOwner }));
+  assert.deepEqual([back.type, back.note, back.qty], ['CANCEL', 'Leg', '0.5']);
+});
+
+it('one weight: what is missing is wastage, and stock equals the scale', async () => {
+  await exampleDay();
+  const done = ok(await weigh('6.5'));
+  assert.deepEqual([done.sold, done.used, done.loss, done.lossPct], ['3.1', '3.5', '0.4', '11.43']);
+  assert.deepEqual(await stocks(), [6.5, 0, 0, 0]);
   const [loss] = (await call('GET', '/stock/wastage', { token: asOwner })).body;
-  assert.deepEqual([loss.qty, loss.reason], ['-0.4', 'Cutting loss']);
+  assert.deepEqual([loss.qty, loss.reason], ['-0.4', 'Missing when weighed']);
+  const home = async (as) => ok(await call('GET', '/home', { token: as })).wastage;
+  assert.deepEqual(await home(asOwner), { date: businessDate(), value: '360', chickens: [{ name: 'Whole', loss: '0.4' }] });
+  assert.equal(await home(token), undefined); // staff do not see what it cost
   assert.equal(Number((await prisma.reconcile.findFirst()).loss_value), 360);
 });
 
 it('weighing again starts from the same place and replaces the first one', async () => {
   await exampleDay();
-  ok(await call('POST', '/stock/wastage', { token: asOwner, body: { itemId: soap.id, qty: '1', stockQty: '0', reason: 'Other', note: 'Broken' } }));
   const first = await sheet();
-  ok(await weigh(EXAMPLE));
+  ok(await weigh('6.5'));
   const again = await sheet();
-  assert.deepEqual(again.items, first.items);
-  assert.equal(again.done.loss, '0.4');
+  assert.deepEqual([again.stockQty, again.sold, again.done.loss], [first.stockQty, first.sold, '0.4']);
 
   // Sold after weighing: the second weighing sees it.
   await sell(wings, '0.5', 1000);
-  const done = ok(await weigh(['4.4', '0', '0.6', '1.1']));
-  assert.deepEqual([done.made, done.loss], ['3.7', '0.3']);
-  assert.deepEqual(await stocks(), [4.4, 0, 0.6, 1.1]);
+  const done = ok(await weigh('6.1'));
+  assert.deepEqual([done.sold, done.loss], ['3.6', '0.3']);
+  assert.deepEqual(await stocks(), [6.1, 0, 0, 0]);
   const rows = await prisma.reconcile.findMany({ orderBy: { id: 'asc' } });
   assert.deepEqual(rows.map((r) => r.replaced_at === null), [false, true]);
   const wastage = (await call('GET', '/stock/wastage', { token: asOwner })).body;
-  assert.deepEqual(wastage.map((w) => w.reason).sort(), ['Cutting loss', 'Other']);
-  assert.equal(wastage.find((w) => w.reason === 'Cutting loss').qty, '-0.3');
-  const costNow = await costs();
-  for (const l of await prisma.billLine.findMany({ where: { item_id: wings.id } })) assert.equal(Number(l.cost_at_sale), costNow[2]);
+  assert.deepEqual(wastage.map((w) => w.qty), ['-0.3']);
+});
+
+it('chicken with skin is weighed on its own, and only while there is some', async () => {
+  const skin = await prisma.item.create({ data: { name: 'With skin', unit: 'KG', sell_price: '1300', cost_price: '800', category_id: whole.category_id } });
+  const fill = async (counted) =>
+    ok(await call('POST', '/stock/count', { token: asOwner, body: { reason: 'Bought', items: [{ itemId: skin.id, stockQty: String((await item(skin)).stock_qty), counted }] } }));
+  const nextDay = async (over) => {
+    ok(await count({ 1000: 1 }));
+    const res = await close({ reason: 'x', ...over });
+    if (res.status < 300) dayId = ok(await call('POST', '/day/open', { token, body: { openingCash: '1000' } })).id;
+    return res;
+  };
+  const wrong = (i) => call('POST', '/reconcile', { token: asOwner, body: { itemId: i.id, stockQty: '0', weighed: '1', reason: 'x' } });
+  await exampleDay();
+  assert.deepEqual((await sheets()).map((s) => s.item.name), ['Whole']); // none in the shop
+  assert.deepEqual([(await wrong(leg)).body.code, (await wrong(soap)).body.code], ['NOT_WEIGHED_HERE', 'NOT_WEIGHED_HERE']);
+
+  await fill('20');
+  await sell(skin, '4', 1300);
+  assert.deepEqual([(await sheet(skin)).sold, (await sheet()).sold], ['4', '3.1']);
+  ok(await weigh('6.5'));
+  assert.match((await nextDay()).body.message, /With skin/);
+  const done = ok(await weigh('15.5', { of: skin }));
+  assert.deepEqual([done.sold, done.loss, done.lossPct], ['4', '0.5', '11.11']);
+  assert.deepEqual([Number((await item(skin)).stock_qty), (await stocks())[0]], [15.5, 6.5]);
+  // Again: only its own weight is replaced.
+  assert.equal(ok(await weigh('15.6', { of: skin })).loss, '0.4');
+  assert.deepEqual((await call('GET', '/day/end', { token })).body.chickens.map((c) => [c.name, c.done.loss]), [['Whole', '0.4'], ['With skin', '0.4']]);
+  assert.deepEqual(ok(await call('GET', '/home', { token: asOwner })).wastage, { date: businessDate(), value: '680', chickens: [{ name: 'Whole', loss: '0.4' }, { name: 'With skin', loss: '0.4' }] });
+  const report = ok(await nextDay());
+  assert.deepEqual(report.chickens.map((c) => [c.name, c.sold, c.weighed]), [['Whole', '3.1', '6.5'], ['With skin', '4', '15.6']]);
+
+  // Left for the morning: each one goes to the day before, and neither can wait twice.
+  const evening = dayId;
+  ok(await nextDay({ weighLater: true }));
+  assert.ok((await sheet(skin)).forDate);
+  ok(await weigh('6.5'));
+  assert.match((await nextDay({ weighLater: true })).body.message, /^Weigh this first: With skin\.$/);
+  ok(await weigh('0', { of: skin, as: asOwner }));
+  assert.equal(await prisma.reconcile.count({ where: { day_id: evening, replaced_at: null } }), 2);
+  ok(await nextDay({ weighLater: true }));
+
+  // Sold out that evening and bought in the morning: there was nothing to weigh, so nothing is late.
+  assert.deepEqual((await sheets()).map((s) => s.item.name), ['Whole']);
+  await fill('5');
+  assert.equal((await sheet(skin)).forDate, null);
 });
 
 it('a high loss needs the owner PIN', async () => {
-  await stockUp();
-  const high = await body(['6', '1', '1', '1.3']);
-  const done = await withOwnerPin('POST', '/reconcile', { token, body: high });
+  await exampleDay();
+  const done = await withOwnerPin('POST', '/reconcile', { token, body: { itemId: whole.id, stockQty: '6.9', weighed: '6', reason: '' } });
   assert.deepEqual(done.blocked.actions, ['stock.reconcile']);
-  assert.equal(done.body.lossPct, '17.5');
+  assert.equal(done.body.lossPct, '22.5');
   assert.ok((await prisma.reconcile.findFirst()).override_by);
 });
 
 it('more chicken than the system has needs a reason, then the owner PIN', async () => {
   await stockUp();
-  const weights = ['8', '3', '0', '0'];
-  assert.equal((await weigh(weights)).body.code, 'CHECK_WEIGHTS');
+  assert.equal((await weigh('11')).body.code, 'CHECK_WEIGHTS');
   assert.deepEqual(await stocks(), [10, 0, 0, 0]);
-  const before = await costs();
-  const done = await withOwnerPin('POST', '/reconcile', { token, body: await body(weights, 'Delivery not entered') });
+  const done = await withOwnerPin('POST', '/reconcile', { token, body: { itemId: whole.id, stockQty: '10', weighed: '11', reason: 'Delivery not entered' } });
   assert.ok(done.blocked);
   assert.equal(ok(done).loss, '-1');
-  assert.deepEqual(await stocks(), [8, 3, 0, 0]);
-  assert.deepEqual(await costs(), before);
-  assert.equal(await prisma.stockMovement.count({ where: { type: 'WASTAGE' } }), 0);
-
-  // Whole chicken above the system
-  const up = await withOwnerPin('POST', '/reconcile', { token, body: await body(['11', '0', '0', '0'], 'Delivery not entered') });
-  assert.equal(ok(up).used, '-1');
   assert.deepEqual(await stocks(), [11, 0, 0, 0]);
+  assert.equal(await prisma.stockMovement.count({ where: { type: 'WASTAGE' } }), 0);
 });
 
-it('every chicken item must be weighed, against the stock the screen showed', async () => {
+it('the weight is checked against the stock the screen showed', async () => {
   await stockUp();
-  const full = await body(['9', '0.4', '0.3', '0.2']);
-  const missing = await call('POST', '/reconcile', { token, body: { ...full, items: full.items.slice(0, 3) } });
-  assert.equal(missing.body.code, 'NOT_WEIGHED');
-  await sell(whole, '1', 1000);
-  const changed = await call('POST', '/reconcile', { token, body: full });
-  assert.deepEqual([changed.body.code, changed.body.itemId], ['STOCK_CHANGED', whole.id]);
+  const { stockQty } = await sheet();
+  await sell(leg, '1', 1200);
+  const changed = await call('POST', '/reconcile', { token, body: { itemId: whole.id, stockQty, weighed: '9', reason: '' } });
+  assert.equal(changed.body.code, 'STOCK_CHANGED');
   assert.equal(await prisma.reconcile.count(), 0);
+});
+
+it('weighing can wait for the next morning, but not two days in a row', async () => {
+  const nextDay = async (over) => {
+    ok(await count({ 1000: 1 }));
+    const res = await close({ reason: 'x', ...over });
+    if (res.status < 300) dayId = ok(await call('POST', '/day/open', { token, body: { openingCash: '1000' } })).id;
+    return res;
+  };
+  const bell = async () => (await call('GET', '/notifications', { token })).body.some((n) => n.id === 'weigh');
+  await exampleDay();
+  const first = dayId;
+  assert.equal((await nextDay()).body.code, 'NOT_WEIGHED');
+  assert.equal(await bell(), false);
+  ok(await nextDay({ weighLater: true }));
+  assert.equal(await bell(), true);
+  assert.ok((await sheet()).forDate);
+  const done = ok(await weigh('6.5'));
+  assert.deepEqual([done.sold, done.loss], ['3.1', '0.4']);
+  assert.equal((await prisma.reconcile.findFirst()).day_id, first);
+  assert.equal(await bell(), false);
+
+  // The evening weight is today's own, and counts only what was sold since the morning.
+  await sell(leg, '1', 1200);
+  assert.equal((await sheet()).forDate, null);
+  assert.deepEqual([ok(await weigh('5.4')).sold, (await prisma.reconcile.count({ where: { day_id: dayId } }))], ['1', 1]);
+  ok(await nextDay());
+  ok(await nextDay({ weighLater: true }));
+  await sell(leg, '1', 1200); // sold before weighing, so this weight is for both days
+  assert.equal((await nextDay({ weighLater: true })).body.code, 'NOT_WEIGHED');
+  ok(await weigh('4.3'));
+  ok(await nextDay());
 });
 
 it('cash in and out is saved once, and other reasons need a note', async () => {
@@ -217,10 +282,16 @@ it('expected cash counts every way money enters and leaves the drawer', async ()
   assert.equal((await count({ 3: 1 })).body.code, 'INVALID');
 });
 
+it('the cash can be typed as one total', async () => {
+  const { count: saved } = ok(await call('POST', '/day/count', { token, body: { total: '2700.50' } }));
+  assert.deepEqual([saved.counted, saved.difference, saved.denominations], ['2700.5', '1700.5', {}]);
+  assert.equal((await call('POST', '/day/count', { token, body: {} })).body.code, 'INVALID');
+});
+
 it('closing needs the chicken, no held bills and an up to date count', async () => {
   const codes = async (over) => (await close(over)).body.code;
   assert.equal(await codes(), 'NOT_WEIGHED');
-  ok(await weigh(['0', '0', '0', '0']));
+  ok(await weigh('0'));
   const held = ok(await call('POST', '/bills/hold', { token, body: { discount: '0', lines: [{ itemId: soap.id, qty: '1' }] } }));
   assert.equal(await codes(), 'HELD_BILLS');
   assert.equal((await call('GET', '/day/end', { token })).body.held, 1);
@@ -299,24 +370,7 @@ test('the backup keeps the newest 30, leaves other files alone and reports a mis
   }
 });
 
-it('a new farm price moves the expected cost of the parts until the next weighing', async () => {
-  const expected = async (as = asOwner) => ok(await call('GET', '/items/costs/expected', { token: as }));
-  await exampleDay();
-  assert.deepEqual(await expected(), {}); // never cut
-  ok(await weigh(EXAMPLE));
-  assert.deepEqual(await expected(), {}); // the farm price is the same
-  const [breastCost, legCost] = await costs();
-  await prisma.item.update({ where: { id: whole.id }, data: { cost_price: '990' } }); // 900 before: 10% up
-  const now = await expected();
-  assert.deepEqual([Number(now[breast.id]), Number(now[leg.id])], [breastCost, legCost].map((c) => Math.round(c * 110) / 100));
-  assert.deepEqual(await expected(token), {}); // costs are not for the cashier
-
-  // A cost typed in by hand is not touched.
-  await prisma.item.update({ where: { id: leg.id }, data: { cost_price: '700' } });
-  assert.deepEqual(Object.keys(await expected()), [breast, wings].map((i) => String(i.id)));
-
-  // The owner is told what they are allowing. Between the old cost and the expected one is already below cost.
-  const price = String(Math.floor(breastCost * 1.05));
-  const { blocked } = await withOwnerPin('PUT', '/items/prices', { token, body: { prices: [{ id: leg.id, price: '1300' }, { id: breast.id, price }] } });
-  assert.match(blocked.summary, /^Change prices\. Breast: Rs\. 1,500\.00 to Rs\. [\d,]+\.00 \(below cost\), Leg: Rs\. 1,200\.00 to Rs\. 1,300\.00$/);
+it('a part costs what the main chicken costs, and the owner is told when a price is below it', async () => {
+  const { blocked } = await withOwnerPin('PUT', '/items/prices', { token, body: { prices: [{ id: leg.id, price: '1300' }, { id: breast.id, price: '850' }] } });
+  assert.match(blocked.summary, /^Change prices\. Breast: Rs\. 1,500\.00 to Rs\. 850\.00 \(below cost\), Leg: Rs\. 1,200\.00 to Rs\. 1,300\.00$/);
 });

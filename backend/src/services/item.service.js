@@ -7,6 +7,11 @@ import { logActivity, logEdit } from './activity.service.js';
 
 export const canSeeCost = (user) => user.role === 'OWNER' || user.permissions.includes('reports.view');
 
+export const mainChicken = (db) => db.item.findFirst({ where: { chicken_role: 'WHOLE' } });
+/** A part has no stock of its own: its stock and its cost are those of the main chicken it is cut from. */
+export const cutFrom = (item, main) =>
+  main && item.chicken_role === 'PART' ? { ...item, stock_qty: main.stock_qty, cost_price: main.cost_price } : item;
+
 const toItem = (i, user) => ({
   id: i.id,
   name: i.name,
@@ -42,7 +47,7 @@ const FIELDS = [
   ['Price printed on pack', (i) => i.printed_price && rs(i.printed_price)],
   ['Selling price', (i) => rs(i.sell_price)],
   ['Low-stock level', (i) => i.low_stock_level],
-  ['Cut from whole chicken', (i) => i.chicken_role === 'PART'],
+  ['Cut from the main chicken', (i) => i.chicken_role === 'PART'],
   ['Track expiry dates', (i) => i.track_expiry],
   ['Sold in the shop', (i) => i.is_active],
 ];
@@ -58,11 +63,12 @@ const clash = (err) => {
 
 export const listItems = async (user) => {
   const items = await prisma.item.findMany({ orderBy: [{ category: { sort: 'asc' } }, { id: 'asc' }] });
-  return items.map((i) => toItem(i, user));
+  const main = items.find((i) => i.chicken_role === 'WHOLE');
+  return items.map((i) => toItem(cutFrom(i, main), user));
 };
 
 /** Every selling price is recorded, so "yesterday" and the price history can be shown. */
-const setPrice = async (tx, item, price, { actor, allowedBy }) => {
+export const setPrice = async (tx, item, price, { actor, allowedBy }) => {
   if (item.sell_price.equals(price)) return;
   await tx.item.update({ where: { id: item.id }, data: { sell_price: price } });
   await tx.priceChange.create({ data: { item_id: item.id, price, user_id: actor.id } });
@@ -128,13 +134,16 @@ export const updateItem = (id, body, by) =>
       }
       const isWhole = old.chicken_role === 'WHOLE';
       if (isWhole && (body.chickenPart || !body.isActive)) {
-        throw new AppError(409, 'WHOLE_CHICKEN', 'This is the whole chicken item. Choose a different one in Settings first.');
+        throw new AppError(409, 'WHOLE_CHICKEN', 'This is the main chicken. Choose a different one in Settings first.');
       }
       const code = body.code ?? old.code;
       await checkCodes(tx, { code, barcode: body.barcode }, id);
       const brand = await brandOf(tx, body.brand);
       await setPrice(tx, old, body.sellPrice, by);
       const chicken_role = isWhole ? 'WHOLE' : body.chickenPart ? 'PART' : null;
+      if (chicken_role === 'PART' && old.chicken_role !== 'PART' && !old.stock_qty.isZero()) {
+        throw new AppError(409, 'HAS_STOCK', 'This item still has stock of its own. Count it to 0 first, then make it a chicken part.');
+      }
       const item = await tx.item.update({ where: { id }, data: { ...toData(body, by.actor), code, brand, chicken_role }, include: withNames });
       // The selling price already has its own entry.
       const changes = changesOf(FIELDS, { ...old, sell_price: item.sell_price }, item);
@@ -143,40 +152,14 @@ export const updateItem = (id, body, by) =>
     })
     .catch(clash);
 
-/**
- * After a delivery at a new farm price, a part still has the cost of the last cutting. Until the next weighing
- * its cost is expected to move as much as the whole chicken did. Item id → cost, only where that differs.
- * A cost typed in by hand since the last cutting is left alone.
- */
-export const expectedCosts = async () => {
-  const [parts, whole] = await Promise.all([
-    prisma.$queryRaw`
-      SELECT DISTINCT ON (l.item_id) l.item_id AS id, l.cost_per_kg AS cost, w.cost_per_kg AS whole
-      FROM "ReconcileLine" l
-      JOIN "Reconcile" r ON r.id = l.reconcile_id AND r.replaced_at IS NULL AND r.whole_used > 0 AND r.loss_kg >= 0
-      JOIN "Item" i ON i.id = l.item_id AND i.chicken_role = 'PART'
-      JOIN "ReconcileLine" w ON w.reconcile_id = r.id
-      JOIN "Item" wi ON wi.id = w.item_id AND wi.chicken_role = 'WHOLE'
-      WHERE l.diff > 0
-      ORDER BY l.item_id, l.id DESC`,
-    prisma.item.findFirst({ where: { chicken_role: 'WHOLE' } }),
-  ]);
-  const items = new Map((await prisma.item.findMany({ where: { id: { in: parts.map((p) => p.id) } } })).map((i) => [i.id, i]));
-  return Object.fromEntries(
-    parts
-      .filter((p) => p.whole.gt(0) && !p.whole.equals(whole.cost_price) && items.get(p.id).cost_price.equals(p.cost))
-      .map((p) => [p.id, p.cost.mul(whole.cost_price).div(p.whole).toDecimalPlaces(2)]),
-  );
-};
-
 const NAMED = 4;
 /** What the owner is asked to allow. It says "below cost" without the figure, since the cashier is looking too. */
 export const describePrices = async (prices) => {
-  const [items, expected] = await Promise.all([prisma.item.findMany({ where: { id: { in: prices.map((p) => p.id) } } }), expectedCosts()]);
-  const byId = new Map(items.map((i) => [i.id, i]));
+  const [items, main] = await Promise.all([prisma.item.findMany({ where: { id: { in: prices.map((p) => p.id) } } }), mainChicken(prisma)]);
+  const byId = new Map(items.map((i) => [i.id, cutFrom(i, main)]));
   const changes = prices
     .filter((p) => byId.has(p.id) && !byId.get(p.id).sell_price.equals(p.price))
-    .map((p) => ({ ...p, item: byId.get(p.id), low: (expected[p.id] ?? byId.get(p.id).cost_price).gt(p.price) }))
+    .map((p) => ({ ...p, item: byId.get(p.id), low: byId.get(p.id).cost_price.gt(p.price) }))
     .sort((a, b) => b.low - a.low); // the ones to worry about are never among the "more"
   const named = changes.slice(0, NAMED).map((c) => `${c.item.name}: ${rs(c.item.sell_price)} to ${rs(c.price)}${c.low ? ' (below cost)' : ''}`);
   if (changes.length > NAMED) named.push(`and ${changes.length - NAMED} more`);
@@ -228,11 +211,16 @@ export const priceHistory = async (id) => {
   return rows.map((r) => ({ id: r.id, price: r.price, at: r.created_at, user: r.user.name }));
 };
 
-export const savePhoto = async (id, data, by) => {
+/** Refuses anything but a JPEG. */
+export const checkPhoto = (data) => {
   // The browser sends a shrunk JPEG. Anything else is refused, since photos are served back to every screen.
   if (!Buffer.isBuffer(data) || data.readUIntBE(0, 3) !== 0xffd8ff) {
     throw new AppError(400, 'BAD_PHOTO', 'This photo could not be read. Try a JPG or PNG.');
   }
+};
+
+export const savePhoto = async (id, data, by) => {
+  checkPhoto(data);
   if (!(await prisma.item.count({ where: { id } }))) throw new AppError(404, 'NOT_FOUND', 'This item no longer exists.');
   const [, item] = await prisma.$transaction([
     prisma.itemPhoto.upsert({ where: { item_id: id }, create: { item_id: id, data }, update: { data } }),
@@ -255,7 +243,8 @@ export const listCategories = async () => {
 const categoryClash = (err) => {
   if (err.code === 'P2002') throw new AppError(409, 'NAME_USED', 'There is already a category with this name.');
   if (err.code === 'P2025') throw new AppError(404, 'NOT_FOUND', 'This category no longer exists.');
-  if (err.code === 'P2003') throw new AppError(409, 'CATEGORY_USED', 'Move its items to another category first.');
+  // PostgreSQL 18 reports a row still in use as 23001, which Prisma 5 passes on without a code.
+  if (err.code === 'P2003' || err.message.includes('23001')) throw new AppError(409, 'CATEGORY_USED', 'Move its items to another category first.');
   throw err;
 };
 const logCategory = ({ actor, allowedBy }, summary, tx) => logActivity({ userId: actor.id, action: 'item_category', summary, allowedBy }, tx);

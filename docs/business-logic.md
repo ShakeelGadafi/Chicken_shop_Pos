@@ -17,7 +17,7 @@ Rules we picked ourselves (not said by the shop) are listed at the end under **A
 
 | Master | What it holds |
 |---|---|
-| **Items** | Name, photo, category, sold by (kg or unit), selling price, cost price, barcode (optional), low-stock level. Two ticks: **Chicken part** (made by cutting whole chicken) and **Track expiry** (groceries) |
+| **Items** | Name, photo, category, sold by (kg or unit), selling price, cost price, barcode (optional), low-stock level. Two ticks: **Chicken part** (cut from the main chicken) and **Track expiry** (groceries) |
 | **Categories** | Chicken, Frozen, Grocery. The owner can add more |
 | **Suppliers** | Name, phone, address, credit days (e.g. 30) |
 | **Credit customers** | Name, phone, address, credit limit, credit days |
@@ -45,7 +45,7 @@ New staff start with the usual cashier setup: every page except Items, Suppliers
 | | Cancel a bill | No |
 | | Change a price on a bill | No |
 | Stock | Receive goods (GRN), record wastage | Yes |
-| | Do the day-end chicken reconcile | Yes |
+| | Weigh the chicken | Yes |
 | | Adjust stock, make purchase orders | No |
 | | Cancel a delivery | No |
 | Money | Take a payment from a credit customer | Yes |
@@ -68,7 +68,7 @@ New staff start with the usual cashier setup: every page except Items, Suppliers
 - recording wastage
 - cancelling a delivery or a payment
 - cash in and cash out
-- saving a reconcile with a negative loss, or redoing one
+- weighing the chicken, and weighing it again
 - using the owner PIN
 
 ## 4. Stock rules
@@ -83,64 +83,61 @@ New staff start with the usual cashier setup: every page except Items, Suppliers
 | Cancelled bill | + (goes back) |
 | Cancelled delivery | − (taken back out) |
 | Wastage | − |
-| Day-end reconcile | Whole chicken − (parts made), parts +, then whole chicken − (the loss, saved as wastage) |
+| Weighing the chicken | Main chicken − (what is missing, saved as wastage) |
 | Stock count or adjustment | + or −, with a reason (needs permission) |
 
 - **A sale is never blocked.** Stock can go below zero.
-  - For chicken parts that is normal until the day-end reconcile.
-  - For a grocery it means a mistake, so it shows on the dashboard.
+  - It means a mistake, so it shows on the dashboard.
 - **Expiry dates are kept only for items with Track expiry ticked.**
   - Each delivery line records how many came in and their expiry date.
   - A sale takes from the stock that expires first, automatically.
   - The bell warns 7 days before something expires, and again once it has expired.
 
-## 5. Chicken: buying, selling and the day-end reconcile
+## 4a. Words and pages
 
-**Buying.** Whole chicken comes in through a GRN, by kg, at a cost per kg. Ready-cut parts can also come in on a GRN.
+The screens use plain words. This document keeps the older names where they are shorter.
 
-**Selling.**
-- A whole chicken sold as it is comes off the whole chicken stock.
-- A part (breast, leg and so on) comes off that part's stock. The part is cut on the spot, so its stock goes below zero.
-
-**Day-end reconcile.** Staff weigh only two things:
-1. The **uncut chicken left**.
-2. **Each leftover part** on the counter.
-
-The system works out the rest:
-
-```
-Whole chicken used = whole stock in system − uncut chicken weighed
-Each part made     = part weighed − part stock in system   (that stock may be below zero)
-Cutting loss       = whole chicken used − all parts made
-```
-
-**Example**
-
-| Step | Figures |
+| In this document | On the screen |
 |---|---|
-| Opening | 10 kg whole chicken |
-| Sold during the day | 1.6 kg as whole chicken, 1.0 kg breast, 0.5 kg leg |
-| System stock at night | whole 8.4, breast −1.0, leg −0.5 |
-| Staff weigh | uncut chicken 4.4; leftover leg 0.6, wings 0.8, back 0.7 |
-| Whole chicken used | 8.4 − 4.4 = **4.0 kg** |
-| Parts made | breast 1.0 + leg 1.1 + wings 0.8 + back 0.7 = **3.6 kg** |
-| Cutting loss | 4.0 − 3.6 = **0.4 kg (10%)**, saved as wastage with reason "cutting loss" |
-| Stock after saving | whole 4.4, breast 0, leg 0.6, wings 0.8, back 0.7 (leftovers carry over to the next day) |
+| GRN, delivery | Purchase |
+| PO | Order |
+| Billing | Sell |
+| Buying | Buy |
+| Day end | Close shop |
+| Opening balance | Old debt |
+
+**Staff** (everybody who may not see reports) start on four large buttons: Sell, Buy, Weigh chicken, Close shop. Their other pages are smaller buttons below. They see only what the owner allows.
+
+**The owner's first page** shows sales today, what customers owe, what we owe suppliers, how much of each chicken is left, and the wastage of the last weighing. The cash that should be in the drawer is not shown, because the count at closing is done without knowing it.
+
+## 5. Chicken: buying, selling and weighing
+
+Changed by the owner on 2026-12-25.
+
+**Two chickens.** Chicken with skin and skinless chicken are bought separately, by kg, and each has its own stock. With skin is sold only as a full chicken. All parts are cut from skinless, which is the **main chicken** (chosen in Settings).
+
+**Selling a part** (breast, leg, wings and so on) takes its weight off the main chicken immediately. A part has a selling price, but no stock and no cost of its own. It cannot be delivered, ordered or counted. A part thrown away as wastage also comes off the main chicken. Cancelling a bill puts the weight back.
+
+**One weight a day for each chicken.** Staff put all the main chicken that is left on the scale together: uncut chicken and cut parts, without bones or waste. Chicken with skin is weighed on its own, with its own wastage record. It is found by itself: any item in the main chicken's category that is sold by kg and is not a part. It is asked only while there is some in stock.
+
+```
+Wastage   = stock in the system - weight on the scale
+Wastage % = wastage / (sold since the last weighing + wastage)
+```
+
+**Example.** 100 kg bought at Rs. 920 and 90 kg sold, so the system says 10 kg. The scale says 4 kg. Wastage is 6 kg (6.25% of the 96 kg used), Rs. 5,520. Stock is then 4 kg.
+
+**When.** At day end, or the next morning by ticking "Weigh tomorrow morning" when closing.
+- A morning weight is saved for the day before. If chicken was already sold that morning, one weight covers both days.
+- Weighing cannot be left two days in a row. The bell reminds in the morning.
+- The printed report of the closed day does not change. The wastage shows in Reports.
 
 **Checks before saving**
-- If the loss comes out negative (more parts than chicken used), or more whole chicken is weighed than the system has, show "Check your weights. Did you forget a delivery?" If the weights are right, the owner PIN and a reason allow the save. No loss is recorded that day.
-- The shop sets its **normal cutting loss %** (10% to start). At 3 points above normal, show a warning. At 5 points above, saving needs the owner PIN.
-- The reconcile can be **redone until the day is closed**. The new one replaces the old one.
+- More on the scale than in the system: "Did you forget to enter a delivery?" Saving it needs a reason and the owner PIN. No wastage is recorded.
+- The shop sets its **normal loss %** (10% to start). At 3 points above normal, show a warning. At 5 points above, saving needs the owner PIN.
+- The weighing can be **redone until the day is closed**. The new weight replaces the old one.
 
-**The loss is taken off once.** In the example, whole chicken goes down by the parts made (3.6 kg) and then by the loss (0.4 kg). It ends at 8.4 − 3.6 − 0.4 = **4.4 kg**, the same as the scale.
-
-**Profit.** The cost of the whole chicken used is shared across the parts made **by selling price**, so breast carries more of the cost than back:
-
-```
-Part cost per kg = part selling price × (cost of whole chicken used ÷ total selling value of the parts made)
-```
-
-This cost already includes the cutting loss, so profit reports show the loss but do **not** subtract it again.
+**Profit.** A part costs the same per kg as the main chicken. The wastage found by weighing is its own figure and is subtracted from the profit.
 
 ## 6. Billing and cashier (one screen)
 
@@ -153,7 +150,7 @@ This cost already includes the cutting loss, so profit reports show the loss but
 | Method | What happens |
 |---|---|
 | Cash | Money received is entered, the change is shown, the drawer opens |
-| Card | Recorded as card |
+| Card | Choose Visa, Master, Amex or Other and enter the last 4 numbers. They are kept with the bill and printed. The full card number is never kept. **Bills > Card** finds card bills by type or number and prints the list, to check against the card machine |
 | Credit | Pick a customer. A **Paid now** box allows part now and the rest on credit (e.g. "Rs. 2,000 now, rest on credit") |
 
 - **Credit limit.** A warning shows at 80% of the customer's credit limit. Going over the limit needs permission or the owner PIN.
@@ -200,6 +197,12 @@ How it works:
 3. Creates a **supplier bill** with a due date (delivery date + credit days).
 4. Shows a warning if anything came short against the PO.
 
+Also on the same page:
+- **Photo of the bill.** Taken with the computer's camera, or chosen as a picture. It is kept with the GRN and opened from it. Only people who may see costs can open it. Saving without a photo is allowed, and the list then shows "No bill photo".
+- **New supplier** and **new item** can be added without leaving the page.
+- **Selling price** can be changed for items other than chicken. This needs the permission to edit items, or the owner PIN. Cancelling the GRN does not change the selling price back.
+- **Paid now.** "Cash" comes out of the drawer, "Bank" does not. It pays this delivery in full, not the oldest bill. It needs the permission to pay suppliers, or the owner PIN. "Later" leaves the supplier bill open.
+
 **Paying a supplier**
 - Enter the amount and the method: cash, bank, or cheque (with cheque number and date).
 - Payments clear the oldest bills first.
@@ -238,7 +241,7 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 - refunds for cancelled bills (same day only, so the sale and its refund cancel out)
 
 **Day end, in order**
-1. Reconcile the chicken (section 5).
+1. Weigh the chicken, or leave it for the morning (section 5).
 2. Check held bills, and anything still below zero.
 3. Count the cash by notes and coins. **The expected cash stays hidden until the count is entered.** A recount is allowed, but the first count is kept in the activity log.
 4. Record any shortage or extra. Every difference is saved. A reason is required only above the cash difference limit (Rs. 50 to start).
@@ -257,7 +260,7 @@ The bell shows:
 - items expiring soon, and items that have expired
 - supplier bills due soon, due today, or overdue
 - credit customers who are overdue or over their limit
-- a reminder if yesterday was not closed
+- a reminder if yesterday was not closed, or its chicken was not weighed
 - a failed backup (e.g. the USB drive is not plugged in)
 
 Each person sees only the notifications for the areas they have permission for.
@@ -268,7 +271,7 @@ Each person sees only the notifications for the areas they have permission for.
 - Sales by item and by category
 - Profit (owner only)
 - Stock and its value
-- Cutting loss over time, and wastage
+- Chicken sold and lost each day, and all wastage
 - What customers owe, and what we owe suppliers
 - Day-end history, with each day's cash short or over
 
@@ -296,7 +299,7 @@ The shop did not specify these, so we chose them. Change any that don't fit.
 | Cashier discount limit | Up to 2% |
 | Normal cutting loss | 10% to start; weigh it for a week, then set the real figure |
 | Cutting-loss warning | 3 points above normal warns, 5 points above needs the owner PIN |
-| Part cost | Shared by selling price |
+| Part cost | Same per kg as the main chicken |
 | Bill rounding | Nearest rupee |
 | Cash difference limit | Reason needed above Rs. 50 |
 | Backup | At each day close, to a USB drive, last 30 kept |

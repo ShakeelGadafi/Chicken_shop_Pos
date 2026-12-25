@@ -53,7 +53,7 @@ export const takePayment = (req) =>
     if (!customer) throw new AppError(400, 'NO_CUSTOMER', 'Choose the customer.');
     const bills = await tx.bill.findMany({ where: { ...openBills, customer_id: customerId }, orderBy: oldestFirst });
     const owed = bills.reduce((sum, b) => sum.add(b.credit_amount.sub(b.credit_paid)), new Decimal(0));
-    if (owed.lt(amount)) throw new AppError(409, 'TOO_MUCH', `${customer.name} owes only ${rs(owed)}.`);
+    if (owed.lt(amount)) throw new AppError(409, 'TOO_MUCH', `${customer.name} has to pay only ${rs(owed)}.`);
 
     const allowedBy = await authorize(req, [{ action: 'money.customer_payment', summary: `Take ${rs(amount)} from ${customer.name} ${METHOD[method]}` }], tx);
 

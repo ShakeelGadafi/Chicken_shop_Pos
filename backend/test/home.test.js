@@ -64,11 +64,11 @@ test('stock: below zero, low and expiry dates, but not chicken parts or used up 
   await addBatch(tofu, 0, '1');
   const list = await notices();
   assert.deepEqual(list.map(([tone, title]) => [tone, title]), [
-    ['red', 'Bread is below zero'],
+    ['red', 'Bread stock is wrong'],
     ['red', 'Milk has expired'],
     ['amber', 'Tofu expires today'],
     ['amber', 'Curd expires in 7 days'],
-    ['amber', 'Eggs is low'],
+    ['amber', 'Eggs is almost finished'],
   ]);
   assert.match(list[1][2], /^3\b/);
 });
@@ -81,19 +81,19 @@ test('money: one line for each supplier and customer, with what is late', async 
   await customerOwes(-1, '600', '100');
   await customerOwes(5, '501');
   assert.deepEqual(await notices(), [
-    ['red', 'Hotel is overdue', 'Rs. 500.00, 1 day late'],
+    ['red', 'Hotel is late to pay', 'Rs. 500.00, 1 day late'],
     ['red', 'Pay Farm', 'Rs. 150.00, 2 days late'],
-    ['amber', 'Hotel is over the credit limit', 'Owes Rs. 1,001.00, limit Rs. 1,000.00'],
-    ['amber', 'Pay Mill', 'Rs. 70.00, due in 3 days'],
+    ['amber', 'Hotel has too much credit', 'Has to pay Rs. 1,001.00. The limit is Rs. 1,000.00'],
+    ['amber', 'Pay Mill', 'Rs. 70.00, pay in 3 days'],
   ]);
 });
 
 test('an earlier day left open, and backups', async () => {
   await prisma.day.updateMany({ data: { business_date: inDays(-1) } });
   await prisma.settings.updateMany({ data: { last_backup_error: 'No drive' } });
-  assert.deepEqual((await notices()).map((n) => n[1]), ['An earlier day was not closed', 'The last backup did not work']);
+  assert.deepEqual((await notices()).map((n) => n[1]), ['The last day was not closed', 'The backup did not work']);
   await prisma.settings.updateMany({ data: { last_backup_error: null, backup_dir: '' } });
-  assert.equal((await notices())[1][1], 'No backups are being made');
+  assert.equal((await notices())[1][1], 'Shop data has no backup');
   assert.equal((await notices(token)).length, 1);
 });
 
@@ -101,7 +101,7 @@ test('each person sees only their own areas', async () => {
   await makeItem('Bread', '-2');
   await owe(-2, '100');
   await customerOwes(-1, '600');
-  assert.deepEqual((await notices(token)).map((n) => n[1]), ['Hotel is overdue', 'Bread is below zero']);
+  assert.deepEqual((await notices(token)).map((n) => n[1]), ['Hotel is late to pay', 'Bread stock is wrong']);
   const seen = (await call('GET', '/home', { token })).body;
   assert.deepEqual([seen.suppliers, seen.sales.split, seen.customers], [undefined, undefined, { owed: '600', overdue: '600' }]);
 
@@ -119,7 +119,7 @@ test('home adds up the sales of the open day, without cancelled bills or opening
     return res.body;
   };
   await sell('3', { method: 'CASH', cashReceived: '300' });
-  await sell('2', { method: 'CARD' });
+  await sell('2', { method: 'CARD', cardType: 'VISA', cardLast4: '1234' });
   await sell('4', { method: 'CREDIT', paidNow: '100' }, hotel.id);
   const wrong = await sell('5', { method: 'CASH', cashReceived: '500' });
   await call('POST', `/bills/${wrong.id}/cancel`, { token: asOwner, body: { reason: 'Mistake' } });
@@ -128,6 +128,7 @@ test('home adds up the sales of the open day, without cancelled bills or opening
   const { body } = await call('GET', '/home', { token: asOwner });
   assert.deepEqual(body, {
     sales: { bills: 3, total: '900', split: { CASH: '300', CARD: '200', CREDIT: '400' } },
+    wastage: null, // the chicken was never weighed
     customers: { owed: '350', overdue: '50' },
     suppliers: { owed: '80', overdue: '80' },
   });
@@ -138,7 +139,7 @@ test("chicken prices: a reminder until they are saved or confirmed for the day",
   await prisma.settings.updateMany({ data: { prices_checked_on: inDays(-1) } });
   assert.deepEqual(await notices(), []); // a shop with no chicken items is not asked
   const leg = await makeItem('Leg', '1', { unit: 'KG', chicken_role: 'PART' });
-  assert.equal((await notices())[0][1], "Today's chicken prices are not set");
+  assert.equal((await notices())[0][1], "Check today's chicken prices");
   assert.deepEqual(await notices(token), []); // the cashier cannot change them
   assert.equal((await call('PUT', '/items/prices', { token: asOwner, body: { prices: [] } })).status, 204);
   assert.deepEqual(await notices(), []);
@@ -150,5 +151,5 @@ test("chicken prices: a reminder until they are saved or confirmed for the day",
   // Yesterday is still open just after midnight: its prices were checked yesterday.
   await prisma.settings.updateMany({ data: { prices_checked_on: inDays(-1) } });
   await prisma.day.updateMany({ data: { business_date: inDays(-1) } });
-  assert.deepEqual((await notices()).map((n) => n[1]), ['An earlier day was not closed']);
+  assert.deepEqual((await notices()).map((n) => n[1]), ['The last day was not closed']);
 });

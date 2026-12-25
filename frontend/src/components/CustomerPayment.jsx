@@ -20,7 +20,7 @@ export function PaymentDialog({ customer, owed, onSaved, onClose }) {
   const paying = cents(values.amount);
   const { save, busy, error, setError } = useSave(async (print) => {
     if (!(paying > 0)) throw problem('Enter the amount.');
-    if (paying > owed) throw problem(`${customer.name} owes only ${rs(owed)}.`);
+    if (paying > owed) throw problem(`${customer.name} has to pay only ${rs(owed)}.`);
     let payment;
     try {
       payment = (
@@ -42,7 +42,7 @@ export function PaymentDialog({ customer, owed, onSaved, onClose }) {
   });
 
   return (
-    <Modal title="Take payment" description={`${customer.name} owes ${rs(owed)}`} busy={busy} onClose={onClose} className="w-[440px]">
+    <Modal title="Take payment" description={`${customer.name} has to pay ${rs(owed)}`} busy={busy} onClose={onClose} className="w-[440px]">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -128,7 +128,7 @@ export function StatementDialog({ customer, onClose }) {
           ))}
         </ul>
         <p className="flex justify-between font-bold">
-          Owes now <span className="tabular-nums">{rs(statement.owes)}</span>
+          To pay now <span className="tabular-nums">{rs(statement.owes)}</span>
         </p>
         <div className="flex gap-2">
           <Button variant="outline" size="lg" className="w-28" onClick={onClose}>

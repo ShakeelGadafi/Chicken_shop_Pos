@@ -47,7 +47,7 @@ const order = (over) => ({ supplierId: farm.id, expectedDate: null, send: true, 
 const saveOrder = async (over) => (await call('POST', '/purchase-orders', { token: asOwner, body: order(over) })).body;
 const orderNow = async () => (await call('GET', '/purchase-orders', { token })).body[0];
 const sell = async (i, qty) => {
-  const body = { requestId: randomUUID(), discount: '0', lines: [{ itemId: i.id, qty }], expectedTotal: String(qty * 100), payment: { method: 'CARD' } };
+  const body = { requestId: randomUUID(), discount: '0', lines: [{ itemId: i.id, qty }], expectedTotal: String(qty * 100), payment: { method: 'CARD', cardType: 'VISA', cardLast4: '1234' } };
   assert.equal((await call('POST', '/bills/pay', { token, body })).status, 200);
 };
 
@@ -125,7 +125,7 @@ it('orders: draft, edit, delete, owner PIN for cashiers, and the right supplier'
   const twice = [{ itemId: rice.id, qty: '3', cost: '40' }, { itemId: rice.id, qty: '1', cost: '40' }];
   assert.equal((await call('POST', '/purchase-orders', { token: asOwner, body: order({ lines: twice }) })).body.code, 'INVALID');
   assert.equal((await call('DELETE', `/purchase-orders/${id}`, { token: asOwner })).status, 204);
-  assert.match((await call('GET', '/activity', { token: asOwner })).body.entries[0].summary, /Deleted PO-\d+ to Farm/);
+  assert.match((await call('GET', '/activity', { token: asOwner })).body.entries[0].summary, /Deleted Order \d+ to Farm/);
 });
 
 it('cancelling a delivery: stock, date, cost and bill go back, once, with the owner PIN', async () => {
@@ -215,4 +215,52 @@ it('cartons: the supplier is owed the exact carton price, and the unit cost is r
   assert.deepEqual(await bills(), [[body.grnNo, '8000', 'UNPAID']]);
   assert.equal(await stock(rice), '48');
   assert.equal((await receive({ lines: [{ ...line, total: '7000' }] })).body.code, 'BAD_TOTAL');
+});
+
+it('paid now: the delivery itself is paid, cash comes from the drawer, and a retry pays once', async () => {
+  await receive({}, asOwner);
+  const body = delivery({ payNow: 'CASH' });
+  const send = (over) => call('POST', '/deliveries', { token: asOwner, body: { ...body, ...over } });
+  const saved = await send();
+  assert.deepEqual([saved.status, saved.body.billStatus, saved.body.paid], [200, 'PAID', '600']);
+  assert.equal((await send()).body.id, saved.body.id);
+  assert.equal((await send({ payNow: null })).body.code, 'ALREADY_SAVED');
+  assert.equal((await send({ payNow: 'BANK' })).body.code, 'ALREADY_SAVED');
+  assert.deepEqual((await bills()).map((b) => b.slice(1)), [['600', 'UNPAID']]); // the older one is still owed
+  const payments = (await call('GET', '/supplier-payments', { token: asOwner })).body;
+  assert.deepEqual(payments.map((p) => [p.amount, p.method, p.fromDrawer]), [['600', 'CASH', true]]);
+  assert.equal((await cancelDelivery(saved.body)).body.code, 'HAS_PAYMENTS');
+  assert.equal((await cancelPayment(payments[0])).status, 204);
+  assert.equal((await cancelDelivery(saved.body)).status, 200);
+});
+
+it('one owner PIN covers paying now and a new selling price; without it nothing is saved', async () => {
+  const body = delivery({ payNow: 'BANK', lines: [breadLine('4', { sellPrice: '110' }), breadLine('4', { sellPrice: '110', expiryDate: LATER })] });
+  const res = await withOwnerPin('POST', '/deliveries', { token, body });
+  assert.deepEqual(res.blocked.actions.sort(), ['master.items', 'money.supplier_payment']);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal((await item(bread)).sell_price.toString(), '110');
+  assert.equal(await prisma.priceChange.count({ where: { item_id: bread.id } }), 1);
+  assert.equal((await receive({ lines: [breadLine('1', { sellPrice: '110' })] })).status, 200); // the same price asks nothing
+  await prisma.item.update({ where: { id: bread.id }, data: { printed_price: '120' } });
+  assert.equal((await receive({ lines: [breadLine('1', { sellPrice: '130' })] }, asOwner)).body.code, 'ABOVE_PRINTED');
+  assert.equal(await stock(bread), '9');
+});
+
+it('a bill photo is kept with its delivery, and only for those who see costs', async () => {
+  const { id } = (await receive()).body;
+  const put = (bytes, as = token) =>
+    call('PUT', `/deliveries/${id}/photo`, { token: as, raw: Buffer.from(bytes), headers: { 'Content-Type': 'image/jpeg' } });
+  assert.equal((await call('GET', `/deliveries/${id}/photo`, { token })).status, 404);
+  assert.equal((await put([1, 2, 3, 4])).body.code, 'BAD_PHOTO');
+  const hasPhoto = async () => (await call('GET', '/deliveries', { token })).body[0].hasPhoto;
+  assert.equal(await hasPhoto(), false);
+  await prisma.user.updateMany({ where: { role: 'CASHIER' }, data: { permissions: ['reports.view'] } });
+  assert.equal((await put([0xff, 0xd8, 0xff, 1])).status, 204); // their own delivery
+  assert.equal((await put([0xff, 0xd8, 0xff, 2])).body.code, 'NEEDS_OWNER_PIN'); // changing it
+  assert.equal(await hasPhoto(), true);
+  assert.equal((await call('GET', `/deliveries/${id}/photo`, { token })).status, 200);
+  assert.equal((await call('GET', `/deliveries/${id}/photo`)).status, 401);
+  await prisma.user.updateMany({ where: { role: 'CASHIER' }, data: { permissions: ['billing.sell'] } });
+  assert.equal((await call('GET', `/deliveries/${id}/photo`, { token })).body.code, 'NOT_ALLOWED');
 });

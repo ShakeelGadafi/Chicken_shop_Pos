@@ -17,6 +17,15 @@ const print = (value, places, group) => {
 export const cents = (text) => parse(text, 2);
 /** "1.25" → 1250 */
 export const grams = (text) => parse(text, 3);
+/** A weight fills in from the right, like on the scale: keys "1235" show "1.235". With a "." it is read as typed: "1.5". */
+export const weightText = (keys) => (/^\d+$/.test(keys) ? (keys / 1000).toFixed(3) : keys);
+/** The keys pressed so far, after the box showing weightText(keys) was changed to `next`. */
+export const weightKeys = (keys, next) => {
+  const shown = weightText(keys);
+  if (next.startsWith(shown)) return keys + next.slice(shown.length);
+  if (next === shown.slice(0, -1)) return keys.slice(0, -1);
+  return next;
+};
 
 /** 165050 → "1,650.50" */
 export const amount = (value) => print(value, 2, true);

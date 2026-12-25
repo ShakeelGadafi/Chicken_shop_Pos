@@ -4,6 +4,10 @@ import { cents, grams, lineCents, roundToRupee } from '@/lib/money';
 // The bill being made. Kept in the tab, so a reload or a look at another page does not lose it.
 const KEY = 'bill';
 
+export const CARDS = { VISA: 'Visa', MASTER: 'Master', AMEX: 'Amex', OTHER: 'Other' };
+/** "Visa 1234". Card bills from before this was asked have only "Card". */
+export const cardName = (bill) => (bill.cardType ? `${bill.cardType === 'OTHER' ? 'Other card' : CARDS[bill.cardType]} ${bill.cardLast4}` : 'Card');
+
 export const emptyBill = () => ({
   requestId: crypto.randomUUID(), // the backend uses this to never save one sale twice
   heldId: null,

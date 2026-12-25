@@ -60,9 +60,9 @@ function Shop() {
         <Route path="stock/wastage" element={<Wastage />} />
         <Route path="stock/count" element={<Count />} />
         <Route path="stock/movements" element={<Movements />} />
-        <Route path="buying" element={<Orders />} />
+        <Route path="buying" element={<NewDelivery />} />
         <Route path="buying/deliveries" element={<Deliveries />} />
-        <Route path="buying/new-delivery" element={<NewDelivery />} />
+        <Route path="buying/orders" element={<Orders />} />
         <Route path="suppliers" element={<Suppliers />} />
         <Route path="suppliers/bills" element={<SupplierBills />} />
         <Route path="suppliers/payments" element={<Payments kind="supplier" />} />

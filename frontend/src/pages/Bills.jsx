@@ -4,12 +4,12 @@ import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ReasonDialog } from '@/components/ReasonDialog';
-import { printReceipt } from '@/components/Receipt';
+import { printCards, printReceipt } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
 import { Chips, SearchBox } from '@/components/ui/form';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { fromHeld, readBill, writeBill } from '@/lib/bill';
+import { cardName, CARDS, fromHeld, readBill, writeBill } from '@/lib/bill';
 import { amount, cents, grams, lineQuantity, rs } from '@/lib/money';
 import { useBills, useItems } from '@/lib/queries';
 import { cn, formatDate, formatTime } from '@/lib/utils';
@@ -85,6 +85,7 @@ function BillPanel({ bill, units, onAsk }) {
             <Fact label="Change given" value={rs(cents(bill.changeGiven))} />
           </>
         )}
+        {bill.method === 'CARD' && <Fact label="Paid by" value={cardName(bill)} />}
         {bill.method === 'CREDIT' && (
           <>
             <Fact label="Paid now" value={rs(cents(bill.paidNow))} />
@@ -130,19 +131,22 @@ export function Bills({ view }) {
   const items = useItems();
   const [query, setQuery] = useState('');
   const [method, setMethod] = useState('all');
+  const [card, setCard] = useState('all'); // used while method is CARD
   const [selectedId, setSelectedId] = useState(null);
   const [asking, setAsking] = useState(null); // 'cancel' | 'discard'
 
   const all = bills.data ?? [];
   const text = query.trim().toLowerCase();
+  const ofCard = (b) => b.method === 'CARD' && (card === 'all' || b.cardType === card);
   const shown = all.filter(
     (b) =>
-      (method === 'all' || b.method === method) &&
-      `b-${b.billNo} ${b.customer?.name ?? 'walk-in'} ${b.customer?.phone ?? ''}`.toLowerCase().includes(text),
+      (method === 'all' || (method === 'CARD' ? ofCard(b) : b.method === method)) &&
+      `b-${b.billNo} ${b.method === 'CARD' ? cardName(b) : ''} ${b.customer?.name ?? 'walk-in'} ${b.customer?.phone ?? ''}`.toLowerCase().includes(text),
   );
   const selected = shown.find((b) => b.id === selectedId) ?? shown[0];
   const units = new Map(items.data?.map((i) => [i.id, i.unit]));
-  const sold = all.filter((b) => b.status === 'PAID').reduce((sum, b) => sum + cents(b.total), 0);
+  const soldCards = shown.filter((b) => b.status === 'PAID');
+  const sold = (method === 'CARD' ? soldCards : all).filter((b) => b.status === 'PAID').reduce((sum, b) => sum + cents(b.total), 0);
 
   const confirm = async (reason) => {
     await api.post(`/bills/${selected.id}/${asking}`, { reason });
@@ -161,7 +165,7 @@ export function Bills({ view }) {
     <div className="flex h-full">
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
-          <SearchBox label="Bill no, customer or phone" value={query} onChange={(e) => setQuery(e.target.value)} className="w-64" />
+          <SearchBox label="Bill, name, phone or card" value={query} onChange={(e) => setQuery(e.target.value)} className="w-64" />
           {view !== 'held' && (
             <Chips
               value={method}
@@ -172,7 +176,35 @@ export function Bills({ view }) {
               ]}
             />
           )}
-          {view !== 'held' && view !== 'cancelled' && <p className="ml-auto font-semibold">Sold: {rs(sold)}</p>}
+          {view !== 'held' && view !== 'cancelled' && (
+            <p className="ml-auto font-semibold">
+              {method === 'CARD' ? 'Card sales' : 'Sold'}: {rs(sold)}
+            </p>
+          )}
+          {method === 'CARD' && (
+            <div className="flex w-full flex-wrap items-center gap-3">
+              <Chips
+                value={card}
+                onChange={setCard}
+                options={[['all', 'All cards'], ...Object.entries(CARDS)].map(([key, label]) => [
+                  key,
+                  label,
+                  all.filter((b) => b.method === 'CARD' && (key === 'all' || b.cardType === key)).length,
+                ])}
+              />
+              {view !== 'cancelled' && (
+                <Button
+                  variant="outline"
+                  className="ml-auto"
+                  disabled={!soldCards.length}
+                  onClick={() => printCards({ title: view === 'today' ? 'Today' : 'Last 7 days', bills: soldCards })}
+                >
+                  <Printer size={16} aria-hidden />
+                  Print this list
+                </Button>
+              )}
+            </div>
+          )}
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           <ListState query={bills} isEmpty={!shown.length} empty={all.length ? 'No bill matches.' : EMPTY[view]}>
@@ -202,7 +234,7 @@ export function Bills({ view }) {
                   <Cell>{b.customer?.name ?? 'Walk-in'}</Cell>
                   <Cell right>{b.lines.length}</Cell>
                   <Cell>
-                    <Tag of={METHOD} value={b.method} />
+                    {b.method === 'CARD' ? <Badge tone="blue">{cardName(b)}</Badge> : <Tag of={METHOD} value={b.method} />}
                   </Cell>
                   <Cell right className="font-semibold">
                     {amount(cents(b.total))}

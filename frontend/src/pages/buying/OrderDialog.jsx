@@ -22,7 +22,7 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
   const [lines, setLines] = useState(
     () => order?.lines.map((l) => ({ itemId: l.itemId, qty: plainQty(grams(l.qty), byId.get(l.itemId)?.unit), cost: centsText(cents(l.cost)) })) ?? [],
   );
-  const available = items.filter((i) => i.isActive && !lines.some((l) => l.itemId === i.id));
+  const available = items.filter((i) => i.isActive && i.chickenRole !== 'PART' && !lines.some((l) => l.itemId === i.id));
   const fromSupplier = available.filter((i) => supplierId && i.supplierId === Number(supplierId)).sort((a, b) => isLow(b) - isLow(a));
   const add = (i) => {
     setLines([...lines, { itemId: i.id, qty: '', cost: i.costPrice > 0 ? centsText(cents(i.costPrice)) : '' }]);
@@ -45,13 +45,13 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
       lines: lines.map((l) => ({ itemId: l.itemId, qty: gramsText(grams(l.qty)), cost: centsText(cents(l.cost)) })),
     };
     const saved = (order ? await api.put(`/purchase-orders/${order.id}`, body) : await api.post('/purchase-orders', body)).data;
-    toast.success(`PO-${saved.poNo} saved`);
+    toast.success(`Order ${saved.poNo} saved`);
     if (send) printOrder(saved);
     await onSaved(saved.id);
   });
 
   return (
-    <Modal title={order ? `Edit PO-${order.poNo}` : 'New purchase order'} description="A plan to buy. Stock changes only when the goods arrive." busy={busy} onClose={onClose} className="w-[720px]">
+    <Modal title={order ? `Edit Order ${order.poNo}` : 'New purchase order'} description="A plan to buy. Stock changes only when the goods arrive." busy={busy} onClose={onClose} className="w-[720px]">
       <form
         onSubmit={(event) => {
           event.preventDefault();

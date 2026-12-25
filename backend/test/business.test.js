@@ -121,7 +121,7 @@ test('a mini business: five days, every figure checked against separate books', 
 
   for (let n = 0; n < DAYS; n++) {
     if (n) await nextMorning();
-    const d = { n, bills: 0, cash: 0, card: 0, credit: 0, discount: 0, rounding: 0, paidNow: 0, newCredit: 0, intoDrawer: 0, received: 0, in: 0, out: 0, suppliers: 0, cancelled: 0, cancelledTotal: 0, lines: [], waste: 0, used: 0, made: 0 };
+    const d = { n, bills: 0, cash: 0, card: 0, credit: 0, discount: 0, rounding: 0, paidNow: 0, newCredit: 0, intoDrawer: 0, received: 0, in: 0, out: 0, suppliers: 0, cancelled: 0, cancelledTotal: 0, lines: [], waste: 0, sold: 0, lost: 0, weighedOff: 0 };
     history.push(d);
 
     // ---- Opening
@@ -193,26 +193,14 @@ test('a mini business: five days, every figure checked against separate books', 
       old.qty = 0;
     }
 
-    /** Cuts whole chicken. Some of it is lost, and nobody tells the app. */
-    const lossRate = n === 2 ? 0.2 : 0.1;
-    const cut = (need) => {
-      const bird = Math.max(between(4, 7) * 1000, need * 7);
-      assert.ok(stock[whole.id] >= bird, 'the example ran out of chicken');
-      const meat = Math.round(bird * (1 - lossRate));
-      const share = [Math.round(meat * 0.4), Math.round(meat * 0.38)];
-      share.push(meat - share[0] - share[1]);
-      parts.forEach((p, i) => (stock[p.id] += share[i]));
-      stock[whole.id] -= bird;
-      d.used += bird;
-      d.made += meat;
-    };
-
+    /** Cutting a part leaves bones, and nobody tells the app. */
+    const lossRate = n === 2 ? 0.4 : 0.1;
+    const own = (i) => (parts.some((p) => p.id === i.id) ? whole : i);
     // ---- Selling
     const sell = async (lines, method, { discount = 0, who, paidNow = 0, heldId } = {}) => {
-      for (const [i, qty] of lines) if (parts.includes(i) && stock[i.id] < qty) cut(qty);
       const subtotal = sum(lines, ([i, qty]) => times(qty, i.price));
       const total = Math.round((subtotal - discount) / 100) * 100;
-      const payment = { CASH: { method, cashReceived: rs(total + pick([0, 5000, 100000])) }, CARD: { method }, CREDIT: { method, paidNow: rs(paidNow) } }[method];
+      const payment = { CASH: { method, cashReceived: rs(total + pick([0, 5000, 100000])) }, CARD: { method, cardType: 'VISA', cardLast4: '1234' }, CREDIT: { method, paidNow: rs(paidNow) } }[method];
       const body = { requestId: randomUUID(), heldId, customerId: who?.id, discount: rs(discount), lines: lines.map(([i, qty]) => ({ itemId: i.id, qty: kg(qty) })), expectedTotal: rs(total), payment };
       const overLimit = who && owes(who) + total - paidNow > who.limit;
       const bill = overLimit ? await postWithPin('/bills/pay', body) : await post('/bills/pay', body);
@@ -221,7 +209,9 @@ test('a mini business: five days, every figure checked against separate books', 
       if (method === 'CASH') assert.equal(c(bill.changeGiven), c(payment.cashReceived) - total);
       const milkTaken = [];
       for (const [i, qty] of lines) {
-        stock[i.id] -= qty;
+        stock[own(i).id] -= qty;
+        if (own(i) === whole) d.sold += qty;
+        if (parts.includes(i)) d.lost += Math.round(qty * lossRate);
         if (i === milk) milkTaken.push(...takeMilk(qty));
       }
       return { bill, lines, total, subtotal, discount, method, paidNow, who, milkTaken };
@@ -231,7 +221,7 @@ test('a mini business: five days, every figure checked against separate books', 
       d[s.method.toLowerCase()] += s.total;
       d.discount += s.discount;
       d.rounding += s.total - (s.subtotal - s.discount);
-      for (const [i, qty] of s.lines) d.lines.push({ i, qty, total: times(qty, i.price), unitCost: cost[i.id] });
+      for (const [i, qty] of s.lines) d.lines.push({ i, qty, total: times(qty, i.price), unitCost: cost[own(i).id] });
       if (s.method === 'CREDIT') {
         d.paidNow += s.paidNow;
         d.newCredit += s.total - s.paidNow;
@@ -270,7 +260,8 @@ test('a mini business: five days, every figure checked against separate books', 
     // A bill that was a mistake
     const mistake = await sell([[eggs, 3000], [milk, 1000], [leg, 505]], 'CASH');
     await postWithPin(`/bills/${mistake.bill.id}/cancel`, { reason: 'Wrong items' });
-    for (const [i, qty] of mistake.lines) stock[i.id] += qty;
+    for (const [i, qty] of mistake.lines) stock[own(i).id] += qty;
+    d.sold -= 505;
     for (const [b, qty] of mistake.milkTaken) b.qty += qty;
     d.cancelled += 1;
     d.cancelledTotal += mistake.total;
@@ -320,28 +311,21 @@ test('a mini business: five days, every figure checked against separate books', 
 
     // ---- Weighing the chicken
     const weigh = async () => {
-      const sheet = await get('/reconcile', cashier);
-      const body = { reason: '', items: sheet.items.map((i) => ({ itemId: i.id, stockQty: i.stockQty, weighed: kg(stock[i.id]) })) };
-      const loss = d.used - d.made;
-      const pct = (loss / d.used) * 100;
+      const [{ stockQty }] = await get('/reconcile', cashier);
+      stock[whole.id] += d.weighedOff - d.lost;
+      d.weighedOff = d.lost;
+      assert.ok(stock[whole.id] > 0, 'the example ran out of chicken');
+      const body = { itemId: whole.id, reason: '', stockQty, weighed: kg(stock[whole.id]) };
+      const pct = (d.lost / (d.sold + d.lost)) * 100;
       const done = Math.round(pct * 100) / 100 >= 15 ? await postWithPin('/reconcile', body) : await post('/reconcile', body);
-      assert.deepEqual([g(done.used), g(done.made), g(done.loss)], [d.used, d.made, loss], 'chicken used, made and lost');
+      assert.deepEqual([g(done.used), g(done.sold), g(done.loss)], [d.sold + d.lost, d.sold, d.lost], 'chicken sold and lost');
     };
     await weigh();
     if (n === 1) {
       await sellSome(4); // customers came after the weighing, so it is weighed again
       await weigh();
     }
-    // Share the cost of the chicken used by selling price, over what was cut today
-    const cutToday = parts.map((p) => ({ p, made: stock[p.id] - (history[n - 1]?.partsLeft[p.id] ?? 0) + sum(d.lines.filter((l) => l.i === p), (l) => l.qty) }));
-    assert.equal(sum(cutToday, (x) => x.made), d.made);
-    const worth = sum(cutToday, (x) => x.made * x.p.price);
-    for (const { p } of cutToday) {
-      cost[p.id] = Math.round((d.used * cost[whole.id] * p.price) / worth);
-      for (const l of d.lines) if (l.i === p) l.unitCost = cost[p.id];
-    }
-    assert.ok(Math.abs(sum(cutToday, (x) => (x.made * cost[x.p.id]) / 1000) - (d.used * cost[whole.id]) / 1000) < 100, 'part costs add up to the chicken');
-    d.partsLeft = Object.fromEntries(parts.map((p) => [p.id, stock[p.id]]));
+    d.waste += times(d.lost, cost[whole.id]);
 
     // ---- Closing
     const expected = d.opening + d.cash + d.paidNow + d.intoDrawer + d.in - d.out - d.suppliers;
@@ -376,8 +360,8 @@ test('a mini business: five days, every figure checked against separate books', 
 
     // ---- Every evening: shelf, dates, costs and debts
     for (const i of await get('/items')) {
-      assert.equal(g(i.stockQty), stock[i.id], `day ${n + 1}: stock of ${i.name}`);
-      assert.equal(c(i.costPrice), cost[i.id], `day ${n + 1}: cost of ${i.name}`);
+      assert.equal(g(i.stockQty), stock[own(i).id], `day ${n + 1}: stock of ${i.name}`);
+      assert.equal(c(i.costPrice), cost[own(i).id], `day ${n + 1}: cost of ${i.name}`);
     }
     milkDates = milkDates.filter((b) => b.qty);
     const batches = Object.entries(Object.groupBy(milkDates, (b) => b.date)).map(([on, list]) => [date(on - n), sum(list, (b) => b.qty)]);
@@ -406,7 +390,7 @@ test('a mini business: five days, every figure checked against separate books', 
     const row = byItem.find((r) => r.itemId === i.id);
     assert.deepEqual([g(row.qty), c(row.total), c(row.cost)], [sum(mine, (l) => l.qty), sum(mine, (l) => l.total), costOf(mine)], `report of ${i.name}`);
   }
-  assert.deepEqual(losses.map((l) => [g(l.used), g(l.made)]), [...history].reverse().map((d) => [d.used, d.made]));
+  assert.deepEqual(losses.map((l) => [g(l.used), g(l.sold)]), [...history].reverse().map((d) => [d.sold + d.lost, d.sold]));
   assert.equal(sum(wastage, (w) => c(w.cost)), sum(history, (d) => d.waste));
 
   // ---- Nothing is open, and the bell knows who is late

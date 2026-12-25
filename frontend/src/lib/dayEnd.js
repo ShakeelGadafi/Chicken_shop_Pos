@@ -7,6 +7,9 @@ const kg = (text) => quantity(grams(text), 'KG');
 /** "Rs. 50 short" is easier to read than "-50.00" */
 export const difference = (value) => (value ? `${amount(Math.abs(value))} ${value < 0 ? 'short' : 'extra'}` : 'None');
 
+/** The weighed chickens of a day report. Reports from before chicken with skin was weighed have one, without a name. */
+export const chickensOf = (report) => report.chickens ?? (report.chicken ? [{ name: 'Chicken', ...report.chicken }] : []);
+
 /** The day report as groups of [label, value, strong], for the screen and for paper. */
 export const reportGroups = (r) => {
   const d = r.drawer;
@@ -49,18 +52,14 @@ export const reportGroups = (r) => {
         ['Taken out', rs(r.taken)],
       ],
     ],
-    ...(r.chicken
-      ? [
-          [
-            'Chicken',
-            [
-              ['Whole chicken used', kg(r.chicken.used)],
-              ['Parts made', kg(r.chicken.made)],
-              [`Cutting loss${r.chicken.lossPct ? ` (${r.chicken.lossPct}%)` : ''}`, kg(r.chicken.loss), true],
-            ],
-          ],
-        ]
-      : []),
+    ...chickensOf(r).map((c) => [
+      c.name,
+      [
+        ['Sold', kg(c.sold)],
+        ['Left on the scale', kg(c.weighed)],
+        [`Wastage${c.lossPct ? ` (${c.lossPct}%)` : ''}`, kg(c.loss), true],
+      ],
+    ]),
     [
       'Day',
       [

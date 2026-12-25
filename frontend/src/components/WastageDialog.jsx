@@ -99,7 +99,7 @@ export function WastageDialog({ itemId, onClose }) {
             Cost lost <span className="font-semibold text-danger tabular-nums">{rs(lineCents(cents(item.costPrice), qty))}</span>
           </p>
         )}
-        {item && !hasDates && item.chickenRole !== 'PART' && qty > Math.max(0, grams(item.stockQty)) && (
+        {item && !hasDates && qty > Math.max(0, grams(item.stockQty)) && (
           <p className="rounded-lg bg-warn-tint p-3 text-[13px] text-warn">This is more than the stock shows, so stock will go below zero. Count the item afterwards.</p>
         )}
         <FormError>{error}</FormError>

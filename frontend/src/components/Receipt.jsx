@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useItems, useSettings } from '@/lib/queries';
 import { reportGroups } from '@/lib/dayEnd';
+import { cardName, CARDS } from '@/lib/bill';
 import { billName, orderTotal } from '@/lib/buying';
 import { amount, cents, grams, lineCents, lineQuantity, quantity } from '@/lib/money';
 import { formatDate, formatTime } from '@/lib/utils';
@@ -12,6 +13,8 @@ export const printReceipt = (bill, { copy = false } = {}) => show({ bill, copy }
 export const printPayment = (payment, { copy = false } = {}) => show({ payment, copy });
 export const printStatement = (statement) => show({ statement });
 export const printOrder = (order) => show({ order });
+/** Finished card bills, to check against the card machine. */
+export const printCards = (cards) => show({ cards });
 export const printReport = (report, { copy = false } = {}) => show({ report, copy });
 
 const Line = ({ label, value, strong }) => (
@@ -45,7 +48,7 @@ const BillLines = ({ bill, copy, items }) => (
         <Line label="Change" value={amount(cents(bill.changeGiven))} />
       </>
     )}
-    {bill.method === 'CARD' && <Line label="Paid by card" value={amount(cents(bill.total))} />}
+    {bill.method === 'CARD' && <Line label={`Paid by ${cardName(bill)}`} value={amount(cents(bill.total))} />}
     {bill.method === 'CREDIT' && (
       <>
         <Line label="Paid now" value={amount(cents(bill.paidNow))} />
@@ -70,7 +73,7 @@ const OrderLines = ({ order, items }) => (
       </div>
     ))}
     <hr />
-    <Line strong label="Estimated Rs." value={amount(orderTotal(order))} />
+    <Line strong label="About Rs." value={amount(orderTotal(order))} />
   </>
 );
 
@@ -88,7 +91,7 @@ const PaymentLines = ({ payment, copy }) => (
       <Line key={i} label={billName(a)} value={amount(cents(a.amount))} />
     ))}
     {/* Not on a copy: more may have been bought or paid since. */}
-    {payment.owesNow && <Line strong label="Still owes Rs." value={amount(cents(payment.owesNow))} />}
+    {payment.owesNow && <Line strong label="Still to pay Rs." value={amount(cents(payment.owesNow))} />}
   </>
 );
 
@@ -97,7 +100,7 @@ const StatementLines = ({ statement }) => (
     <Line strong label="Statement" value={formatDate(new Date())} />
     <Line label={`Customer: ${statement.customer.name}`} />
     <hr />
-    <Line label={`Owed before ${formatDate(statement.from)}`} value={amount(statement.before)} />
+    <Line label={`To pay before ${formatDate(statement.from)}`} value={amount(statement.before)} />
     {statement.rows.map((r) => (
       <div key={r.key} className="mb-1">
         <p>{formatDate(r.date)}</p>
@@ -105,7 +108,30 @@ const StatementLines = ({ statement }) => (
       </div>
     ))}
     <hr />
-    <Line strong label="Owes now Rs." value={amount(statement.owes)} />
+    <Line strong label="To pay now Rs." value={amount(statement.owes)} />
+  </>
+);
+
+const sum = (bills) => amount(bills.reduce((total, b) => total + cents(b.total), 0));
+const CardLines = ({ cards: { title, bills } }) => (
+  <>
+    <Line strong label="Card sales" value={title} />
+    <Line label="Printed" value={`${formatDate(new Date())} ${formatTime(new Date())}`} />
+    <hr />
+    {bills.map((b) => (
+      <div key={b.id} className="mb-1">
+        <Line label={`B-${b.billNo}  ${cardName(b)}`} value={amount(cents(b.total))} />
+        <p>
+          {formatDate(b.at)} {formatTime(b.at)}
+        </p>
+      </div>
+    ))}
+    <hr />
+    {[...Object.keys(CARDS), null].map((type) => {
+      const same = bills.filter((b) => b.cardType === type);
+      return same.length > 0 && <Line key={type} label={`${CARDS[type] ?? 'Type not saved'} (${same.length})`} value={sum(same)} />;
+    })}
+    <Line strong label={`TOTAL Rs. (${bills.length})`} value={sum(bills)} />
   </>
 );
 
@@ -140,7 +166,7 @@ export function ReceiptPrinter() {
   }, [job]);
 
   if (!job || !settings.data) return null;
-  const { bill, copy, order, payment, statement, report } = job;
+  const { bill, copy, order, payment, statement, report, cards } = job;
   const shop = settings.data;
   const byId = new Map(items.data?.map((i) => [i.id, i]));
 
@@ -155,10 +181,11 @@ export function ReceiptPrinter() {
       {order && <OrderLines order={order} items={byId} />}
       {payment && <PaymentLines payment={payment} copy={copy} />}
       {statement && <StatementLines statement={statement} />}
+      {cards && <CardLines cards={cards} />}
       {report && <ReportLines report={report} copy={copy} />}
       {bill && <BillLines bill={bill} copy={copy} items={byId} />}
       <hr />
-      {!order && !report && <p className="text-center">{shop.receiptFooter}</p>}
+      {!order && !report && !cards && <p className="text-center">{shop.receiptFooter}</p>}
     </div>,
     document.body,
   );

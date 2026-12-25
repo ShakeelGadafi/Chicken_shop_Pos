@@ -9,7 +9,7 @@ import { cn, errorMessage } from '@/lib/utils';
 export function NoticeList({ onOpen }) {
   const { data, error } = useNotifications();
   if (!data) return <p className="p-4 text-muted">{error ? errorMessage(error) : 'Loading.'}</p>;
-  if (!data.length) return <p className="p-4 text-muted">Nothing needs attention.</p>;
+  if (!data.length) return <p className="p-4 text-muted">Everything is OK.</p>;
   return (
     <ul className="divide-y divide-line">
       {data.map((n) => {
@@ -51,7 +51,7 @@ export function NoticeBell() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={8} className="z-20 w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-surface shadow-lg outline-none">
-          <h2 className="border-b border-line px-5 py-3 font-bold">Needs attention</h2>
+          <h2 className="border-b border-line px-5 py-3 font-bold">Please check</h2>
           <div className="max-h-[60vh] overflow-y-auto">
             <NoticeList onOpen={() => setOpen(false)} />
           </div>

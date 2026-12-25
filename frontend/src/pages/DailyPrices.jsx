@@ -41,7 +41,6 @@ export function DailyPrices() {
     queryKey: ['prices-yesterday'],
     queryFn: async () => (await api.get('/items/prices/yesterday')).data,
   });
-  const expected = useQuery({ queryKey: ['items', 'expected-costs'], queryFn: async () => (await api.get('/items/costs/expected')).data });
   const notSet = useNotifications().data?.some((n) => n.id === 'prices');
   const [typed, setTyped] = useState({}); // item id → text, only for prices being changed
   const [selectedId, setSelectedId] = useState(null);
@@ -53,8 +52,7 @@ export function DailyPrices() {
   const selected = active.find((i) => i.id === selectedId) ?? active[0];
   const showCost = active.some((i) => i.costPrice !== undefined);
   const priceOf = (i) => (typed[i.id] === undefined ? cents(i.sellPrice) : cents(typed[i.id]));
-  /** What a part should cost at today's farm price, until the chicken is weighed. */
-  const costOf = (i) => cents(expected.data?.[i.id] ?? i.costPrice);
+  const costOf = (i) => cents(i.costPrice);
   const isBelowCost = (i) => showCost && priceOf(i) > 0 && priceOf(i) < costOf(i);
   const belowCost = active.filter(isBelowCost);
   const changed = active.filter((i) => typed[i.id] !== undefined && priceOf(i) !== cents(i.sellPrice));
@@ -145,10 +143,7 @@ export function DailyPrices() {
                       </span>
                     </Cell>
                     {showCost && (
-                      <Cell right>
-                        {amount(costOf(i))}
-                        {expected.data?.[i.id] && <span className="block text-xs text-muted">expected</span>}
-                      </Cell>
+                      <Cell right>{amount(costOf(i))}</Cell>
                     )}
                     <Cell right>{before === null ? 'New' : amount(before)}</Cell>
                     <Cell right className="w-40">
@@ -197,9 +192,6 @@ export function DailyPrices() {
             Apply to {chicken.length} chicken items
           </Button>
         </section>
-        {Object.keys(expected.data ?? {}).length > 0 && (
-          <p className="text-[13px] text-muted">Expected: what a part should cost at the new farm price. Weighing the chicken this evening gives the real cost.</p>
-        )}
         {selected && <History item={selected} />}
       </aside>
     </div>

@@ -27,7 +27,7 @@ function PaymentForm({ supplier, bills }) {
 
   const { save, busy, error, setError } = useSave(async () => {
     if (!(paying > 0)) throw problem('Enter the amount.');
-    if (paying > owed) throw problem(`Only ${rs(owed)} is owed to ${supplier.name}.`);
+    if (paying > owed) throw problem(`You have to pay ${supplier.name} only ${rs(owed)}.`);
     if (values.method === 'CHEQUE' && !(values.chequeNo.trim() && values.chequeDate)) throw problem('Enter the cheque number and date.');
     try {
       await api.post('/supplier-payments', {
@@ -63,7 +63,7 @@ function PaymentForm({ supplier, bills }) {
         </div>
         <div className="grid grid-cols-2 gap-3 rounded-lg bg-sunken p-3">
           <p className="text-[13px] text-muted">
-            Owed in total <span className="block text-base font-bold text-ink tabular-nums">{rs(owed)}</span>
+            Total to pay <span className="block text-base font-bold text-ink tabular-nums">{rs(owed)}</span>
           </p>
           <p className="text-[13px] text-muted">
             Overdue <span className={`block text-base font-bold tabular-nums ${late ? 'text-danger' : 'text-ink'}`}>{rs(late)}</span>
@@ -148,16 +148,16 @@ export function SupplierBills() {
             onChange={setFilter}
             options={[
               ['all', 'To pay'],
-              ['late', 'Overdue'],
+              ['late', 'Late'],
               ['soon', 'Due in 7 days'],
               ['part', 'Part paid'],
             ].map(([key, label]) => [key, label, all.filter(tests[key]).length])}
           />
-          <p className="ml-auto font-semibold">Total owed: {rs(sumLeft(all))}</p>
+          <p className="ml-auto font-semibold">Total to pay: {rs(sumLeft(all))}</p>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
-          <ListState query={bills} isEmpty={!shown.length} empty={all.length ? 'No bill matches.' : 'Nothing is owed to suppliers.'}>
-            <Table columns={[{ label: 'Supplier' }, { label: 'Bill' }, { label: 'Pay by' }, { label: 'Still owed', right: true }]}>
+          <ListState query={bills} isEmpty={!shown.length} empty={all.length ? 'No bill matches.' : 'Nothing to pay to suppliers.'}>
+            <Table columns={[{ label: 'Supplier' }, { label: 'Bill' }, { label: 'Pay by' }, { label: 'Still to pay', right: true }]}>
               {shown.map((b) => {
                 const [tone, due] = dueBadge(b);
                 return (

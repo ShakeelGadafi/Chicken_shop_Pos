@@ -8,7 +8,7 @@ import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
 import { runBackup } from './backup.service.js';
 import { lockOpenDay } from './day.service.js';
-import { currentReconcile, needsReconcile } from './reconcile.service.js';
+import { dayWeights, weighingState } from './reconcile.service.js';
 
 const { Decimal } = Prisma;
 const TX = { timeout: 30_000, maxWait: 10_000 };
@@ -75,8 +75,7 @@ export const dayEndState = () =>
     const below = await tx.item.findMany({ where: { stock_qty: { lt: 0 } }, orderBy: { name: 'asc' } });
     return {
       dayId: day.id,
-      needsReconcile: await needsReconcile(tx),
-      reconcile: await currentReconcile(day.id, tx),
+      chickens: await weighingState(tx, day.id),
       held: await heldBills(tx, day),
       belowZero: below.map((i) => ({ id: i.id, name: i.name, unit: i.unit, stockQty: i.stock_qty })),
       count: day.counted_cash && {
@@ -91,9 +90,10 @@ export const dayEndState = () =>
 
 export const saveCount = (req) =>
   prisma.$transaction(async (tx) => {
-    const { denominations } = req.body;
+    const { total } = req.body;
+    const denominations = total === undefined ? req.body.denominations : {};
     const day = await findOpen(tx);
-    const counted = countedTotal(denominations);
+    const counted = total === undefined ? countedTotal(denominations) : new Decimal(total);
     const { expected } = await drawer(tx, day);
     const again = day.counted_cash !== null;
     await tx.day.update({
@@ -142,21 +142,21 @@ const buildReport = async (tx, day) => {
     drawer: await drawer(tx, day),
     counted: day.counted_cash,
     difference: day.difference,
-    chicken: await currentReconcile(day.id, tx),
+    chickens: await dayWeights(day.id, tx),
   };
 };
 
 export const closeDay = async (req) => {
   const report = await prisma.$transaction(async (tx) => {
-    const { dayId, cashLeft, reason } = req.body;
+    const { dayId, cashLeft, reason, weighLater } = req.body;
     // Sent again after a lost connection, or two people closing at once.
     const [asked] = await tx.$queryRaw`SELECT id FROM "Day" WHERE id = ${dayId} FOR UPDATE`;
     const day = asked && (await tx.day.findUnique({ where: { id: dayId }, include: { opener: true } }));
     if (!day) throw new AppError(404, 'NOT_FOUND', 'This day does not exist.');
     if (day.status === 'CLOSED') throw new AppError(409, 'DAY_CLOSED', 'This day is already closed.');
 
-    const chicken = await currentReconcile(day.id, tx);
-    if (!chicken && (await needsReconcile(tx))) throw new AppError(409, 'NOT_WEIGHED', 'Weigh the chicken first.');
+    const missing = (await weighingState(tx, day.id)).filter((c) => !c.done && !(weighLater && c.mayWait));
+    if (missing.length) throw new AppError(409, 'NOT_WEIGHED', `Weigh this first: ${missing.map((c) => c.name).join(', ')}.`);
     const held = await heldBills(tx, day);
     if (held) throw new AppError(409, 'HELD_BILLS', `${held} ${held === 1 ? 'bill is' : 'bills are'} still on hold. Finish or delete ${held === 1 ? 'it' : 'them'} first.`);
     if (day.counted_cash === null) throw new AppError(409, 'NOT_COUNTED', 'Count the cash first.');

@@ -16,7 +16,8 @@ const pinFor = (name, demo) => {
 
 // name, category, unit, sell price, cost price, opening stock, low level, chicken role, tracks expiry
 const items = [
-  ['Whole chicken', 'Chicken', 'KG', '1150', '920', '42.5', '15', 'WHOLE'],
+  ['Chicken skinless', 'Chicken', 'KG', '1150', '920', '42.5', '15', 'WHOLE'],
+  ['Chicken with skin', 'Chicken', 'KG', '1050', '840', '0', '0'],
   ['Chicken breast', 'Chicken', 'KG', '1650', '1300', '0', '0', 'PART'],
   ['Chicken leg', 'Chicken', 'KG', '1350', '1060', '0', '0', 'PART'],
   ['Chicken wings', 'Chicken', 'KG', '1100', '860', '0', '0', 'PART'],
@@ -86,4 +87,4 @@ await prisma.$transaction(
   { timeout: 30_000 },
 );
 await prisma.$disconnect();
-console.log('Seeded: 3 users, 3 categories, 18 items.');
+console.log('Seeded: 3 users, 3 categories, 19 items.');

@@ -17,13 +17,13 @@ import { SupplierDialog } from '@/pages/Suppliers';
 
 const KINDS = [
   ['GROCERY', 'Grocery', 'Packets, bottles, rice, frozen', ShoppingBasket],
-  ['CHICKEN', 'Chicken from supplier', 'Comes whole, sold by kg', Drumstick],
+  ['CHICKEN', 'Chicken from supplier', 'With skin or skinless, by kg', Drumstick],
   ['PART', 'Chicken part we cut', 'Breast, leg, wings', Scissors],
 ];
 const isChicken = (category) => /chicken/i.test(category?.name ?? '');
 
 /** Anything with details only groceries have is a grocery, so saving it never empties them. */
-const kindOf = (item, categories) => {
+export const kindOf = (item, categories) => {
   if (item.chickenRole) return item.chickenRole === 'PART' ? 'PART' : 'CHICKEN';
   const plain = !item.barcode && !item.brand && !item.cartonQty && !item.printedPrice && !item.trackExpiry;
   return plain && item.unit === 'KG' && isChicken(categories.find((c) => c.id === item.categoryId)) ? 'CHICKEN' : 'GROCERY';
@@ -87,8 +87,8 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
       categoryId: Number(values.categoryId),
       unit: values.unit,
       sellPrice: centsText(sell),
-      costPrice: showCost ? centsText(cost) : undefined,
-      lowStockLevel: gramsText(low),
+      costPrice: showCost && values.kind !== 'PART' ? centsText(cost) : undefined,
+      lowStockLevel: gramsText(values.kind === 'PART' ? 0 : low),
       isActive: values.isActive,
       chickenPart: values.kind === 'PART',
       supplierId: values.kind === 'PART' ? null : Number(values.supplierId) || null,
@@ -268,18 +268,18 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
           <div className="grid grid-cols-2 items-end gap-3">
             {supplierField}
             <p className="pb-1 text-[13px] text-muted">
-              {isWhole ? 'This is the chicken you cut parts from. It is chosen in Settings.' : 'The chicken you cut parts from is chosen in Settings.'}
+              {isWhole ? 'Parts are cut from this chicken. It is chosen in Settings.' : 'Has its own stock. The chicken you cut parts from is chosen in Settings.'}
             </p>
           </div>
         )}
         {values.kind === 'PART' && (
           <p className="rounded-md bg-sunken p-3 text-[13px]">
-            Cut from the whole chicken, so it has no supplier. It can go below zero in the day. Weighing at day end sets its stock and its cost.
+            Cut from the main chicken. Every sale takes its weight off the main chicken stock, so it needs no stock, cost or supplier.
           </p>
         )}
 
         <div className="grid grid-cols-4 gap-3">
-          {showCost && (
+          {showCost && values.kind !== 'PART' && (
             <Field label={`Cost (Rs. ${perUnit(values.unit)})`}>
               <NumberInput {...form.text('costPrice')} placeholder="0.00" />
             </Field>
@@ -294,15 +294,17 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
             {abovePrinted ? (
               <span className="block text-xs font-medium text-danger">More than the printed price</span>
             ) : (
-              showCost && sell > 0 && sell < cost && <span className="block text-xs font-medium text-danger">Below the cost price</span>
+              showCost && values.kind !== 'PART' && sell > 0 && sell < cost && <span className="block text-xs font-medium text-danger">Below the cost price</span>
             )}
           </Field>
-          <Field label="Warn when stock is">
-            <NumberInput {...form.text('lowStockLevel')} placeholder="No warning" />
-          </Field>
+          {values.kind !== 'PART' && (
+            <Field label="Warn when stock is">
+              <NumberInput {...form.text('lowStockLevel')} placeholder="No warning" />
+            </Field>
+          )}
         </div>
         <div className="flex flex-wrap gap-x-8 gap-y-3">
-          {grocery && <Checkbox {...form.tick('trackExpiry')} label="Track expiry dates" hint="Asks for a date on each delivery" />}
+          {grocery && <Checkbox {...form.tick('trackExpiry')} label="Track expiry dates" hint="Asks for a date on each purchase" />}
           {item && !isWhole && <Checkbox {...form.tick('isActive')} label="Sold in the shop" hint="Untick to hide it from billing" />}
         </div>
 

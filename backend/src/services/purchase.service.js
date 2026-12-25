@@ -9,7 +9,9 @@ import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity, logEdit } from './activity.service.js';
 import { lockOpenDay } from './day.service.js';
-import { bringIn, checkWhole, takeBack } from './stock.service.js';
+import { checkPhoto, checkPrinted, describePrices, setPrice } from './item.service.js';
+import { bringIn, checkOwnStock, checkWhole, takeBack } from './stock.service.js';
+import { METHOD } from './supplier-bill.service.js';
 
 const { Decimal } = Prisma;
 const TX = { timeout: 30_000, maxWait: 10_000 };
@@ -26,6 +28,7 @@ const findItems = async (tx, lines) => {
   for (const line of lines) {
     const item = byId.get(line.itemId);
     if (!item) throw new AppError(409, 'ITEM_GONE', 'An item no longer exists. Load the page again.');
+    await checkOwnStock(tx, item);
     checkWhole(item, [line.qty]);
   }
   return byId;
@@ -71,7 +74,7 @@ const lockOrder = async (tx, id) => {
 };
 const lockUnreceived = async (tx, id) => {
   const order = await lockOrder(tx, id);
-  if (order.grns.length) throw new AppError(409, 'HAS_DELIVERY', `A delivery was entered on PO-${order.po_no}, so it cannot be changed.`);
+  if (order.grns.length) throw new AppError(409, 'HAS_DELIVERY', `A purchase was entered on Order ${order.po_no}, so it cannot be changed.`);
   return order;
 };
 
@@ -106,7 +109,7 @@ export const saveOrder = (req, id) =>
         (o) => o.lines.filter((l) => l.item_id === i.id).map((l) => `${quantityText(l.qty, i.unit)} at ${rs(l.expected_cost)}`)[0],
       ]),
     ];
-    const summary = `${old ? 'Changed' : 'Made'} PO-${saved.po_no} to ${supplier.name}`;
+    const summary = `${old ? 'Changed' : 'Made'} Order ${saved.po_no} to ${supplier.name}`;
     await logEdit({ actor: req.user, allowedBy }, { action: 'order', summary, changes: changesOf(fields, old, saved) }, tx);
     return toOrder(saved);
   }, TX);
@@ -114,7 +117,7 @@ export const saveOrder = (req, id) =>
 export const deleteOrder = (req, id) =>
   prisma.$transaction(async (tx) => {
     const order = await lockUnreceived(tx, id);
-    const summary = `Delete PO-${order.po_no} to ${order.supplier.name}`;
+    const summary = `Delete Order ${order.po_no} to ${order.supplier.name}`;
     const allowedBy = await authorize(req, [{ action: 'stock.po', summary }], tx);
     await tx.poLine.deleteMany({ where: { po_id: id } });
     await tx.purchaseOrder.delete({ where: { id } });
@@ -135,6 +138,7 @@ const deliveryInclude = {
   po: { select: { po_no: true } },
   lines: { orderBy: { id: 'asc' } },
   bill: true,
+  photo: { select: { grn_id: true } },
 };
 const toDelivery = (g) => ({
   id: g.id,
@@ -152,6 +156,7 @@ const toDelivery = (g) => ({
   dueDate: day(g.bill.due_date),
   paid: g.bill.paid_amount,
   billStatus: g.bill.status,
+  hasPhoto: Boolean(g.photo),
   lines: g.lines.map((l) => ({
     id: l.id,
     itemId: l.item_id,
@@ -177,39 +182,49 @@ const paidFor = ({ qty, cost, total }) => {
 
 export const receive = (req) =>
   prisma.$transaction(async (tx) => {
-    const { requestId, supplierId, poId, invoiceNo, receivedDate, lines } = req.body;
+    const { requestId, supplierId, poId, invoiceNo, receivedDate, lines, payNow } = req.body;
     const openDay = await lockOpenDay(tx);
     const total = lines.reduce((sum, l) => sum.add(paidFor(l)), new Decimal(0));
     const done = await tx.grn.findUnique({ where: { request_id: requestId }, include: deliveryInclude });
     if (done) {
       // Sent again after a lost connection. If the form was edited in between, say so.
-      if (done.total.equals(total) && done.lines.length === lines.length && done.supplier_id === supplierId) return toDelivery(done);
-      throw new AppError(409, 'ALREADY_SAVED', `This delivery was already saved as GRN-${done.grn_no}. Clear the form. To change it, cancel that one and enter it again.`);
+      const payment = await tx.supplierPayment.findUnique({ where: { request_id: requestId } });
+      const samePay = (payment?.method ?? null) === payNow;
+      if (samePay && done.total.equals(total) && done.lines.length === lines.length && done.supplier_id === supplierId) return toDelivery(done);
+      throw new AppError(409, 'ALREADY_SAVED', `This purchase was already saved as Purchase ${done.grn_no}. Clear the form. To change it, cancel that one and enter it again.`);
     }
 
     const supplier = await findSupplier(tx, supplierId);
     const items = await findItems(tx, lines);
-    if (receivedDate > businessDate()) throw new AppError(400, 'FUTURE', 'The delivery date is in the future.');
+    if (receivedDate > businessDate()) throw new AppError(400, 'FUTURE', 'The purchase date is in the future.');
     for (const { itemId, expiryDate } of lines) {
       const item = items.get(itemId);
       if (item.track_expiry && !expiryDate) throw new AppError(400, 'NO_EXPIRY', `Enter the expiry date of ${item.name}.`);
       if (expiryDate && expiryDate < receivedDate) {
-        throw new AppError(400, 'EXPIRED', `${item.name} expires before the delivery date. Check the date.`);
+        throw new AppError(400, 'EXPIRED', `${item.name} expires before the purchase date. Check the date.`);
       }
     }
     if (poId) {
       const order = await lockOrder(tx, poId);
-      if (order.supplier_id !== supplierId) throw new AppError(400, 'OTHER_SUPPLIER', `PO-${order.po_no} is for ${order.supplier.name}.`);
-      if (order.status === 'RECEIVED') throw new AppError(409, 'RECEIVED', `Everything on PO-${order.po_no} was already received.`);
+      if (order.supplier_id !== supplierId) throw new AppError(400, 'OTHER_SUPPLIER', `Order ${order.po_no} is for ${order.supplier.name}.`);
+      if (order.status === 'RECEIVED') throw new AppError(409, 'RECEIVED', `Everything on Order ${order.po_no} was already received.`);
     }
     const same =
       invoiceNo &&
       (await tx.grn.findFirst({
         where: { supplier_id: supplierId, status: 'ACTIVE', invoice_no: { equals: invoiceNo, mode: 'insensitive' } },
       }));
-    if (same) throw new AppError(409, 'INVOICE_USED', `Invoice ${invoiceNo} from ${supplier.name} was already entered as GRN-${same.grn_no}.`);
+    if (same) throw new AppError(409, 'INVOICE_USED', `Invoice ${invoiceNo} from ${supplier.name} was already entered as Purchase ${same.grn_no}.`);
 
-    const allowedBy = await authorize(req, [{ action: 'stock.grn', summary: `Receive goods from ${supplier.name}, ${rs(total)}` }], tx);
+    // An item on two lines, one for each expiry date, still has one selling price.
+    const prices = [...new Map(lines.filter((l) => l.sellPrice).map((l) => [l.itemId, l.sellPrice]))].map(([id, price]) => ({ id, price }));
+    for (const { id, price } of prices) if (!items.get(id).sell_price.equals(price)) checkPrinted(items.get(id), price);
+    const newPrices = await describePrices(prices);
+
+    const needs = [{ action: 'stock.grn', summary: `Receive goods from ${supplier.name}, ${rs(total)}` }];
+    if (payNow) needs.push({ action: 'money.supplier_payment', summary: `Pay ${supplier.name} ${rs(total)} ${METHOD[payNow]}` });
+    if (newPrices) needs.push({ action: 'master.items', summary: `Change prices. ${newPrices}` });
+    const allowedBy = await authorize(req, needs, tx);
 
     const due = new Date(receivedDate);
     due.setUTCDate(due.getUTCDate() + supplier.credit_days);
@@ -223,8 +238,17 @@ export const receive = (req) =>
         day_id: openDay.id,
         total,
         user_id: req.user.id,
-        bill: { create: { supplier_id: supplierId, amount: total, owed_from: new Date(receivedDate), due_date: due } },
+        bill: {
+          create: {
+            supplier_id: supplierId,
+            amount: total,
+            owed_from: new Date(receivedDate),
+            due_date: due,
+            ...(payNow && { paid_amount: total, status: 'PAID' }),
+          },
+        },
       },
+      include: { bill: true },
     });
     for (const l of lines) {
       const expiry_date = l.expiryDate && new Date(l.expiryDate);
@@ -237,14 +261,50 @@ export const receive = (req) =>
       });
       await tx.item.update({ where: { id: l.itemId }, data: { cost_price: l.cost } });
     }
+    for (const { id, price } of prices) await setPrice(tx, items.get(id), price, { actor: req.user, allowedBy });
     if (poId) await updateOrderStatus(tx, poId);
     const changes = lines.map((l) => {
       const { name, unit } = items.get(l.itemId);
       return { label: name, from: '', to: `${quantityText(l.qty, unit)}, ${rs(paidFor(l))}` };
     });
-    const received = `Received GRN-${grn.grn_no} from ${supplier.name}, ${rs(total)}`;
+    const received = `Received Purchase ${grn.grn_no} from ${supplier.name}, ${rs(total)}`;
     await logActivity({ userId: req.user.id, action: 'delivery', summary: received, changes, allowedBy }, tx);
+    if (payNow) {
+      // Pays this delivery itself, not the oldest bill: the driver was paid for these goods.
+      await tx.supplierPayment.create({
+        data: {
+          request_id: requestId,
+          supplier_id: supplierId,
+          amount: total,
+          method: payNow,
+          from_drawer: payNow === 'CASH',
+          day_id: openDay.id,
+          user_id: req.user.id,
+          allocs: { create: { bill_id: grn.bill.id, amount: total } },
+        },
+      });
+      await logActivity({ userId: req.user.id, action: 'supplier_payment', summary: `Paid ${supplier.name} ${rs(total)} ${METHOD[payNow]}`, allowedBy }, tx);
+    }
     return toDelivery(await tx.grn.findUnique({ where: { id: grn.id }, include: deliveryInclude }));
+  }, TX);
+
+export const readBillPhoto = async (id) => {
+  const photo = await prisma.grnPhoto.findUnique({ where: { grn_id: id } });
+  if (!photo) throw new AppError(404, 'NOT_FOUND', 'There is no bill photo for this purchase.');
+  return photo.data;
+};
+
+export const saveBillPhoto = (req, id) =>
+  prisma.$transaction(async (tx) => {
+    checkPhoto(req.body);
+    const grn = await tx.grn.findUnique({ where: { id }, include: { photo: { select: { grn_id: true } } } });
+    if (!grn) throw new AppError(404, 'NOT_FOUND', 'This purchase no longer exists.');
+    const summary = `${grn.photo ? 'Changed' : 'Added'} the bill photo of Purchase ${grn.grn_no}`;
+    // Whoever entered the delivery was allowed to, so their first photo asks for no second PIN.
+    const first = !grn.photo && grn.user_id === req.user.id;
+    const allowedBy = first ? null : await authorize(req, [{ action: 'stock.grn', summary }], tx);
+    await tx.grnPhoto.upsert({ where: { grn_id: id }, create: { grn_id: id, data: req.body }, update: { data: req.body } });
+    await logActivity({ userId: req.user.id, action: 'delivery', summary, allowedBy }, tx);
   }, TX);
 
 export const cancelDelivery = (req, id) =>
@@ -252,18 +312,18 @@ export const cancelDelivery = (req, id) =>
     const { reason } = req.body;
     const openDay = await lockOpenDay(tx);
     const grn = await tx.grn.findUnique({ where: { id }, include: { ...deliveryInclude, lines: { include: { batches: true, item: true } } } });
-    if (grn?.status !== 'ACTIVE') throw new AppError(409, 'NOT_ACTIVE', 'This delivery was already cancelled.');
+    if (grn?.status !== 'ACTIVE') throw new AppError(409, 'NOT_ACTIVE', 'This purchase was already cancelled.');
     if (!grn.bill.paid_amount.isZero()) {
-      throw new AppError(409, 'HAS_PAYMENTS', `${rs(grn.bill.paid_amount)} was paid towards this delivery. Cancel that payment first.`);
+      throw new AppError(409, 'HAS_PAYMENTS', `${rs(grn.bill.paid_amount)} was paid for this purchase. Cancel that payment first.`);
     }
-    const summary = `Cancel delivery GRN-${grn.grn_no} from ${grn.supplier.name}, ${rs(grn.total)}`;
+    const summary = `Cancel Purchase ${grn.grn_no} from ${grn.supplier.name}, ${rs(grn.total)}`;
     const allowedBy = await authorize(req, [{ action: 'stock.grn_cancel', summary }], tx);
 
     // Items weighed or counted since then already had the right stock, so taking the delivery out makes them wrong.
     const firstMove = await tx.stockMovement.findFirst({ where: { ref_type: 'GRN', ref_id: id }, orderBy: { id: 'asc' } });
     const itemIds = [...new Set(grn.lines.map((l) => l.item_id))];
     const checked = await tx.stockMovement.findMany({
-      where: { item_id: { in: itemIds }, id: { gt: firstMove.id }, type: { in: ['ADJUST', 'RECONCILE'] } },
+      where: { item_id: { in: itemIds }, id: { gt: firstMove.id }, OR: [{ type: 'ADJUST' }, { ref_type: 'RECONCILE' }] },
       distinct: ['item_id'],
       include: { item: { select: { name: true } } },
     });

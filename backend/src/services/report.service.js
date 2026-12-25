@@ -29,20 +29,23 @@ export const report = async ({ from, to }) => {
       GROUP BY l.item_id, i.name, i.unit, c.name
       ORDER BY total DESC, i.name`,
     prisma.$queryRaw`
-      SELECT d.business_date AS date, r.whole_used AS used, r.parts_made AS made, r.loss_kg AS loss, r.loss_pct AS "lossPct", r.loss_value AS value
+      SELECT d.business_date AS date, i.name, r.whole_used AS used, r.parts_made AS sold, r.loss_kg AS loss, r.loss_pct AS "lossPct", r.loss_value AS value
       FROM "Reconcile" r
       JOIN "Day" d ON d.id = r.day_id
+      JOIN "ReconcileLine" l ON l.reconcile_id = r.id
+      JOIN "Item" i ON i.id = l.item_id
       WHERE r.replaced_at IS NULL AND d.business_date BETWEEN ${start}::date AND ${end}::date
       ORDER BY d.business_date DESC, r.id DESC`,
-    // Cutting loss is written by the reconcile. It is in the cost of the parts already, so it is not here.
+    // With the loss found by weighing. A weighing that was done again adds up to nothing here.
     prisma.$queryRaw`
       SELECT d.business_date AS date, m.item_id AS "itemId", i.name, i.unit, m.reason,
              -sum(m.qty) AS qty, sum(round(-m.qty * coalesce(m.unit_cost, 0), 2)) AS cost
       FROM "StockMovement" m
       JOIN "Day" d ON d.id = m.day_id
       JOIN "Item" i ON i.id = m.item_id
-      WHERE m.type = 'WASTAGE' AND m.ref_type IS DISTINCT FROM 'RECONCILE' AND d.business_date BETWEEN ${start}::date AND ${end}::date
+      WHERE m.type = 'WASTAGE' AND d.business_date BETWEEN ${start}::date AND ${end}::date
       GROUP BY d.business_date, m.item_id, i.name, i.unit, m.reason
+      HAVING sum(m.qty) <> 0
       ORDER BY d.business_date DESC, cost DESC, i.name`,
   ]);
   const withDay = (rows) => rows.map((r) => ({ ...r, date: day(r.date) }));

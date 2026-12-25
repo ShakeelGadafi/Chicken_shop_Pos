@@ -37,9 +37,9 @@ export const ItemPhoto = ({ item, className, iconSize = 18 }) => {
 };
 
 /** Shrinks a chosen photo to a small JPEG before it is sent. */
-export const shrinkPhoto = async (file) => {
+export const shrinkPhoto = async (file, size = 480, quality = 0.82) => {
   const image = await createImageBitmap(file);
-  const scale = Math.min(1, 480 / Math.max(image.width, image.height));
+  const scale = Math.min(1, size / Math.max(image.width, image.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(image.width * scale));
   canvas.height = Math.max(1, Math.round(image.height * scale));
@@ -47,5 +47,5 @@ export const shrinkPhoto = async (file) => {
   context.fillStyle = '#fff'; // JPEG has no see-through parts; without this they turn black
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
 };

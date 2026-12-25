@@ -4,6 +4,11 @@ import { app } from '../src/app.js';
 import { prisma } from '../src/config/prisma.js';
 import { CASHIER_PRESET, PAGES } from '../src/logic/permissions.js';
 
+// Every test erases all records. Run directly, without test/run.js, this would be the shop's own database from .env.
+if (!/^\/chicken_pos_test_/.test(new URL(process.env.DATABASE_URL).pathname)) {
+  throw new Error('Not a test database. Run the tests with: npm test');
+}
+
 let server, base;
 export const device = { token: null };
 
@@ -55,7 +60,7 @@ const makeUser = async (name, role, pin, permissions = []) =>
 export const reset = async () => {
   for (const model of [
     'activityLog', 'refreshToken', 'reconcileLine', 'reconcile', 'stockMovement', 'batch', 'cashMove',
-    'supplierPaymentAlloc', 'supplierPayment', 'supplierBill', 'grnLine', 'grn', 'poLine', 'purchaseOrder',
+    'supplierPaymentAlloc', 'supplierPayment', 'supplierBill', 'grnLine', 'grnPhoto', 'grn', 'poLine', 'purchaseOrder',
     'customerPaymentAlloc', 'customerPayment', 'billLine', 'bill', 'customer', 'supplier', 'day',
   ]) {
     await prisma[model].deleteMany();

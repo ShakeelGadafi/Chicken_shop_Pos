@@ -1,14 +1,15 @@
 import {
   Banknote,
   ChartColumn,
-  ClipboardList,
+  DoorClosed,
   Drumstick,
   House,
   Lock,
   LogOut,
-  Monitor,
   Package,
+  PackagePlus,
   ReceiptText,
+  Scale,
   Settings,
   ShoppingBag,
   TriangleAlert,
@@ -21,13 +22,13 @@ import { useAuth } from '@/auth/AuthContext';
 import { NoticeBell } from '@/components/Notices';
 import { OwnerPinDialog } from '@/components/OwnerPinDialog';
 import { Button } from '@/components/ui/button';
-import { canOpen } from '@/lib/permissions';
+import { canOpen, seesReports } from '@/lib/permissions';
 import { cn, formatDate, formatTime, initials } from '@/lib/utils';
 
 // `tabs` show in the top bar.
-const links = [
+export const links = [
   { label: 'Home', icon: House, to: '/' },
-  { label: 'Billing', icon: Monitor, to: '/billing' },
+  { label: 'Sell', icon: Banknote, to: '/billing' },
   {
     label: 'Bills',
     icon: ReceiptText,
@@ -54,20 +55,20 @@ const links = [
     icon: Package,
     to: '/stock',
     tabs: [
-      ['/stock', 'On hand'],
+      ['/stock', 'In the shop'],
       ['/stock/wastage', 'Wastage'],
       ['/stock/count', 'Count'],
-      ['/stock/movements', 'Movements'],
+      ['/stock/movements', 'In and out'],
     ],
   },
   {
-    label: 'Buying',
-    icon: ClipboardList,
+    label: 'Buy',
+    icon: PackagePlus,
     to: '/buying',
     tabs: [
-      ['/buying', 'Orders'],
-      ['/buying/deliveries', 'Deliveries'],
-      ['/buying/new-delivery', 'New delivery'],
+      ['/buying', 'New purchase'],
+      ['/buying/deliveries', 'Purchases'],
+      ['/buying/orders', 'Orders'],
     ],
   },
   {
@@ -90,11 +91,11 @@ const links = [
     ],
   },
   {
-    label: 'Day end',
-    icon: Banknote,
+    label: 'Close shop',
+    icon: DoorClosed,
     to: '/day-end',
     tabs: [
-      ['/day-end', 'Chicken'],
+      ['/day-end', 'Weigh'],
       ['/day-end/cash', 'Cash in/out'],
       ['/day-end/close', 'Close day'],
       ['/day-end/past', 'Past days'],
@@ -107,11 +108,18 @@ const links = [
     tabs: [
       ['/reports', 'Sales'],
       ['/reports/items', 'Items'],
-      ['/reports/losses', 'Losses'],
+      ['/reports/losses', 'Wastage'],
       ['/reports/stock', 'Stock and debts'],
       ['/reports/days', 'Days'],
     ],
   },
+];
+/** The daily work of the staff. Their other pages are smaller buttons on Home. */
+export const jobs = [
+  { label: 'Sell', icon: Banknote, to: '/billing' },
+  { label: 'Buy', icon: PackagePlus, to: '/buying' },
+  { label: 'Weigh chicken', icon: Scale, to: '/day-end', end: true },
+  { label: 'Close shop', icon: DoorClosed, to: '/day-end/close' },
 ];
 const settings = {
   label: 'Settings',
@@ -125,19 +133,19 @@ const settings = {
   ],
 };
 
-const box = 'flex w-full flex-col items-center gap-1 rounded-md py-2 text-xs transition-colors';
+const box = 'flex w-full flex-col items-center gap-1 rounded-md py-2 text-center text-[13px] leading-4 transition-colors';
 
-function RailLink({ label, icon: Icon, to }) {
+function RailLink({ label, icon: Icon, to, end = to === '/' }) {
   const inside = (
     <>
-      <Icon size={18} strokeWidth={1.75} aria-hidden />
+      <Icon size={22} strokeWidth={1.75} aria-hidden />
       {label}
     </>
   );
   return (
     <NavLink
       to={to}
-      end={to === '/'}
+      end={end}
       className={({ isActive }) =>
         cn(box, 'focus-visible:outline-white', isActive ? 'bg-primary font-medium text-white' : 'text-white/75 hover:bg-rail-active hover:text-white')
       }
@@ -154,20 +162,25 @@ function Clock() {
     return () => clearInterval(timer);
   }, []);
   return (
-    <div className="text-right text-[13px] whitespace-nowrap">
-      <p className="font-semibold">{formatTime(now)}</p>
-      <p className="text-muted">{formatDate(now)}</p>
-    </div>
+    <p title={formatDate(now)} className="text-[13px] font-semibold whitespace-nowrap">
+      {formatTime(now)}
+    </p>
   );
 }
 
 export function Shell({ current }) {
   const { user, logout } = useAuth();
+  const [toolbar, setToolbar] = useState(null); // where a page can put its own buttons
   const { day, notClosed } = current;
   const { pathname, state } = useLocation();
   const page = [...links, settings].find((link) => link.to && (link.to === pathname || pathname.startsWith(`${link.to}/`)));
+  const staff = !seesReports(user);
+  // For the staff, weighing is a job of its own and not a tab of closing.
+  const weighing = staff && pathname === '/day-end';
+  const tabs = weighing ? [] : page?.tabs?.filter(([to]) => canOpen(user, to) && !(staff && to === '/day-end'));
   const allowed = canOpen(user, pathname);
   const mine = links.filter((link) => canOpen(user, link.to));
+  const rail = staff ? [links[0], ...jobs].filter((link) => canOpen(user, link.to)) : mine;
   // Someone without the Home page starts on the first page they have.
   if (pathname === '/' && !allowed && mine.length) return <Navigate to={mine[0].to} replace />;
 
@@ -177,7 +190,7 @@ export function Shell({ current }) {
         <span className="mx-auto mb-3 grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-white">
           <Drumstick size={18} aria-hidden />
         </span>
-        {mine.map((link) => (
+        {rail.map((link) => (
           <RailLink key={link.label} {...link} />
         ))}
         {user.role === 'OWNER' && (
@@ -189,9 +202,9 @@ export function Shell({ current }) {
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
-          <h1 className="text-lg font-bold whitespace-nowrap">{page?.label}</h1>
+          <h1 className="text-lg font-bold whitespace-nowrap">{weighing ? 'Weigh chicken' : page?.label}</h1>
           <nav aria-label={page?.label} className="mr-auto flex h-full gap-1 pl-3">
-            {page?.tabs?.filter(([to]) => canOpen(user, to)).map(([to, label]) => (
+            {tabs?.map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}
@@ -204,6 +217,7 @@ export function Shell({ current }) {
               </NavLink>
             ))}
           </nav>
+          <div ref={setToolbar} className="flex min-w-0 flex-1 items-center gap-2 empty:hidden" />
           <NoticeBell />
           <span className="hidden size-8 shrink-0 place-items-center rounded-full bg-primary-tint text-xs font-bold text-primary lg:grid">{initials(user.name)}</span>
           <div className="text-[13px] whitespace-nowrap">
@@ -227,7 +241,7 @@ export function Shell({ current }) {
         {/* A notice can open another item on the page that is already showing. */}
         <main key={pathname + (state?.notice ?? '')} className="min-h-0 flex-1 overflow-auto">
           {allowed ? (
-            <Outlet context={current} />
+            <Outlet context={{ ...current, toolbar }} />
           ) : (
             <div className="grid h-full place-content-center justify-items-center gap-2 p-6 text-center">
               <Lock size={24} className="text-muted" aria-hidden />

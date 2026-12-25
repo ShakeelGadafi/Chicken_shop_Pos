@@ -12,7 +12,7 @@ const AREAS = [
   ['staff', 'Staff, logins and owner PIN'],
   ['bills', 'Bills'],
   ['stock', 'Stock and wastage'],
-  ['buying', 'Orders and deliveries'],
+  ['buying', 'Purchases and orders'],
   ['money', 'Payments and cash'],
   ['shop', 'Opening, closing and settings'],
 ];

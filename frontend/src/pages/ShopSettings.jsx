@@ -54,7 +54,7 @@ function SettingsForm({ settings, items }) {
         />
       </Section>
       <Section title="Chicken and cash limits">
-        <Field label="Whole chicken item" hint="The item that parts are cut from" className="col-span-2">
+        <Field label="Main chicken" hint="Parts are cut from this one. Selling a part reduces its stock" className="col-span-2">
           <Select {...form.text('wholeChickenItemId')}>
             <option value="">Not chosen</option>
             {items
@@ -66,7 +66,7 @@ function SettingsForm({ settings, items }) {
               ))}
           </Select>
         </Field>
-        <Field label="Normal cutting loss (%)">
+        <Field label="Normal wastage when weighed (%)">
           <NumberInput {...form.text('normalLossPct')} required />
         </Field>
         <Field label="Cash difference that needs a reason (Rs.)">

@@ -90,7 +90,7 @@ export function StockOnHand() {
   const [filter, setFilter] = useState('all');
   const [selectedId, setSelectedId] = useState(null);
 
-  const all = (items.data ?? []).filter((i) => i.isActive || grams(i.stockQty) !== 0);
+  const all = (items.data ?? []).filter((i) => i.chickenRole !== 'PART' && (i.isActive || grams(i.stockQty) !== 0));
   const next = new Map(); // item id → its soonest date
   for (const b of batches.data ?? []) if (!next.has(b.itemId)) next.set(b.itemId, b.expiryDate);
   const tests = {
@@ -116,7 +116,7 @@ export function StockOnHand() {
             options={[
               ['all', 'All', all.length],
               ['below', 'Below zero', all.filter(tests.below).length],
-              ['low', 'Low stock', all.filter(tests.low).length],
+              ['low', 'Almost finished', all.filter(tests.low).length],
               ['expiring', 'Expired or expiring', all.filter(tests.expiring).length],
             ]}
           />
@@ -150,7 +150,7 @@ export function StockOnHand() {
                     </Cell>
                     <Cell>
                       <span className="flex flex-wrap gap-1.5">
-                        {stock < 0 && (i.chickenRole === 'PART' ? <Badge>Weighed at day end</Badge> : <Badge tone="red">Below zero</Badge>)}
+                        {stock < 0 && <Badge tone="red">Below zero</Badge>}
                         {isLow(i) && <Badge tone="amber">Low</Badge>}
                         <Warning date={next.get(i.id)} />
                       </span>

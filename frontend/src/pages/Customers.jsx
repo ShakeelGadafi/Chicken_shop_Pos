@@ -65,7 +65,7 @@ function CustomerDialog({ customer, onSaved, onClose }) {
             <NumberInput {...form.text('creditDays')} inputMode="numeric" required />
           </Field>
         </div>
-        <Checkbox {...form.tick('canBuyOnCredit')} label="Can buy on credit" hint="Untick to stop new credit bills. What they owe stays." />
+        <Checkbox {...form.tick('canBuyOnCredit')} label="Can buy on credit" hint="Untick to stop new credit bills. What they have to pay stays." />
         {limit > 0 && (
           <p className="rounded-md bg-primary-tint p-3 text-[13px] text-primary">
             A warning shows at 80% of the limit ({rs(Math.round(limit * 0.8))}). Going over the limit asks for the owner PIN.
@@ -119,15 +119,15 @@ export function Customers() {
             onChange={setFilter}
             options={[
               ['all', 'All'],
-              ['owing', 'Owing'],
-              ['overdue', 'Overdue'],
-              ['limit', 'Near limit'],
+              ['owing', 'Has to pay'],
+              ['overdue', 'Late'],
+              ['limit', 'Near the limit'],
             ].map(([key, label]) => [key, label, all.filter(tests[key]).length])}
           />
-          <p className="ml-auto font-semibold">Owed to us: {rs(all.reduce((sum, c) => sum + c.owes, 0))}</p>
+          <p className="ml-auto font-semibold">To pay us: {rs(all.reduce((sum, c) => sum + c.owes, 0))}</p>
           <div className="flex gap-3">
             <Button variant="outline" onClick={() => navigate('/customers/opening')}>
-              Opening balances
+              Old debts
             </Button>
             <Button onClick={() => setDialog('new')}>
               <Plus size={16} aria-hidden />
@@ -141,9 +141,9 @@ export function Customers() {
               columns={[
                 { label: 'Customer' },
                 { label: 'Credit limit', right: true },
-                { label: 'Open bills', right: true },
-                { label: 'Oldest unpaid', right: true },
-                { label: 'Owes', right: true },
+                { label: 'Bills to pay', right: true },
+                { label: 'Oldest bill', right: true },
+                { label: 'To pay', right: true },
               ]}
             >
               {shown.map((c) => (
@@ -180,7 +180,7 @@ export function Customers() {
           {!selected.canBuyOnCredit && <Badge tone="red">Credit stopped</Badge>}
           <div className="rounded-lg bg-sunken p-3">
             <p className="flex justify-between">
-              <span className="font-semibold">Owes {rs(selected.owes)}</span>
+              <span className="font-semibold">To pay: {rs(selected.owes)}</span>
               <span className="text-[13px] text-muted">of {rs(selected.limit)}</span>
             </p>
             <div className="mt-2 h-1.5 rounded-full bg-line">
@@ -195,7 +195,7 @@ export function Customers() {
               Take payment
             </Button>
           </div>
-          <h3 className="text-[13px] text-muted">{selected.openBills.length ? 'Open bills, oldest first' : 'Nothing owed.'}</h3>
+          <h3 className="text-[13px] text-muted">{selected.openBills.length ? 'Bills to pay, oldest first' : 'Nothing to pay.'}</h3>
           <ul className="divide-y divide-line">
             {selected.openBills.map((b) => (
               <li key={b.id} className="flex items-center justify-between py-2.5">
@@ -205,7 +205,7 @@ export function Customers() {
                 </span>
                 <span className="flex items-center gap-2 font-semibold tabular-nums">
                   {amount(cents(b.left))}
-                  {isPast(b.dueDate) ? <Badge tone="red">Overdue</Badge> : <Badge tone="amber">{b.status === 'PARTIAL' ? 'Part paid' : 'Unpaid'}</Badge>}
+                  {isPast(b.dueDate) ? <Badge tone="red">Late</Badge> : <Badge tone="amber">{b.status === 'PARTIAL' ? 'Part paid' : 'Unpaid'}</Badge>}
                 </span>
               </li>
             ))}

@@ -5,7 +5,7 @@ import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
 import { lockOpenDay } from './day.service.js';
-import { checkPrinted } from './item.service.js';
+import { checkPrinted, cutFrom, mainChicken } from './item.service.js';
 import { customerOwes } from './party.service.js';
 import { bringIn, takeOut } from './stock.service.js';
 
@@ -29,6 +29,8 @@ const toBill = (b) => ({
   rounding: b.rounding,
   total: b.total,
   method: b.method,
+  cardType: b.card_type,
+  cardLast4: b.card_last4,
   cashReceived: b.cash_received,
   changeGiven: b.change_given,
   paidNow: b.paid_now,
@@ -58,7 +60,8 @@ const findHeld = async (tx, id) => {
 /** Works out every price and total from the database. What the screen showed is never trusted. */
 const priceLines = async (tx, lines, discount) => {
   const items = await tx.item.findMany({ where: { id: { in: lines.map((l) => l.itemId) } } });
-  const byId = new Map(items.map((i) => [i.id, i]));
+  const main = await mainChicken(tx);
+  const byId = new Map(items.map((i) => [i.id, cutFrom(i, main)]));
   const rows = lines.map((line) => {
     const item = byId.get(line.itemId);
     if (!item?.is_active) {
@@ -82,7 +85,7 @@ const priceLines = async (tx, lines, discount) => {
   });
   const totals = billTotals(rows.map((r) => r.line_total), discount);
   if (totals.total.isNegative()) throw new AppError(400, 'DISCOUNT', 'The discount is more than the bill.');
-  return { rows, totals };
+  return { rows, totals, main, partIds: new Set(items.filter((i) => main && i.chicken_role === 'PART').map((i) => i.id)) };
 };
 
 const saveBill = async (tx, heldId, data, rows) => {
@@ -116,7 +119,7 @@ const creditTerms = async (tx, { customerId, payment, total, day }) => {
         ? [
             {
               action: 'billing.over_limit',
-              summary: `${customer.name} will owe ${rs(owes)}, over the ${rs(customer.credit_limit)} limit`,
+              summary: `${customer.name} will have to pay ${rs(owes)}. The limit is ${rs(customer.credit_limit)}`,
             },
           ]
         : []),
@@ -143,7 +146,7 @@ export const pay = (req) =>
     }
 
     if (heldId) await findHeld(tx, heldId);
-    const { rows, totals } = await priceLines(tx, lines, discount);
+    const { rows, totals, main, partIds } = await priceLines(tx, lines, discount);
     if (!totals.total.equals(expectedTotal)) {
       throw new AppError(409, 'PRICES_CHANGED', 'A price was changed. Check the new total before taking payment.');
     }
@@ -153,7 +156,7 @@ export const pay = (req) =>
         ? await creditTerms(tx, { customerId, payment, total: totals.total, day })
         : payment.method === 'CASH'
           ? cashTerms(totals.total, payment)
-          : { data: {}, needs: [] };
+          : { data: { card_type: payment.cardType, card_last4: payment.cardLast4 }, needs: [] };
 
     const changed = rows.filter((r) => r.original_price);
     const priceSummary = changed.map((r) => `${r.name}: ${rs(r.original_price)} to ${rs(r.unit_price)}`).join(', ');
@@ -194,7 +197,10 @@ export const pay = (req) =>
       rows,
     );
     const entry = { type: 'SALE', ref_type: 'BILL', ref_id: bill.id, day_id: day.id, user_id: req.user.id };
-    for (const l of bill.lines) await takeOut(tx, l.item_id, l.qty, { ...entry, unit_cost: l.cost_at_sale });
+    for (const l of bill.lines) {
+      const part = partIds.has(l.item_id);
+      await takeOut(tx, part ? main.id : l.item_id, l.qty, { ...entry, unit_cost: l.cost_at_sale, note: part ? l.name : null });
+    }
     if (changed.length) {
       await logActivity({ userId: req.user.id, action: 'bill_price', summary: `Bill B-${bill.bill_no}, ${priceSummary}` }, tx);
     }
@@ -246,7 +252,7 @@ export const cancel = (req, id) =>
     // Each part goes back to the expiry batch it was sold from.
     const sold = await tx.stockMovement.findMany({ where: { type: 'SALE', ref_type: 'BILL', ref_id: id }, orderBy: { id: 'asc' } });
     const entry = { type: 'CANCEL', ref_type: 'BILL', ref_id: id, day_id: day.id, user_id: req.user.id };
-    for (const m of sold) await bringIn(tx, m.item_id, m.qty.neg(), m.batch_id, { ...entry, unit_cost: m.unit_cost });
+    for (const m of sold) await bringIn(tx, m.item_id, m.qty.neg(), m.batch_id, { ...entry, unit_cost: m.unit_cost, note: m.note });
     await logActivity(
       { userId: req.user.id, action: 'bill_cancelled', summary: `Cancelled bill B-${bill.bill_no}, ${rs(bill.total)}: ${req.body.reason}`, allowedBy },
       tx,

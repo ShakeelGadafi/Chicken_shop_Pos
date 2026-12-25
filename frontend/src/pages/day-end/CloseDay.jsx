@@ -7,7 +7,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { FormError } from '@/components/LoginCard';
 import { printReport } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
-import { Field, NumberInput } from '@/components/ui/form';
+import { Checkbox, Field, NumberInput } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { ListState } from '@/components/ui/table';
 import { api } from '@/lib/api';
@@ -50,20 +50,32 @@ export function CloseDay() {
   const [typed, setTyped] = useState(() => readDraft(KEY, day.id)); // null: nothing typed since the last saved count
   const [cashLeft, setCashLeft] = useState('');
   const [reason, setReason] = useState('');
+  const [weighLater, setWeighLater] = useState(false);
 
-  const { needsReconcile, reconcile, held, belowZero = [], count } = state.data ?? {};
+  const { chickens = [], held, belowZero = [], count } = state.data ?? {};
+  const notWeighed = chickens.filter((c) => !c.done);
+  const mayWeighLater = notWeighed.every((c) => c.mayWait);
   const savedCount = Object.fromEntries(Object.entries(count?.denominations ?? {}).map(([value, n]) => [value, String(n)]));
-  const notes = typed ?? savedCount;
-  const total = DENOMINATIONS.reduce((sum, value) => sum + value * 100 * (pieces(notes[value] ?? '') ?? 0), 0);
+  // A count saved as one figure has no notes to show.
+  const notes = typed ?? (Object.keys(savedCount).length || !count ? savedCount : { total: String(Number(count.counted)) });
+  const full = notes.total ?? '';
+  const fullCents = full.trim() ? cents(full) : null;
+  const total = fullCents ?? DENOMINATIONS.reduce((sum, value) => sum + value * 100 * (pieces(notes[value] ?? '') ?? 0), 0);
   const typing = (next) => {
     keepDraft(KEY, day.id, next);
     setTyped(next);
   };
 
   const counting = useSave(async () => {
+    if (full.trim()) {
+      if (fullCents === null || fullCents < 0) throw problem('Check the total cash.');
+      const { data } = await api.post('/day/count', { total: centsText(fullCents) });
+      queryClient.setQueryData(['day-end'], data);
+      return typing(null);
+    }
     const bad = DENOMINATIONS.find((value) => pieces(notes[value] ?? '') === null);
     if (bad) throw problem(`Check how many Rs. ${bad} there are.`);
-    if (!DENOMINATIONS.some((value) => notes[value]?.trim())) throw problem('Enter how many of each there are. If the drawer is empty, enter 0.');
+    if (!DENOMINATIONS.some((value) => notes[value]?.trim())) throw problem('Enter how many of each there are, or type the total. If the drawer is empty, enter 0.');
     const denominations = Object.fromEntries(DENOMINATIONS.filter((v) => notes[v]?.trim()).map((v) => [v, pieces(notes[v])]));
     const { data } = await api.post('/day/count', { denominations });
     queryClient.setQueryData(['day-end'], data);
@@ -73,7 +85,7 @@ export function CloseDay() {
   const counted = count && !count.outOfDate && !typed;
   const off = count ? cents(count.difference) : 0;
   const needsReason = Math.abs(off) > limit;
-  const waiting = (needsReconcile && !reconcile) || held > 0;
+  const waiting = (notWeighed.length > 0 && !(mayWeighLater && weighLater)) || held > 0;
   const left = cents(cashLeft);
 
   const closing = useSave(async () => {
@@ -81,7 +93,7 @@ export function CloseDay() {
     if (left === null || left < 0) throw problem('Enter how much cash stays in the drawer.');
     if (left > cents(count.counted)) throw problem(`Only ${rs(cents(count.counted))} was counted.`);
     try {
-      const { data } = await api.post('/day/close', { dayId: day.id, cashLeft: centsText(left), reason: needsReason ? reason : '' });
+      const { data } = await api.post('/day/close', { dayId: day.id, cashLeft: centsText(left), reason: needsReason ? reason : '', weighLater });
       printReport(data);
       toast.success(`${formatDate(day.businessDate)} is closed. ${rs(cents(data.taken))} was taken out of the drawer.`, { duration: 15_000 });
     } catch (err) {
@@ -108,7 +120,7 @@ export function CloseDay() {
           className="p-5"
         >
           <h2 className="mb-1 text-base font-bold">1. Count the cash</h2>
-          <p className="mb-3 text-[13px] text-muted">How many of each are in the drawer? You will see what was expected after saving.</p>
+          <p className="mb-3 text-[13px] text-muted">How many of each are in the drawer? Or type the total at the bottom. You will see what was expected after saving.</p>
           <div className="space-y-1.5">
             {DENOMINATIONS.map((value) => {
               const n = pieces(notes[value] ?? '');
@@ -120,7 +132,7 @@ export function CloseDay() {
                     inputMode="numeric"
                     value={notes[value] ?? ''}
                     onChange={(e) => {
-                      typing({ ...notes, [value]: e.target.value });
+                      typing({ ...notes, total: undefined, [value]: e.target.value });
                       counting.setError('');
                     }}
                     className="h-9"
@@ -130,10 +142,20 @@ export function CloseDay() {
               );
             })}
           </div>
-          <p className="mt-3 flex justify-between border-t border-line pt-3 text-lg font-bold">
+          <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3 text-lg font-bold">
             <span>Total</span>
+            <NumberInput
+              aria-label="Total cash in the drawer"
+              placeholder="Or type the total"
+              value={full}
+              onChange={(e) => {
+                typing({ total: e.target.value });
+                counting.setError('');
+              }}
+              className="h-11 min-w-0 flex-1 text-lg font-bold placeholder:text-sm placeholder:font-normal"
+            />
             <span className="tabular-nums">{rs(total)}</span>
-          </p>
+          </div>
           <FormError>{counting.error}</FormError>
           <Button type="submit" size="lg" className="w-full" variant={counted ? 'outline' : 'primary'} disabled={counting.busy || Boolean(counted)}>
             {counted ? 'Count saved' : count ? 'Save new count' : 'Save count'}
@@ -151,10 +173,19 @@ export function CloseDay() {
           <section>
             <h2 className="mb-1 text-base font-bold">2. Check</h2>
             <ul>
-              {needsReconcile && (
-                <Check ok={Boolean(reconcile)} to="/day-end" action="Weigh now">
-                  {reconcile ? `Chicken weighed. Loss ${quantity(grams(reconcile.loss), 'KG')}${reconcile.lossPct ? `, ${reconcile.lossPct}%` : ''}` : 'The chicken is not weighed yet'}
+              {chickens.map(({ id, name, done }) => (
+                <Check key={id} ok={Boolean(done)} to="/day-end" action="Weigh now">
+                  {done ? `${name} weighed. Wastage ${quantity(grams(done.loss), 'KG')}${done.lossPct ? `, ${done.lossPct}%` : ''}` : `${name} is not weighed yet`}
                 </Check>
+              ))}
+              {notWeighed.length > 0 && (
+                <li className="py-1.5 pl-7">
+                  {mayWeighLater ? (
+                    <Checkbox checked={weighLater} onChange={(e) => setWeighLater(e.target.checked)} label="Weigh tomorrow morning" hint="Weigh before the first chicken sale" />
+                  ) : (
+                    <span className="text-[13px] text-muted">It was not weighed last time either, so weigh it before closing.</span>
+                  )}
+                </li>
               )}
               <Check ok={!held} to="/bills/held" action="See bills">
                 {held ? `${held} ${held === 1 ? 'bill is' : 'bills are'} still on hold` : 'No bills on hold'}

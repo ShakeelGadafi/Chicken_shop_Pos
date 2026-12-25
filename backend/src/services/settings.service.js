@@ -11,8 +11,8 @@ const FIELDS = [
   ['Phone', (s) => s.phone],
   ['Receipt footer', (s) => s.receipt_footer],
   ['Print a receipt after every sale', (s) => s.print_after_sale],
-  ['Whole chicken item', (s) => s.whole_chicken_item?.name],
-  ['Normal cutting loss', (s) => `${s.normal_loss_pct}%`],
+  ['Main chicken', (s) => s.whole_chicken_item?.name],
+  ['Normal wastage', (s) => `${s.normal_loss_pct}%`],
   ['Warn above normal by', (s) => `${s.loss_warn_points} points`],
   ['Owner PIN above normal by', (s) => `${s.loss_pin_points} points`],
   ['Cash difference that needs a reason', (s) => rs(s.cash_diff_limit)],
@@ -43,7 +43,7 @@ export const updateSettings = (b, by) =>
           where: { id: b.wholeChickenItemId, unit: 'KG', is_active: true },
           data: { chicken_role: 'WHOLE' },
         });
-        if (!count) throw new AppError(400, 'WHOLE_CHICKEN', 'The whole chicken item must be sold by kg and be active.');
+        if (!count) throw new AppError(400, 'WHOLE_CHICKEN', 'The main chicken must be sold by kg and be active.');
       }
     }
     const saved = await tx.settings.update({

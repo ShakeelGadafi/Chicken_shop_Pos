@@ -18,8 +18,8 @@ const KINDS = {
     paidStatus: 'credit_status',
     stands: { status: 'PAID' },
     create: (userId) => ({ status: 'PAID', method: 'CREDIT', created_by: userId }),
-    remove: (userId) => ({ status: 'CANCELLED', cancelled_by: userId, cancelled_at: new Date(), cancel_reason: 'Opening balance deleted' }),
-    says: (name) => `${name} owes`,
+    remove: (userId) => ({ status: 'CANCELLED', cancelled_by: userId, cancelled_at: new Date(), cancel_reason: 'Old debt deleted' }),
+    says: (name) => `${name} has to pay`,
   },
   supplier: {
     table: 'supplierBill',
@@ -30,7 +30,7 @@ const KINDS = {
     stands: { status: { not: 'CANCELLED' } },
     create: () => ({}),
     remove: () => ({ status: 'CANCELLED' }),
-    says: (name) => `we owe ${name}`,
+    says: (name) => `we have to pay ${name}`,
   },
 };
 
@@ -68,7 +68,7 @@ const terms = (party, { owedFrom, note }) => {
 
 const find = async (tx, k, id) => {
   const balance = await tx[k.table].findFirst({ where: { id, kind: 'OPENING', ...k.stands }, include: { [k.party]: true } });
-  if (!balance) throw new AppError(404, 'NOT_FOUND', 'This opening balance was already deleted.');
+  if (!balance) throw new AppError(404, 'NOT_FOUND', 'This old debt was already deleted.');
   return balance;
 };
 
@@ -79,7 +79,7 @@ const change = (action) =>
     return action(tx);
   });
 const log = (tx, { actor, allowedBy }, summary) =>
-  logActivity({ userId: actor.id, action: 'opening_balance', summary: `Opening balance ${summary}`, allowedBy }, tx);
+  logActivity({ userId: actor.id, action: 'opening_balance', summary: `Old debt ${summary}`, allowedBy }, tx);
 
 export const addBalance = ({ type, partyId, amount, ...rest }, by) =>
   change(async (tx) => {

@@ -21,7 +21,6 @@ setup.post('/items', validate(itemSchema), editItems, async (req, res) => {
   res.status(201).json(await items.createItem(req.body, by(req)));
 });
 setup.get('/items/prices/yesterday', async (req, res) => res.json(await items.yesterdayPrices()));
-setup.get('/items/costs/expected', async (req, res) => res.json(items.canSeeCost(req.user) ? await items.expectedCosts() : {}));
 setup.put('/items/prices', validate(pricesSchema), async (req, res) => {
   await items.refuseAbovePrinted(req.body.prices);
   const changes = await items.describePrices(req.body.prices);

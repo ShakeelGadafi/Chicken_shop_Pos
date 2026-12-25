@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox, Field, NumberInput, Segmented, Select } from '@/components/ui/form';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
+import { CARDS } from '@/lib/bill';
 import { amount, cents, centsText, gramsText, rs } from '@/lib/money';
 import { problem, useSave } from '@/lib/queries';
 import { cn, daysSince } from '@/lib/utils';
@@ -31,11 +32,14 @@ const Fact = ({ label, value, strong }) => (
   </p>
 );
 
-export function PayDialog({ bill, priced, customers, startWith, printByDefault, onCustomer, onPaid, onPricesChanged, onClose, returnFocus }) {
+export function PayDialog({ bill, priced, customers, printByDefault, onCustomer, onPaid, onPricesChanged, onClose, returnFocus }) {
   const { total, lines } = priced;
   const formRef = useRef(null);
-  const [method, setMethod] = useState(startWith);
+  const last4 = useRef(null);
+  const [method, setMethod] = useState('CASH');
   const [received, setReceived] = useState('');
+  const [cardType, setCardType] = useState(null);
+  const [cardLast4, setCardLast4] = useState('');
   const [paidNow, setPaidNow] = useState('');
   const [print, setPrint] = useState(printByDefault);
 
@@ -55,6 +59,11 @@ export function PayDialog({ bill, priced, customers, startWith, printByDefault, 
       if (cash === null) throw problem('Enter the cash received.');
       if (change < 0) throw problem(`That is ${rs(-change)} short.`);
       payment.cashReceived = centsText(cash);
+    }
+    if (method === 'CARD') {
+      if (!cardType) throw problem('Choose the card type.');
+      if (cardLast4.length !== 4) throw problem('Enter the last 4 numbers of the card.');
+      Object.assign(payment, { cardType, cardLast4 });
     }
     if (method === 'CREDIT') {
       if (!customer) throw problem('Choose the customer.');
@@ -150,7 +159,35 @@ export function PayDialog({ bill, priced, customers, startWith, printByDefault, 
           </>
         )}
 
-        {method === 'CARD' && <p className="rounded-lg bg-sunken p-4">Take {rs(total)} on the card machine first, then complete the sale.</p>}
+        {method === 'CARD' && (
+          <>
+            <p>Take the money on the card machine first.</p>
+            <Segmented
+              label="Card type"
+              value={cardType}
+              disabled={busy}
+              onChange={(next) => {
+                setCardType(next);
+                setError('');
+                last4.current.focus();
+              }}
+              options={Object.entries(CARDS)}
+            />
+            <Field label="Last 4 numbers of the card (see the card machine slip)">
+              <NumberInput
+                ref={last4}
+                inputMode="numeric"
+                value={cardLast4}
+                placeholder="0000"
+                onChange={(e) => {
+                  setCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4));
+                  setError('');
+                }}
+                className="h-12 text-xl font-bold tracking-widest"
+              />
+            </Field>
+          </>
+        )}
 
         {method === 'CREDIT' && (
           <>
@@ -171,9 +208,9 @@ export function PayDialog({ bill, priced, customers, startWith, printByDefault, 
             </Field>
             {customer && (
               <div className="rounded-lg border border-line px-4 py-2">
-                <Fact label="Owes now" value={rs(before)} />
-                <Fact label="Goes on credit" value={rs(onCredit)} />
-                <Fact strong label="Will owe after this bill" value={rs(after)} />
+                <Fact label="To pay before this bill" value={rs(before)} />
+                <Fact label="Added now" value={rs(onCredit)} />
+                <Fact strong label="To pay after this bill" value={rs(after)} />
                 <Fact label="Credit limit" value={rs(limit)} />
                 <Fact label="Pay within" value={`${customer.creditDays} days`} />
               </div>

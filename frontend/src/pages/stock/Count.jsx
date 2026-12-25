@@ -118,7 +118,7 @@ export function Count() {
   const [reason, setReason] = useState('Stock count');
   const [dating, setDating] = useState(null); // the item whose dates are open
 
-  const active = (items.data ?? []).filter((i) => i.isActive || grams(i.stockQty) !== 0);
+  const active = (items.data ?? []).filter((i) => i.chickenRole !== 'PART' && (i.isActive || grams(i.stockQty) !== 0));
   const text = query.trim().toLowerCase();
   const shown = active.filter((i) => (category === 'all' || i.categoryId === category) && matches(i, text));
   const counted = active.filter((i) => entries[i.id]);
@@ -191,7 +191,6 @@ export function Count() {
                       <ItemPhoto item={i} className="size-9 shrink-0 rounded-md" />
                       <span>
                         <span className="block font-semibold">{i.name}</span>
-                        {i.chickenRole === 'PART' && <span className="block text-xs text-muted">Only for opening stock</span>}
                       </span>
                     </span>
                   </Cell>

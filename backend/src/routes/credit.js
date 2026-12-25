@@ -23,7 +23,7 @@ credit.post('/customer-payments/:id/cancel', validate(cancelPaymentSchema), asyn
 
 const editsParties = (req, res, next) => {
   if (req.user.role !== 'OWNER' && !req.user.permissions.includes('master.parties')) {
-    throw new AppError(403, 'NOT_ALLOWED', 'Only people who can edit customers and suppliers can use opening balances. Ask the owner.');
+    throw new AppError(403, 'NOT_ALLOWED', 'Only people who can edit customers and suppliers can use old debts. Ask the owner.');
   }
   next();
 };

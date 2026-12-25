@@ -26,14 +26,14 @@ export const stockByDate = (item, batches = []) => {
 };
 
 const TYPES = {
-  GRN: 'Delivery',
-  GRN_CANCEL: 'Delivery cancelled',
+  GRN: 'Bought',
+  GRN_CANCEL: 'Purchase cancelled',
   SALE: 'Sold',
   CANCEL: 'Bill cancelled',
   WASTAGE: 'Wastage',
-  RECONCILE: 'Day-end reconcile',
+  RECONCILE: 'Chicken weighed',
   ADJUST: 'Stock count',
 };
 export const movementText = (m) =>
-  [TYPES[m.type], m.billNo && `B-${m.billNo}`, m.grnNo && `GRN-${m.grnNo}`, m.reason !== TYPES[m.type] && m.reason, m.note].filter(Boolean).join(', ');
+  [TYPES[m.type], m.billNo && `B-${m.billNo}`, m.grnNo && `Purchase ${m.grnNo}`, m.reason !== TYPES[m.type] && m.reason, m.note].filter(Boolean).join(', ');
 export const dateText = (date) => (date ? formatDate(date) : 'No date');

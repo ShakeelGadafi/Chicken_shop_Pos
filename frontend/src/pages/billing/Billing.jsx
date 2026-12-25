@@ -1,13 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Banknote, Clock, Trash2, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { createPortal, flushSync } from 'react-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { CashMoveDialog } from '@/components/CashMoveDialog';
 import { ItemPhoto } from '@/components/ItemPhoto';
 import { printReceipt } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
-import { Chips, NumberInput, Segmented, Select } from '@/components/ui/form';
+import { Chips, NumberInput, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Badge, ListState } from '@/components/ui/table';
 import { api } from '@/lib/api';
@@ -17,6 +18,7 @@ import { amount, cents, grams, lineQuantity, perUnit, quantity, rs } from '@/lib
 import { useBills, useCategories, useCustomers, useItems, useSave, useSettings } from '@/lib/queries';
 import { isLow } from '@/lib/stock';
 import { cn, errorMessage } from '@/lib/utils';
+import { BillPopup } from './BillPopup';
 import { forBackend, PayDialog } from './PayDialog';
 import { QuantityDialog } from './QuantityDialog';
 
@@ -45,6 +47,7 @@ function Tile({ item, marked, onPick }) {
 
 export function Billing() {
   const queryClient = useQueryClient();
+  const { toolbar } = useOutletContext();
   const items = useItems();
   const categories = useCategories();
   const customers = useCustomers();
@@ -52,15 +55,17 @@ export function Billing() {
   const held = useBills('held');
   const search = useRef(null);
   const customerSelect = useRef(null);
+  const recentLine = useRef(null);
 
   const [bill, change] = useBill();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
-  const [method, setMethod] = useState('CASH');
+  const [recent, setRecent] = useState(null); // key of the line just added or changed
   const [editing, setEditing] = useState(null); // { item, line? }
   const [paying, setPaying] = useState(false);
   const [movingCash, setMovingCash] = useState(false);
   const [last, setLast] = useState(null); // the bill just finished
+  const [popup, setPopup] = useState(false); // that bill, large
 
   const active = (items.data ?? []).filter((i) => i.isActive);
   const priced = priceBill(bill, active);
@@ -77,15 +82,16 @@ export function Billing() {
 
   const focusSearch = (event) => {
     event?.preventDefault(); // Radix would otherwise put focus back on the tile
-    search.current?.focus();
+    // After paying, the finished bill is already open and keeps the cursor on its button.
+    if (!document.querySelector('[role="dialog"]')) search.current?.focus();
   };
   const reset = () => {
     change(emptyBill());
-    setMethod('CASH');
     setQuery('');
   };
 
-  const setLines = (next) => {
+  const setLines = (next, key) => {
+    setRecent(key);
     setLast(null);
     change({ lines: next });
   };
@@ -93,20 +99,17 @@ export function Billing() {
     setQuery('');
     if (item.unit === 'KG') return setEditing({ item });
     const same = bill.lines.find((l) => l.itemId === item.id && l.price === undefined);
+    const key = same?.key ?? crypto.randomUUID();
     setLines(
-      same
-        ? bill.lines.map((l) => (l === same ? { ...l, qty: l.qty + 1000 } : l))
-        : [...bill.lines, { key: crypto.randomUUID(), itemId: item.id, qty: 1000 }],
+      same ? bill.lines.map((l) => (l === same ? { ...l, qty: l.qty + 1000 } : l)) : [...bill.lines, { key, itemId: item.id, qty: 1000 }],
+      key,
     );
     search.current.focus();
   };
   const saveLine = ({ qty, price }) => {
     const { item, line } = editing;
-    setLines(
-      line
-        ? bill.lines.map((l) => (l.key === line.key ? { ...l, qty, price } : l))
-        : [...bill.lines, { key: crypto.randomUUID(), itemId: item.id, qty, price }],
-    );
+    const key = line?.key ?? crypto.randomUUID();
+    setLines(line ? bill.lines.map((l) => (l.key === key ? { ...l, qty, price } : l)) : [...bill.lines, { key, itemId: item.id, qty, price }], key);
     setEditing(null);
   };
 
@@ -136,11 +139,24 @@ export function Billing() {
     setPaying(false);
     reset();
     setLast(paid);
+    setPopup(true);
     for (const key of ['items', 'customers', 'bills']) queryClient.invalidateQueries({ queryKey: [key] });
     if (print) printReceipt(paid);
   };
 
+  // On a long bill, what was just added must be seen.
+  useEffect(() => {
+    recentLine.current?.scrollIntoView({ block: 'nearest' });
+  }, [bill.lines]);
+
   const onKeyDown = useEffectEvent((event) => {
+    const typing = event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.altKey && !event.metaKey;
+    // The next customer's item is scanned while the last bill still shows: close it first, or the scan is lost.
+    if (popup && typing) {
+      flushSync(() => setPopup(false));
+      search.current.focus();
+      return;
+    }
     if (event.repeat || editing || paying || document.querySelector('[role="dialog"]')) return;
     const act = {
       F2: focusSearch,
@@ -157,7 +173,6 @@ export function Billing() {
       return act(event);
     }
     // Typing or scanning anywhere on the page goes to the search box.
-    const typing = event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.altKey && !event.metaKey;
     if (typing && !event.target.closest('input, select')) search.current.focus();
   });
   useEffect(() => {
@@ -168,6 +183,44 @@ export function Billing() {
 
   return (
     <div className="flex h-full">
+      {/* In the top bar, so the bill has the full height. */}
+      {toolbar &&
+        createPortal(
+          <>
+          <Select
+            ref={customerSelect}
+            className="h-9 max-w-72 min-w-0 flex-1"
+            aria-label="Customer (F8)"
+            value={bill.customerId ?? ''}
+            onChange={(e) => change({ customerId: Number(e.target.value) || null })}
+          >
+            <option value="">Walk-in customer (F8)</option>
+            {customers.data?.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.phone ? `${c.name}, ${c.phone}` : c.name}
+              </option>
+            ))}
+          </Select>
+          <Button variant="outline" size="sm" disabled={!canPay || holding} onClick={() => hold()}>
+            <Clock size={15} aria-hidden />
+            Hold
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!lines.length || holding}
+            onClick={() => {
+              if (bill.heldNo) toast(`Bill B-${bill.heldNo} is still on hold, as it was before.`);
+              reset();
+              search.current.focus();
+            }}
+          >
+            <Trash2 size={15} aria-hidden />
+            Clear
+          </Button>
+          </>,
+          toolbar,
+        )}
       <section className="flex min-w-0 flex-1 flex-col gap-3 p-4 pb-0">
         <div className="flex gap-3">
           <Input
@@ -202,7 +255,7 @@ export function Billing() {
             ['all', 'All', active.length],
             ...(categories.data ?? []).map((c) => [c.id, c.name, active.filter((i) => i.categoryId === c.id).length]),
             ['below', 'Below zero', active.filter(tests.below).length],
-            ['low', 'Low stock', active.filter(isLow).length],
+            ['low', 'Almost finished', active.filter(isLow).length],
           ].filter(([key, , count]) => count || key === 'all' || key === filter)}
         />
         <div className="min-h-0 flex-1 overflow-y-auto p-0.5 pb-4">
@@ -216,43 +269,8 @@ export function Billing() {
         </div>
       </section>
 
-      <aside className="flex w-[400px] shrink-0 flex-col border-l border-line">
-        <div className="space-y-3 border-b border-line p-4">
-          <div className="flex items-center gap-2">
-            <h2 className="mr-auto text-base font-bold">{bill.heldNo ? `Bill B-${bill.heldNo}` : 'Current bill'}</h2>
-            <Button variant="outline" size="sm" disabled={!canPay || holding} onClick={() => hold()}>
-              <Clock size={15} aria-hidden />
-              Hold
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!lines.length || holding}
-              onClick={() => {
-                if (bill.heldNo) toast(`Bill B-${bill.heldNo} is still on hold, as it was before.`);
-                reset();
-                search.current.focus();
-              }}
-            >
-              <Trash2 size={15} aria-hidden />
-              Clear
-            </Button>
-          </div>
-          <Select
-            ref={customerSelect}
-            aria-label="Customer (F8)"
-            value={bill.customerId ?? ''}
-            onChange={(e) => change({ customerId: Number(e.target.value) || null })}
-          >
-            <option value="">Walk-in customer (F8)</option>
-            {customers.data?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.phone ? `${c.name}, ${c.phone}` : c.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-
+      <aside className="flex w-[400px] shrink-0 xl:w-[440px] flex-col border-l border-line">
+        <h2 className="sr-only">Current bill</h2>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {!lines.length && last && (
             <div role="status" className="m-4 rounded-lg bg-good-tint p-4 text-good">
@@ -264,26 +282,30 @@ export function Billing() {
                 </>
               )}
               {last.method === 'CREDIT' && <p className="mt-1">{rs(cents(last.creditAmount))} on credit</p>}
-              <Button variant="outline" size="sm" className="mt-3 text-ink" onClick={() => printReceipt(last)}>
-                Print receipt
+              <Button variant="outline" size="sm" className="mt-3 text-ink" onClick={() => setPopup(true)}>
+                See the bill
               </Button>
             </div>
           )}
           {!lines.length && !last && <p className="grid h-full place-items-center p-4 text-center text-muted">Scan or choose an item to start</p>}
           <ul>
             {lines.map((line) => (
-              <li key={line.key} className="flex items-center border-b border-line pr-2 hover:bg-sunken">
-                <button type="button" onClick={() => setEditing({ item: line.item, line })} className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left">
+              <li
+                key={line.key}
+                ref={line.key === recent ? recentLine : null}
+                className={cn('flex items-center border-b border-line pr-2', line.key === recent ? 'bg-primary-tint' : 'hover:bg-sunken')}
+              >
+                <button type="button" onClick={() => setEditing({ item: line.item, line })} className="flex min-w-0 flex-1 items-center gap-3 py-1.5 pl-4 text-left">
                   <ItemPhoto item={line.item} className="size-10 shrink-0 rounded-md" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{line.item.name}</span>
-                    <span className="block text-[13px] text-muted">
+                    <span className="block text-base leading-5 font-bold">{line.item.name}</span>
+                    <span className="block text-sm">
                       {lineQuantity(line.qty, line.item.unit)} x {amount(line.price)}
                     </span>
                     {line.changedPrice && <Badge tone="blue">Price changed</Badge>}{' '}
                     {grams(line.item.stockQty) < line.qty && <Badge tone="amber">Stock below zero</Badge>}
                   </span>
-                  <span className="font-semibold tabular-nums">{amount(line.total)}</span>
+                  <span className="text-lg font-bold tabular-nums">{amount(line.total)}</span>
                 </button>
                 <button
                   type="button"
@@ -301,49 +323,38 @@ export function Billing() {
           </ul>
         </div>
 
-        <div className="space-y-2 border-t border-line p-4">
-          <p className="flex justify-between text-[13px]">
+        <div className="space-y-2 border-t border-line px-4 py-3">
+          <div className="flex items-center justify-between text-[13px]">
             <span>
-              Subtotal, {lines.length} {lines.length === 1 ? 'item' : 'items'}
+              {bill.heldNo && <b>Bill B-{bill.heldNo}, </b>}
+              {lines.length} {lines.length === 1 ? 'item' : 'items'}
+              {priced.discount > 0 && `, ${rs(priced.subtotal)}`}
             </span>
-            <span className="tabular-nums">{rs(priced.subtotal)}</span>
-          </p>
-          <label className="flex items-center justify-between text-[13px]">
-            Discount (Rs.)
-            <NumberInput
-              value={bill.discount}
-              placeholder="0.00"
-              onChange={(e) => change({ discount: e.target.value })}
-              aria-invalid={badDiscount}
-              className={cn('h-8 w-28', badDiscount && 'border-danger')}
-            />
-          </label>
+            <label className="flex items-center gap-2">
+              Discount (Rs.)
+              <NumberInput
+                value={bill.discount}
+                placeholder="0.00"
+                onChange={(e) => change({ discount: e.target.value })}
+                aria-invalid={badDiscount}
+                className={cn('h-8 w-24', badDiscount && 'border-danger')}
+              />
+            </label>
+          </div>
           {badDiscount && (
             <p role="alert" className="text-right text-[13px] text-danger">
               Check the discount.
             </p>
           )}
-          {priced.rounding !== 0 && !badDiscount && (
-            <p className="flex justify-between text-[13px]">
-              <span>Rounding</span>
-              <span className="tabular-nums">{rs(priced.rounding)}</span>
-            </p>
-          )}
-          <p className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary-tint px-4 py-3 font-semibold text-primary">
-            Total <span className="text-2xl font-bold tabular-nums">{rs(badDiscount ? priced.subtotal : priced.total)}</span>
+          <p className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary-tint px-4 py-2 font-semibold text-primary">
+            <span>
+              Total
+              {priced.rounding !== 0 && !badDiscount && <span className="block text-xs font-normal">Rounding {amount(priced.rounding)}</span>}
+            </span>
+            <span className="text-3xl font-bold tabular-nums">{rs(badDiscount ? priced.subtotal : priced.total)}</span>
           </p>
-          <Segmented
-            label="Paid by"
-            value={method}
-            onChange={setMethod}
-            options={[
-              ['CASH', 'Cash'],
-              ['CARD', 'Card'],
-              ['CREDIT', 'Credit'],
-            ]}
-          />
           <Button size="lg" className="w-full" disabled={!canPay} onClick={() => setPaying(true)}>
-            Pay {canPay && rs(priced.total)} (F9)
+            Pay (F9)
           </Button>
         </div>
       </aside>
@@ -357,13 +368,13 @@ export function Billing() {
           returnFocus={focusSearch}
         />
       )}
+      {popup && last && <BillPopup bill={last} items={items.data ?? []} onClose={() => setPopup(false)} returnFocus={focusSearch} />}
       {movingCash && <CashMoveDialog onClose={() => setMovingCash(false)} onCloseAutoFocus={focusSearch} />}
       {paying && (
         <PayDialog
           bill={bill}
           priced={priced}
           customers={customers.data ?? []}
-          startWith={method}
           printByDefault={settings.data?.printAfterSale ?? true}
           onCustomer={(customerId) => change({ customerId })}
           onPaid={onPaid}

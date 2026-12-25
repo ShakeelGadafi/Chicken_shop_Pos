@@ -136,7 +136,12 @@ export const paySchema = z.object({
   expectedTotal: money,
   payment: z.discriminatedUnion('method', [
     z.object({ method: z.literal('CASH'), cashReceived: money }),
-    z.object({ method: z.literal('CARD') }),
+    z.object({
+      method: z.literal('CARD'),
+      cardType: z.enum(['VISA', 'MASTER', 'AMEX', 'OTHER'], 'Choose the card type'),
+      // Never the full card number.
+      cardLast4: z.string('Enter the last 4 numbers of the card').regex(/^\d{4}$/, 'Enter the last 4 numbers of the card'),
+    }),
     z.object({ method: z.literal('CREDIT'), paidNow: money }),
   ]),
 });
@@ -187,11 +192,13 @@ export const deliverySchema = z.object({
   supplierId: id,
   poId: id.nullable(),
   invoiceNo: optionalText(60),
-  receivedDate: date('delivery date'),
+  receivedDate: date('purchase date'),
+  // The whole delivery is paid while the driver waits: cash from the drawer, or bank. Null is pay later.
+  payNow: z.enum(['CASH', 'BANK']).nullable().default(null),
   // An item may be here twice, once for each expiry date.
   lines: z
     // `total` is what was paid, sent for cartons, whose price may not divide into whole cents.
-    .array(z.object({ itemId: id, qty: soldQuantity, cost: price, total: price.optional(), expiryDate: expiryDate.nullable() }))
+    .array(z.object({ itemId: id, qty: soldQuantity, cost: price, total: price.optional(), sellPrice: price.optional(), expiryDate: expiryDate.nullable() }))
     .min(1, 'Add an item first')
     .max(200),
 });
@@ -226,14 +233,7 @@ const balance = { amount: paidAmount, owedFrom: date('date it was owed from'), n
 export const editBalanceSchema = z.object(balance);
 export const openingBalanceSchema = z.object({ type: partyTypeSchema, partyId: id, ...balance });
 
-export const reconcileSchema = z.object({
-  items: z
-    .array(z.object({ itemId: id, stockQty: stockSeen, weighed: quantity }))
-    .min(1, 'Weigh the chicken first')
-    .max(200)
-    .refine((items) => new Set(items.map((i) => i.itemId)).size === items.length, 'An item is there twice'),
-  reason: optionalText(),
-});
+export const reconcileSchema = z.object({ itemId: id, stockQty: stockSeen, weighed: quantity, reason: optionalText() });
 export const cashMoveSchema = z
   .object({
     requestId: z.uuid(),
@@ -243,10 +243,14 @@ export const cashMoveSchema = z
     note: optionalText(),
   })
   .refine((m) => m.reason !== 'OTHER' || m.note, 'Write a note to say what it was for');
-export const cashCountSchema = z.object({
-  denominations: z.partialRecord(z.enum(DENOMINATIONS.map(String)), z.number().int('Enter whole numbers').min(0).max(100_000)),
-});
-export const closeDaySchema = z.object({ dayId: id, cashLeft: money, reason: optionalText() });
+/** Counted note by note, or `total` typed as one figure. */
+export const cashCountSchema = z
+  .object({
+    denominations: z.partialRecord(z.enum(DENOMINATIONS.map(String)), z.number().int('Enter whole numbers').min(0).max(100_000)).default({}),
+    total: money.optional(),
+  })
+  .refine((c) => c.total !== undefined || Object.keys(c.denominations).length, 'Enter the cash in the drawer.');
+export const closeDaySchema = z.object({ dayId: id, cashLeft: money, reason: optionalText(), weighLater: z.boolean().default(false) });
 export const backupDirSchema = z.object({ dir: optionalText() });
 export const reportRangeSchema = z
   .object({ from: date('first day'), to: date('last day') })

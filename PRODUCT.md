@@ -24,8 +24,8 @@ Same as the owner's CrediFlow app, plus three additions the owner asked for:
 A single-machine point of sale for a small chicken shop that also sells groceries. Billing and cashier work on one screen.
 
 It replaces guesswork about chicken stock with a simple day-end reconcile:
-- Parts are cut on the spot and may go below zero during the day.
-- At night staff weigh what is left, and the system works out whole chicken used, parts made and cutting loss.
+- Selling a part takes its weight off the main (skinless) chicken.
+- Once a day staff weigh all that is left, and what is missing is saved as wastage.
 
 Success means:
 - fast, mistake-free billing at the counter
@@ -35,7 +35,7 @@ Success means:
 ## Positioning
 
 Built around how a small chicken counter actually works:
-- Whole chicken is bought by kg and cut to order.
+- Chicken with skin and skinless are bought by kg. Parts are cut to order from skinless.
 - Sales are never blocked by stock.
 - Stock is put right once a day by weighing leftovers, not by entering every cut.
 - Owner control uses an on-the-spot owner PIN rather than separate logins.

@@ -4,8 +4,8 @@ import { printReport } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Cell, ListState, Row, Table } from '@/components/ui/table';
-import { difference, reportGroups } from '@/lib/dayEnd';
-import { amount, cents } from '@/lib/money';
+import { chickensOf, difference, reportGroups } from '@/lib/dayEnd';
+import { amount, cents, grams, quantity } from '@/lib/money';
 import { useDays } from '@/lib/queries';
 import { cn, formatDate } from '@/lib/utils';
 
@@ -16,7 +16,7 @@ export function PastDays() {
     <>
       <ListState query={days} empty="No closed days to show yet.">
         <Table
-          columns={[{ label: 'Day' }, { label: 'Sales', right: true }, { label: 'Cash counted', right: true }, { label: 'Difference', right: true }, { label: 'Cutting loss', right: true }, { label: 'Closed by' }]}
+          columns={[{ label: 'Day' }, { label: 'Sales', right: true }, { label: 'Cash counted', right: true }, { label: 'Difference', right: true }, { label: 'Wastage', right: true }, { label: 'Closed by' }]}
         >
           {days.data?.map(({ id, report: r }) => (
             <Row key={id} onOpen={() => setOpen(r)}>
@@ -32,7 +32,13 @@ export function PastDays() {
               <Cell right className={cn(cents(r.difference) < 0 && 'text-danger', cents(r.difference) > 0 && 'text-warn')}>
                 {difference(cents(r.difference))}
               </Cell>
-              <Cell right>{r.chicken?.lossPct && `${r.chicken.lossPct}%`}</Cell>
+              <Cell right>
+                {chickensOf(r).map((c) => (
+                  <span key={c.name} className="block whitespace-nowrap">
+                    {c.name}: {quantity(grams(c.loss), 'KG')}
+                  </span>
+                ))}
+              </Cell>
               <Cell>{r.closedBy}</Cell>
             </Row>
           ))}

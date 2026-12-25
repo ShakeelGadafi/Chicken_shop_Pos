@@ -10,8 +10,8 @@ const LABELS = {
   'stock.wastage': 'Record wastage',
   'stock.adjust': 'Correct the stock after a count',
   'stock.po': 'Make purchase orders',
-  'stock.grn': 'Receive goods',
-  'stock.grn_cancel': 'Cancel a delivery',
+  'stock.grn': 'Enter purchases',
+  'stock.grn_cancel': 'Cancel a purchase',
   'money.supplier_payment': 'Pay suppliers',
   'money.customer_payment': 'Take payments',
   'money.payment_cancel': 'Cancel a payment',
@@ -24,15 +24,15 @@ const LABELS = {
 const page = (key, label, hint, actions = []) => ({ key, label, hint, actions: actions.map((a) => [a, LABELS[a]]) });
 /** What the owner can give, and what can be done on each page. Settings is never here: it is for the owner only. */
 export const PAGES = [
-  page('home', 'Home', "Today's sales and what needs attention"),
-  page('billing', 'Billing', 'The selling screen', ['billing.sell', 'billing.credit', 'billing.discount', 'billing.over_limit', 'billing.change_price', 'money.cash_out']),
+  page('home', 'Home', "Today's sales and what to check"),
+  page('billing', 'Sell', 'The selling screen', ['billing.sell', 'billing.credit', 'billing.discount', 'billing.over_limit', 'billing.change_price', 'money.cash_out']),
   page('bills', 'Bills', 'Past, held and cancelled bills', ['billing.cancel']),
   page('items', 'Items', 'Items, daily prices, categories', ['master.items']),
   page('stock', 'Stock', 'What is in the shop', ['stock.wastage', 'stock.adjust']),
-  page('buying', 'Buying', 'Orders and deliveries', ['stock.po', 'stock.grn', 'stock.grn_cancel', 'master.items']),
-  page('suppliers', 'Suppliers', 'What we owe them', ['money.supplier_payment', 'money.payment_cancel', 'master.parties']),
-  page('customers', 'Customers', 'What they owe us', ['money.customer_payment', 'money.payment_cancel', 'master.parties']),
-  page('day-end', 'Day end', 'Weigh, count cash, close', ['stock.reconcile', 'money.cash_out', 'money.close_day']),
+  page('buying', 'Buy', 'Purchases and orders', ['stock.po', 'stock.grn', 'stock.grn_cancel', 'master.items']),
+  page('suppliers', 'Suppliers', 'What we have to pay them', ['money.supplier_payment', 'money.payment_cancel', 'master.parties']),
+  page('customers', 'Customers', 'What they have to pay us', ['money.customer_payment', 'money.payment_cancel', 'master.parties']),
+  page('day-end', 'Close shop', 'Weigh, count cash, close', ['stock.reconcile', 'money.cash_out', 'money.close_day']),
   page('reports', 'Reports', 'Also shows costs and profit on other pages'),
 ];
 const actionsOf = (keys) => PAGES.filter((p) => keys.includes(p.key)).flatMap((p) => p.actions.map(([a]) => a));

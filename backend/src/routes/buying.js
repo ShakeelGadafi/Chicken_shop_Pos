@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { cancelPaymentSchema, deliverySchema, orderSchema, reasonSchema, supplierPaymentSchema } from '../logic/schemas.js';
 import { AppError } from '../middleware/error.js';
 import { validate } from '../middleware/validate.js';
@@ -31,6 +31,14 @@ buying.delete('/purchase-orders/:id', async (req, res) => {
 
 buying.get('/deliveries', seesCosts, async (req, res) => res.json(await purchases.listDeliveries()));
 buying.post('/deliveries', validate(deliverySchema), async (req, res) => res.json(await purchases.receive(req)));
+// Not under /photos, which is open to anyone: a supplier's bill shows costs.
+buying.get('/deliveries/:id/photo', seesCosts, async (req, res) => {
+  res.type('jpeg').send(await purchases.readBillPhoto(Number(req.params.id)));
+});
+buying.put('/deliveries/:id/photo', seesCosts, express.raw({ type: 'image/jpeg', limit: '2mb' }), async (req, res) => {
+  await purchases.saveBillPhoto(req, Number(req.params.id));
+  res.sendStatus(204);
+});
 buying.post('/deliveries/:id/cancel', validate(reasonSchema), async (req, res) => {
   res.json(await purchases.cancelDelivery(req, Number(req.params.id)));
 });

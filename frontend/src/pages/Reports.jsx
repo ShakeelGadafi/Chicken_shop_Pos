@@ -96,7 +96,7 @@ function Sales({ data }) {
         </Total>
       </Table>
       <p className="px-4 py-3 text-[13px] text-muted">
-        Chicken parts sold today use their last known cost until the chicken is weighed. Cutting loss is already in the cost of the parts. Rent, wages and money taken out for ice or transport are not in the profit.
+        A chicken part costs the same per kg as the main chicken. What is lost in cutting is in Wastage once the chicken is weighed. Rent, wages and money taken out for ice or transport are not in the profit.
       </p>
     </>
   );
@@ -186,14 +186,15 @@ function Losses({ data }) {
   const sum = (key) => data.losses.reduce((n, l) => n + grams(l[key]), 0);
   return (
     <>
-      <Heading>Cutting loss</Heading>
+      <Heading>Chicken weighed each day</Heading>
       {data.losses.length ? (
-        <Table columns={[{ label: 'Day' }, right('Whole chicken used'), right('Parts made'), right('Loss'), right('Loss %'), right('Value')]}>
+        <Table columns={[{ label: 'Day' }, { label: 'Chicken' }, right('Sold'), right('Sold and lost'), right('Wastage'), right('Wastage %'), right('Value')]}>
           {data.losses.map((l, n) => (
             <Row key={n}>
               <Cell>{formatDate(l.date)}</Cell>
+              <Cell className="font-semibold">{l.name}</Cell>
+              <Cell right>{kg(grams(l.sold))}</Cell>
               <Cell right>{kg(grams(l.used))}</Cell>
-              <Cell right>{kg(grams(l.made))}</Cell>
               <Cell right className="font-semibold">
                 {kg(grams(l.loss))}
               </Cell>
@@ -203,8 +204,9 @@ function Losses({ data }) {
           ))}
           <Total>
             <Cell>Total</Cell>
+            <Cell />
+            <Cell right>{kg(sum('sold'))}</Cell>
             <Cell right>{kg(sum('used'))}</Cell>
-            <Cell right>{kg(sum('made'))}</Cell>
             <Cell right>{kg(sum('loss'))}</Cell>
             <Cell right>{percent(sum('loss'), sum('used'))}</Cell>
             <Cell right>{amount(total(data.losses, 'value'))}</Cell>
@@ -213,7 +215,7 @@ function Losses({ data }) {
       ) : (
         <None>The chicken was not weighed in these days.</None>
       )}
-      <Heading>Wastage</Heading>
+      <Heading>All wastage</Heading>
       {data.wastage.length ? (
         <Table columns={[{ label: 'Day' }, { label: 'Item' }, { label: 'Reason' }, right('Quantity'), right('Cost lost')]}>
           {data.wastage.map((w) => (
@@ -296,8 +298,8 @@ export function StockAndDebts() {
   };
   const debts = (people) => people.filter((p) => p.owed).sort((a, b) => b.owed - a.owed);
   const lists = [
-    ['Customers owe us', '/customers', debts(customers.map((c) => ({ id: c.id, name: c.name, state: { customerId: c.id }, ...owedBy(c.openBills) })))],
-    ['We owe suppliers', '/suppliers/bills', debts(suppliers.map((s) => ({ id: s.id, name: s.name, state: { supplierId: s.id }, ...owedBy(bills.filter((b) => b.supplierId === s.id)) })))],
+    ['Customers have to pay us', '/customers', debts(customers.map((c) => ({ id: c.id, name: c.name, state: { customerId: c.id }, ...owedBy(c.openBills) })))],
+    ['We have to pay suppliers', '/suppliers/bills', debts(suppliers.map((s) => ({ id: s.id, name: s.name, state: { supplierId: s.id }, ...owedBy(bills.filter((b) => b.supplierId === s.id)) })))],
   ];
   return (
     <div className="pb-6">
@@ -325,7 +327,7 @@ export function StockAndDebts() {
         <section key={title}>
           <Heading>{title}</Heading>
           {people.length ? (
-            <Table columns={[{ label: 'Name' }, right('Overdue'), right('Owed')]}>
+            <Table columns={[{ label: 'Name' }, right('Late'), right('To pay')]}>
               {people.map((p) => (
                 <Row key={p.id}>
                   <Cell>
@@ -348,7 +350,7 @@ export function StockAndDebts() {
               </Total>
             </Table>
           ) : (
-            <None>Nothing owed.</None>
+            <None>Nothing to pay.</None>
           )}
         </section>
       ))}

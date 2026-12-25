@@ -56,6 +56,13 @@ enum BillStatus {
   DISCARDED
 }
 
+enum CardType {
+  VISA
+  MASTER
+  AMEX
+  OTHER
+}
+
 enum BillMethod {
   CASH
   CARD
@@ -350,6 +357,9 @@ model Bill {
   rounding      Decimal       @default(0) @db.Decimal(12, 2)
   total         Decimal       @default(0) @db.Decimal(12, 2)
   method        BillMethod?
+  card_type     CardType?
+  // Only the last 4 digits. The full card number must never be kept.
+  card_last4    String?       @db.VarChar(4)
   cash_received Decimal?      @db.Decimal(12, 2)
   change_given  Decimal?      @db.Decimal(12, 2)
   paid_now      Decimal       @default(0) @db.Decimal(12, 2)
@@ -503,10 +513,18 @@ model Grn {
 
   lines GrnLine[]
   bill  SupplierBill?
+  photo GrnPhoto?
 
   @@index([supplier_id])
   @@index([po_id])
   @@index([day_id])
+}
+
+// The supplier's paper bill. Kept apart, so lists do not load the pictures.
+model GrnPhoto {
+  grn_id Int   @id
+  data   Bytes
+  grn    Grn   @relation(fields: [grn_id], references: [id])
 }
 
 model GrnLine {
@@ -607,6 +625,7 @@ model CashMove {
 model Reconcile {
   id              Int       @id @default(autoincrement())
   day_id          Int
+  // Sold and lost since the last weighing, and what of it was sold (whole or as parts)
   whole_used      Decimal   @db.Decimal(12, 3)
   parts_made      Decimal   @db.Decimal(12, 3)
   loss_kg         Decimal   @db.Decimal(12, 3)

@@ -5,7 +5,7 @@ import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
 import { lockOpenDay } from './day.service.js';
-import { canSeeCost } from './item.service.js';
+import { canSeeCost, mainChicken } from './item.service.js';
 
 const { Decimal } = Prisma;
 const TX = { timeout: 30_000, maxWait: 10_000 };
@@ -74,14 +74,25 @@ export const checkWhole = (item, qtys) => {
   }
 };
 
+/** Refused for a chicken part, unless no main chicken is chosen. */
+export const checkOwnStock = async (tx, item) => {
+  if (item.chicken_role === 'PART' && (await mainChicken(tx))) {
+    throw new AppError(409, 'NO_OWN_STOCK', `${item.name} is cut from the main chicken and has no stock of its own. Enter the main chicken instead.`);
+  }
+};
+
 export const recordWastage = (req) =>
   prisma.$transaction(async (tx) => {
     const { itemId, qty, stockQty, expiryDate, reason, note } = req.body;
     const openDay = await lockOpenDay(tx);
-    const item = await findItem(tx, itemId, stockQty);
+    // A bad part is taken off the main chicken it was cut from.
+    const part = await tx.item.findFirst({ where: { id: itemId, chicken_role: 'PART' } });
+    const main = part && (await mainChicken(tx));
+    const item = await findItem(tx, main?.id ?? itemId, stockQty);
+    const name = part?.name ?? item.name;
     checkWhole(item, [qty]);
 
-    const batches = await batchesOf(tx, itemId);
+    const batches = await batchesOf(tx, item.id);
     let from = batches;
     if (expiryDate !== undefined) {
       from = batches.filter((b) => day(b.expiry_date) === expiryDate);
@@ -93,10 +104,10 @@ export const recordWastage = (req) =>
       if (expiryDate && !from.length) throw new AppError(409, 'BATCH_SHORT', `No ${item.name} has this date.`);
     }
 
-    const summary = `Wastage: ${item.name} ${quantityText(qty, item.unit)}, ${reason.toLowerCase()}${note && ` (${note})`}`;
+    const summary = `Wastage: ${name} ${quantityText(qty, item.unit)}, ${reason.toLowerCase()}${note && ` (${note})`}`;
     const allowedBy = await authorize(req, [{ action: 'stock.wastage', summary }], tx);
-    await move(tx, itemId, minus(takeFrom(from, qty)), {
-      type: 'WASTAGE', reason, note: note || null, unit_cost: item.cost_price, day_id: openDay.id, user_id: req.user.id,
+    await move(tx, item.id, minus(takeFrom(from, qty)), {
+      type: 'WASTAGE', reason, note: [main && name, note].filter(Boolean).join(', ') || null, unit_cost: item.cost_price, day_id: openDay.id, user_id: req.user.id,
     });
     await logActivity({ userId: req.user.id, action: 'wastage', summary, allowedBy }, tx);
   }, TX);
@@ -129,6 +140,7 @@ export const saveCount = (req) =>
     const work = [];
     for (const row of items) {
       const item = await findItem(tx, row.itemId, row.stockQty);
+      await checkOwnStock(tx, item);
       checkWhole(item, [row.counted, ...(row.dates ?? []).map((d) => d.qty)]);
       work.push({ ...row, item, counted: new Decimal(row.counted) });
     }

@@ -1,19 +1,23 @@
-import { X } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Camera, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ItemDialog } from '@/components/ItemDialog';
+import { sendBillPhoto, TakePhoto } from '@/components/BillPhoto';
+import { ItemDialog, kindOf } from '@/components/ItemDialog';
+import { ItemPhoto } from '@/components/ItemPhoto';
 import { ItemPicker } from '@/components/ItemPicker';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Field, NumberInput, Select } from '@/components/ui/form';
+import { Field, NumberInput, Segmented, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { cartonCost, emptyDelivery, inUnits, plainQty, readDelivery, todayText, writeDelivery } from '@/lib/buying';
 import { amount, cents, centsText, grams, gramsText, lineCents, quantity, rs } from '@/lib/money';
-import { problem, useBuyingRefresh, useItems, useSave, useSupplierBills, useSuppliers } from '@/lib/queries';
+import { problem, useBuyingRefresh, useCategories, useItems, useSave, useSupplierBills, useSuppliers } from '@/lib/queries';
 import { cn, formatDate } from '@/lib/utils';
+import { SupplierDialog } from '@/pages/Suppliers';
 
 const payBy = (date, days) => {
   const due = new Date(date);
@@ -29,31 +33,38 @@ const Fact = ({ label, value, strong }) => (
 
 export function NewDelivery() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const items = useItems();
+  const categories = useCategories();
   const suppliers = useSuppliers();
   const bills = useSupplierBills();
   const refresh = useBuyingRefresh();
   const [form, setForm] = useState(readDelivery);
   const [adding, setAdding] = useState(null); // what is known of an item that is not in the shop yet
+  const [open, setOpen] = useState(null); // 'supplier' or 'photo'
 
   const byId = new Map(items.data?.map((i) => [i.id, i]));
   const supplier = suppliers.data?.find((s) => s.id === Number(form.supplierId));
   const fromPo = form.poId !== null;
+  const buyable = (items.data ?? []).filter((i) => i.isActive && i.chickenRole !== 'PART');
+  const isChicken = (item) => kindOf(item, categories.data ?? []) === 'CHICKEN';
+  const sellOf = (l) => l.sellPrice ?? byId.get(l.itemId)?.sellPrice;
   const lineTotal = (l) => lineCents(cents(l.cost) ?? 0, grams(l.qty) ?? 0);
   const total = form.lines.reduce((sum, l) => sum + lineTotal(l), 0);
 
   const { save, busy, error, setError } = useSave(async () => {
     if (!form.supplierId) throw problem('Choose the supplier.');
-    if (!form.receivedDate) throw problem('Enter the delivery date.');
+    if (!form.receivedDate) throw problem('Enter the purchase date.');
     // An ordered item left empty did not come. An item added by hand must be filled in.
     const lines = form.lines.filter((l) => l.qty.trim() || l.ordered === undefined);
-    if (!lines.length) throw problem('Add what was delivered.');
+    if (!lines.length) throw problem('Press what came first, like chicken.');
     for (const l of lines) {
       const item = byId.get(l.itemId);
       if (!(grams(l.qty) > 0)) throw problem(`Enter how much ${item?.name} came. If none came, ${l.ordered === undefined ? 'remove it' : 'leave it empty'}.`);
       if (!(cents(l.cost) > 0)) throw problem(`Enter the cost of ${item?.name}.`);
       if (!(inUnits(l, item)[1] > 0)) throw problem(`Check the carton cost of ${item.name}.`);
       if (item?.trackExpiry && !l.expiryDate) throw problem(`Enter the expiry date of ${item.name}.`);
+      if (l.sellPrice !== undefined && !(cents(l.sellPrice) > 0)) throw problem(`Enter the selling price of ${item?.name}.`);
     }
     try {
       const { data } = await api.post('/deliveries', {
@@ -62,16 +73,22 @@ export function NewDelivery() {
         poId: form.poId,
         invoiceNo: form.invoiceNo,
         receivedDate: form.receivedDate,
+        payNow: form.payNow || null,
         lines: lines.map((l) => ({
           itemId: l.itemId,
           qty: gramsText(inUnits(l, byId.get(l.itemId))[0]),
           cost: centsText(inUnits(l, byId.get(l.itemId))[1]),
           total: l.cartons ? centsText(lineTotal(l)) : undefined,
+          sellPrice: l.sellPrice === undefined ? undefined : centsText(cents(l.sellPrice)),
           expiryDate: (byId.get(l.itemId)?.trackExpiry && l.expiryDate) || null,
         })),
       });
       writeDelivery(emptyDelivery());
-      toast.success(`GRN-${data.grnNo} saved and added to stock`);
+      toast.success(`Purchase ${data.grnNo} saved and added to stock`);
+      // The goods are in by now, so a photo that fails must not look like a failed delivery.
+      if (form.photo) {
+        await sendBillPhoto(data.id, form.photo).catch(() => toast.error('The purchase is saved, but the bill photo is not. Add the photo again.', { duration: 15_000 }));
+      }
       refresh();
       navigate('/buying/deliveries', { state: { id: data.id } });
     } catch (err) {
@@ -86,6 +103,7 @@ export function NewDelivery() {
     setForm(next);
     setError('');
   };
+  const changePrice = (itemId, sellPrice) => change({ lines: form.lines.map((l) => (l.itemId === itemId ? { ...l, sellPrice } : l)) });
   const changeLine = (key, update) => change({ lines: form.lines.map((l) => (l.key === key ? { ...l, ...update } : l)) });
 
   const addLine = (i) => {
@@ -93,7 +111,7 @@ export function NewDelivery() {
     const cartons = same ? Boolean(same.cartons) : Boolean(i.cartonQty);
     const unitCost = cents(i.costPrice) || 0;
     const usual = unitCost > 0 ? centsText(cartons ? cartonCost(unitCost, i.cartonQty) : unitCost) : '';
-    change({ supplierId: form.supplierId || String(i.supplierId ?? ''), lines: [...form.lines, { key: crypto.randomUUID(), itemId: i.id, qty: '', cost: same?.cost ?? usual, cartons, expiryDate: '' }] });
+    change({ supplierId: form.supplierId || String(i.supplierId ?? ''), lines: [...form.lines, { key: crypto.randomUUID(), itemId: i.id, qty: '', cost: same?.cost ?? usual, cartons, expiryDate: '', sellPrice: same?.sellPrice }] });
   };
   /** Cartons or single units: what was typed is worked out again. */
   const switchTo = (l, item, cartons) => {
@@ -111,7 +129,7 @@ export function NewDelivery() {
   // The same ordered item may be on two lines, one for each expiry date.
   const cameOf = (itemId) => form.lines.filter((l) => l.itemId === itemId).reduce((sum, l) => sum + inUnits(l, byId.get(itemId) ?? {})[0], 0);
   const short = form.lines.filter((l) => l.ordered !== undefined && cameOf(l.itemId) < l.ordered);
-  const dear = form.lines.filter((l) => byId.has(l.itemId) && inUnits(l, byId.get(l.itemId))[1] >= cents(byId.get(l.itemId).sellPrice));
+  const dear = form.lines.filter((l) => byId.has(l.itemId) && inUnits(l, byId.get(l.itemId))[1] >= cents(sellOf(l)));
   const owed = (bills.data ?? []).filter((b) => b.supplierId === supplier?.id).reduce((sum, b) => sum + cents(b.left), 0);
 
   return (
@@ -125,39 +143,46 @@ export function NewDelivery() {
       >
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="space-y-3 border-b border-line p-4">
-            <h2 className="flex items-center gap-2 text-base font-bold">
-              New delivery {fromPo && <Badge tone="blue">From PO-{form.poNo}</Badge>}
-            </h2>
-            <div className="grid grid-cols-3 gap-3">
-              <Field label="Supplier">
-                <Select value={form.supplierId} disabled={fromPo} onChange={(e) => change({ supplierId: e.target.value })}>
-                  <option value="">Choose a supplier</option>
-                  {suppliers.data
-                    ?.filter((s) => s.isActive || s.id === supplier?.id)
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                </Select>
-              </Field>
-              <Field label="Supplier invoice no">
+            {fromPo && <Badge tone="blue">From Order {form.poNo}</Badge>}
+            <div className="grid grid-cols-[1.7fr_1fr_1fr] gap-3">
+              <div className="flex items-end gap-2">
+                <Field label="Supplier" className="min-w-0 flex-1">
+                  <Select value={form.supplierId} disabled={fromPo} onChange={(e) => change({ supplierId: e.target.value })}>
+                    <option value="">Choose a supplier</option>
+                    {suppliers.data
+                      ?.filter((s) => s.isActive || s.id === supplier?.id)
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+                {!fromPo && (
+                  <Button variant="outline" aria-label="Add a new supplier" title="Add a new supplier" className="shrink-0 px-3" onClick={() => setOpen('supplier')}>
+                    <Plus size={16} aria-hidden /> New
+                  </Button>
+                )}
+              </div>
+              <Field label="Bill number">
                 <Input value={form.invoiceNo} maxLength={60} autoComplete="off" onChange={(e) => change({ invoiceNo: e.target.value })} />
               </Field>
-              <Field label="Delivery date">
+              <Field label="Date">
                 <Input type="date" max={todayText()} value={form.receivedDate} onChange={(e) => change({ receivedDate: e.target.value })} />
               </Field>
             </div>
-            {items.data && (
-              <ItemPicker
-                items={items.data.filter((i) => i.isActive)}
-                onPick={addLine}
-                onNew={setAdding}
-              />
-            )}
+            <div className="flex flex-wrap gap-2">
+              {buyable.filter(isChicken).map((i) => (
+                <button key={i.id} type="button" onClick={() => addLine(i)} className="flex h-14 items-center gap-3 rounded-lg border border-line pr-4 pl-2 font-semibold hover:border-primary hover:bg-primary-tint">
+                  <ItemPhoto item={i} className="size-10 rounded" iconSize={22} />
+                  {i.name}
+                </button>
+              ))}
+            </div>
+            {items.data && <ItemPicker items={buyable} onPick={addLine} onNew={setAdding} />}
           </div>
           <div className="min-h-0 flex-1 overflow-auto">
-            {!form.lines.length && <p className="p-4 text-muted">Add what was delivered. For two expiry dates of one item, add the item twice.</p>}
+            {!form.lines.length && <p className="p-4 text-muted">Press the chicken that came, or find another item above. For two expiry dates of one item, add the item twice.</p>}
             {form.lines.length > 0 && items.data && (
               <table className="w-full text-left">
                 <thead className="sticky top-0 bg-sunken text-[13px] text-muted">
@@ -166,6 +191,7 @@ export function NewDelivery() {
                     {fromPo && <th className="px-1.5 py-2 text-right font-medium">Ordered</th>}
                     <th className="px-1.5 py-2 text-right font-medium">Came</th>
                     <th className="px-1.5 py-2 text-right font-medium">Cost (Rs.)</th>
+                    <th className="px-1.5 py-2 text-right font-medium">Sell at (Rs.)</th>
                     <th className="px-1.5 py-2 font-medium">Expiry date</th>
                     <th className="px-1.5 py-2 text-right font-medium">Total</th>
                     <th />
@@ -203,6 +229,12 @@ export function NewDelivery() {
                           <NumberInput aria-label={`Cost of ${item?.name}`} value={l.cost} onChange={(e) => changeLine(l.key, { cost: e.target.value })} className="h-9 min-w-20 px-2" />
                         </td>
                         <td className="px-1.5 py-2">
+                          {/* Chicken has its price on the daily prices page. */}
+                          {item && !isChicken(item) && (
+                            <NumberInput aria-label={`Selling price of ${item.name}`} value={sellOf(l)} onChange={(e) => changePrice(l.itemId, e.target.value)} className="h-9 min-w-20 px-2" />
+                          )}
+                        </td>
+                        <td className="px-1.5 py-2">
                           {item?.trackExpiry && (
                             <Input type="date" aria-label={`Expiry date of ${item.name}`} min={form.receivedDate} value={l.expiryDate} onChange={(e) => changeLine(l.key, { expiryDate: e.target.value })} className="h-9 w-34 px-2" />
                           )}
@@ -223,23 +255,35 @@ export function NewDelivery() {
         </section>
         <aside className="flex w-[264px] shrink-0 flex-col border-l border-line">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+            {form.photo ? (
+              <div className="space-y-2">
+                <img src={form.photo} alt="The supplier's bill" className="max-h-40 w-full rounded-lg border border-line object-contain" />
+                <Button variant="outline" className="w-full" onClick={() => setOpen('photo')}>
+                  Take the photo again
+                </Button>
+              </div>
+            ) : (
+              <Button variant="outline" size="lg" className="w-full" onClick={() => setOpen('photo')}>
+                <Camera size={18} aria-hidden /> Photo of the bill
+              </Button>
+            )}
             <h3 className="font-bold">Check before saving</h3>
             {short.map((l) => (
               <p key={l.key} className="rounded-lg bg-warn-tint p-3 text-[13px] text-warn">
-                {byId.get(l.itemId)?.name}: {quantity(l.ordered - cameOf(l.itemId), byId.get(l.itemId)?.unit)} short. PO-{form.poNo} stays open.
+                {byId.get(l.itemId)?.name}: {quantity(l.ordered - cameOf(l.itemId), byId.get(l.itemId)?.unit)} short. Order {form.poNo} stays open.
               </p>
             ))}
             {dear.map((l) => (
               <p key={l.key} className="rounded-lg bg-warn-tint p-3 text-[13px] text-warn">
-                {byId.get(l.itemId).name} costs as much as its selling price (Rs. {amount(cents(byId.get(l.itemId).sellPrice))}) or more.
+                {byId.get(l.itemId).name} costs as much as its selling price (Rs. {amount(cents(sellOf(l)))}) or more.
               </p>
             ))}
             {supplier && (
               <div>
-                <Fact label="Owed before" value={rs(owed)} />
-                <Fact label="This delivery" value={rs(total)} />
-                <Fact strong label="Owed after" value={rs(owed + total)} />
-                {form.receivedDate && <Fact label="Pay by" value={formatDate(payBy(form.receivedDate, supplier.creditDays))} />}
+                <Fact label="To pay before" value={rs(owed)} />
+                <Fact label="This purchase" value={rs(total)} />
+                <Fact strong label="To pay after" value={rs(owed + (form.payNow ? 0 : total))} />
+                {form.receivedDate && !form.payNow && <Fact label="Pay by" value={formatDate(payBy(form.receivedDate, supplier.creditDays))} />}
               </div>
             )}
           </div>
@@ -247,6 +291,18 @@ export function NewDelivery() {
             <p className="flex items-baseline justify-between font-semibold">
               Total <span className="text-xl font-bold tabular-nums">{rs(total)}</span>
             </p>
+            <p className="text-[13px] font-medium">Pay the supplier</p>
+            <Segmented
+              label="How the supplier is paid"
+              value={form.payNow ?? ''}
+              onChange={(payNow) => change({ payNow })}
+              options={[
+                ['', 'Later'],
+                ['CASH', 'Cash'],
+                ['BANK', 'Bank'],
+              ]}
+            />
+            {form.payNow === 'CASH' && <p className="text-xs text-muted">Take {rs(total)} from the drawer.</p>}
             <FormError>{error}</FormError>
             <Button type="submit" size="lg" className="w-full" disabled={busy || !form.lines.length || !items.data}>
               Save, add to stock
@@ -258,6 +314,25 @@ export function NewDelivery() {
         </aside>
       </form>
       {/* Outside the form above, or saving the item would also save the delivery. */}
+      {open === 'supplier' && (
+        <SupplierDialog
+          onClose={() => setOpen(null)}
+          onSaved={async (saved) => {
+            await queryClient.invalidateQueries({ queryKey: ['suppliers'] });
+            change({ supplierId: String(saved.id) });
+            setOpen(null);
+          }}
+        />
+      )}
+      {open === 'photo' && (
+        <TakePhoto
+          onClose={() => setOpen(null)}
+          onPhoto={(photo) => {
+            change({ photo });
+            setOpen(null);
+          }}
+        />
+      )}
       {adding && (
         <ItemDialog
           start={{ ...adding, supplierId: form.supplierId }}

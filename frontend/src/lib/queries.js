@@ -47,7 +47,7 @@ export const useStockRefresh = () => useRefresh(STOCK);
 /** After the chicken was weighed. */
 export const useReconcileRefresh = () => useRefresh([...STOCK, 'reconcile']);
 /** After an order, a delivery or a supplier payment was saved or cancelled. */
-export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'supplier-bills', 'supplier-payments']);
+export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'bill-photo', 'supplier-bills', 'supplier-payments']);
 /** After a payment or an opening balance was saved or cancelled. */
 export const useBalancesRefresh = () =>
   useRefresh(['customers', 'customer-payments', 'statement', 'opening-balances', 'deliveries', 'supplier-bills', 'supplier-payments']);

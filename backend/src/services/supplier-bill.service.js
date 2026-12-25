@@ -59,7 +59,7 @@ const toPayment = (p) => ({
 export const listPayments = async () =>
   (await prisma.supplierPayment.findMany({ orderBy: { id: 'desc' }, take: 500, include })).map(toPayment);
 
-const METHOD = { CASH: 'in cash', BANK: 'by bank transfer', CHEQUE: 'by cheque' };
+export const METHOD = { CASH: 'in cash', BANK: 'by bank transfer', CHEQUE: 'by cheque' };
 const setPaid = (tx, bill, paid) =>
   tx.supplierBill.update({ where: { id: bill.id }, data: { paid_amount: paid, status: paidStatus(bill.amount, paid) } });
 

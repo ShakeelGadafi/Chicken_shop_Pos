@@ -25,11 +25,11 @@ const STATUS = {
 function DeleteDialog({ order, onDeleted, onClose }) {
   const { save, busy, error } = useSave(async () => {
     await api.delete(`/purchase-orders/${order.id}`);
-    toast.success(`PO-${order.poNo} deleted`);
+    toast.success(`Order ${order.poNo} deleted`);
     await onDeleted();
   });
   return (
-    <Modal title={`Delete PO-${order.poNo}?`} description={`${order.supplier.name}, ${rs(orderTotal(order))}. It stays in the history.`} busy={busy} onClose={onClose} className="w-[420px]">
+    <Modal title={`Delete Order ${order.poNo}?`} description={`${order.supplier.name}, ${rs(orderTotal(order))}. It stays in the history.`} busy={busy} onClose={onClose} className="w-[420px]">
       <FormError>{error}</FormError>
       <div className="flex gap-2">
         <Button variant="outline" size="lg" className="w-28" onClick={onClose} disabled={busy}>
@@ -46,16 +46,16 @@ function DeleteDialog({ order, onDeleted, onClose }) {
 function OrderPanel({ order, items, onEdit, onDelete }) {
   const navigate = useNavigate();
   const receive = () => {
-    if (readDelivery().lines.length) return toast.error('There is an unfinished delivery on the New delivery tab. Save or clear it first.');
+    if (readDelivery().lines.length) return toast.error('There is an unfinished purchase on the New purchase tab. Save or clear it first.');
     writeDelivery(fromOrder(order, items));
-    navigate('/buying/new-delivery');
+    navigate('/buying');
   };
   return (
     <aside className="flex w-[360px] shrink-0 flex-col border-l border-line">
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold">PO-{order.poNo}</h2>
+            <h2 className="text-base font-bold">Order {order.poNo}</h2>
             <p className="text-[13px] text-muted">
               {order.supplier.name}
               <br />
@@ -90,7 +90,7 @@ function OrderPanel({ order, items, onEdit, onDelete }) {
         <p className="flex justify-between font-bold">
           Estimated total <span className="tabular-nums">{rs(orderTotal(order))}</span>
         </p>
-        {order.grnNos.length > 0 && <p className="mt-2 text-[13px] text-muted">Received on {order.grnNos.map((n) => `GRN-${n}`).join(', ')}</p>}
+        {order.grnNos.length > 0 && <p className="mt-2 text-[13px] text-muted">Received on {order.grnNos.map((n) => `Purchase ${n}`).join(', ')}</p>}
       </div>
       <footer className="space-y-2 border-t border-line p-4">
         <div className="flex gap-2">
@@ -152,13 +152,13 @@ export function Orders() {
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
-          <ListState query={orders} isEmpty={!shown.length} empty={all.length ? 'No order matches.' : 'No purchase orders yet. You can also receive goods without one, on the New delivery tab.'}>
-            <Table columns={[{ label: 'PO' }, { label: 'Supplier' }, { label: 'Expected' }, { label: 'Estimated', right: true }, { label: 'Status' }]}>
+          <ListState query={orders} isEmpty={!shown.length} empty={all.length ? 'No order matches.' : 'No purchase orders yet. You can also receive goods without one, on the New purchase tab.'}>
+            <Table columns={[{ label: 'PO' }, { label: 'Supplier' }, { label: 'Expected' }, { label: 'About Rs.', right: true }, { label: 'Status' }]}>
               {shown.map((o) => (
                 <Row key={o.id} selected={o.id === selected?.id} onOpen={() => setSelectedId(o.id)}>
                   <Cell>
                     <button type="button" className="font-mono text-[13px] whitespace-nowrap">
-                      PO-{o.poNo}
+                      Order {o.poNo}
                     </button>
                   </Cell>
                   <Cell>{o.supplier.name}</Cell>

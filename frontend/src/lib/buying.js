@@ -32,7 +32,7 @@ export const dueBadge = (bill) => {
 };
 
 /** A supplier's bill, a credit bill, or money owed from before this system. */
-export const billName = (b) => (b.grnNo ? `GRN-${b.grnNo}` : b.billNo ? `B-${b.billNo}` : 'Opening balance');
+export const billName = (b) => (b.grnNo ? `Purchase ${b.grnNo}` : b.billNo ? `B-${b.billNo}` : 'Old debt');
 
 /** Oldest bill first, the same as the backend does it. */
 export const splitPayment = (bills, amount) => {
@@ -53,7 +53,9 @@ export const emptyDelivery = () => ({
   poNo: null,
   invoiceNo: '',
   receivedDate: todayText(),
-  lines: [], // { key, itemId, qty, cost, cartons (qty and cost are per carton), expiryDate, ordered (thousandths, only from an order) }
+  payNow: '', // CASH, BANK, or empty for later
+  photo: null, // of the supplier's bill, as a data URL
+  lines: [], // { key, itemId, qty, cost, cartons (qty and cost are per carton), expiryDate, sellPrice (only once changed), ordered (thousandths, only from an order) }
 });
 export const readDelivery = () => {
   try {
@@ -62,7 +64,13 @@ export const readDelivery = () => {
     return emptyDelivery();
   }
 };
-export const writeDelivery = (delivery) => sessionStorage.setItem(KEY, JSON.stringify(delivery));
+export const writeDelivery = (delivery) => {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(delivery));
+  } catch {
+    sessionStorage.setItem(KEY, JSON.stringify({ ...delivery, photo: null })); // no room for the photo; the typing matters more
+  }
+};
 
 export const fromOrder = (order, items) => ({
   ...emptyDelivery(),

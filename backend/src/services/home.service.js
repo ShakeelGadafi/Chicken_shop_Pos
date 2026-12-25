@@ -7,6 +7,7 @@ import { quantityText } from '../logic/stock.js';
 import { backupState } from './backup.service.js';
 import { currentDay } from './day.service.js';
 import { listCustomers } from './party.service.js';
+import { dayWeights, weighingState } from './reconcile.service.js';
 import { listBatches } from './stock.service.js';
 import { listOpenBills } from './supplier-bill.service.js';
 
@@ -27,10 +28,12 @@ const isLate = (b) => daysLeft(b.dueDate) < 0;
 const soonest = (bills) => Math.min(...bills.map((b) => daysLeft(b.dueDate)));
 
 const dayNotices = async () => {
-  const { notClosed } = await currentDay();
-  return notClosed
-    ? [{ id: 'day', tone: 'red', title: 'An earlier day was not closed', detail: 'Close it on the Day end page', to: '/day-end/close' }]
-    : [];
+  const { day, notClosed } = await currentDay();
+  const notWeighed = day ? (await weighingState(prisma, day.id)).filter((c) => !c.done && !c.mayWait) : [];
+  return [
+    notClosed && { id: 'day', tone: 'red', title: 'The last day was not closed', detail: 'Press here to close it', to: '/day-end/close' },
+    notWeighed.length && { id: 'weigh', tone: 'red', title: 'Weigh the chicken now', detail: `Not weighed last time: ${notWeighed.map((c) => c.name).join(', ')}`, to: '/day-end' },
+  ].filter(Boolean);
 };
 
 const priceNotices = async () => {
@@ -42,15 +45,15 @@ const priceNotices = async () => {
   // After midnight the open day still sells at its own prices.
   const today = day?.business_date ?? new Date(businessDate());
   return chicken && !(settings?.prices_checked_on >= today)
-    ? [{ id: 'prices', tone: 'red', title: "Today's chicken prices are not set", detail: 'Still selling at the last prices. Change them, or confirm they are right', to: '/items/prices' }]
+    ? [{ id: 'prices', tone: 'red', title: "Check today's chicken prices", detail: 'You are still selling at the old prices', to: '/items/prices' }]
     : [];
 };
 
 const backupNotices = async () => {
   const { available, dir, lastError } = await backupState();
   const to = '/settings/backup';
-  if (lastError) return [{ id: 'backup', tone: 'red', title: 'The last backup did not work', detail: lastError, to }];
-  if (available && !dir) return [{ id: 'backup', tone: 'amber', title: 'No backups are being made', detail: 'Choose a folder on a USB drive', to }];
+  if (lastError) return [{ id: 'backup', tone: 'red', title: 'The backup did not work', detail: lastError, to }];
+  if (available && !dir) return [{ id: 'backup', tone: 'amber', title: 'Shop data has no backup', detail: 'If this computer breaks, you lose everything. Use a USB drive', to }];
   return [];
 };
 
@@ -60,8 +63,8 @@ const customerNotices = async () =>
     const overdue = c.openBills.filter(isLate);
     const owes = sumLeft(c.openBills);
     return [
-      overdue.length && { id: `customer-late-${c.id}`, tone: 'red', title: `${c.name} is overdue`, detail: `${rs(sumLeft(overdue))}, ${late(-soonest(overdue))}`, ...go },
-      owes.gt(c.creditLimit) && { id: `customer-limit-${c.id}`, tone: 'amber', title: `${c.name} is over the credit limit`, detail: `Owes ${rs(owes)}, limit ${rs(c.creditLimit)}`, ...go },
+      overdue.length && { id: `customer-late-${c.id}`, tone: 'red', title: `${c.name} is late to pay`, detail: `${rs(sumLeft(overdue))}, ${late(-soonest(overdue))}`, ...go },
+      owes.gt(c.creditLimit) && { id: `customer-limit-${c.id}`, tone: 'amber', title: `${c.name} has too much credit`, detail: `Has to pay ${rs(owes)}. The limit is ${rs(c.creditLimit)}`, ...go },
     ].filter(Boolean);
   });
 
@@ -74,7 +77,7 @@ const supplierNotices = async () => {
       id: `supplier-${supplierId}`,
       tone: days <= 0 ? 'red' : 'amber',
       title: `Pay ${names.get(supplierId)}`,
-      detail: `${rs(sumLeft(bills))}, ${days < 0 ? late(-days) : `due ${inDays(days)}`}`,
+      detail: `${rs(sumLeft(bills))}, ${days < 0 ? late(-days) : `pay ${inDays(days)}`}`,
       to: '/suppliers/bills',
       state: { supplierId },
     };
@@ -82,8 +85,9 @@ const supplierNotices = async () => {
 };
 
 const stockNotices = async () => {
-  const items = await prisma.item.findMany({ where: { OR: [{ is_active: true }, { stock_qty: { not: 0 } }] }, orderBy: { name: 'asc' } });
-  const byId = new Map(items.map((i) => [i.id, i]));
+  const all = await prisma.item.findMany({ where: { OR: [{ is_active: true }, { stock_qty: { not: 0 } }] }, orderBy: { name: 'asc' } });
+  const byId = new Map(all.map((i) => [i.id, i]));
+  const items = all.filter((i) => i.chicken_role !== 'PART'); // the stock of a part is the main chicken's
   const notice = (kind, tone, item, title, detail) => ({ id: `${kind}-${item.id}`, tone, title: `${item.name} ${title}`, detail, to: '/stock', state: { search: item.name } });
 
   const seen = new Set();
@@ -95,17 +99,16 @@ const stockNotices = async () => {
     seen.add(b.itemId);
     const item = byId.get(b.itemId);
     const left = quantityText(b.qty, item.unit);
-    expiring.push(days < 0 ? notice('expiry', 'red', item, 'has expired', `${left} left. Take it off the shelf`) : notice('expiry', 'amber', item, `expires ${inDays(days)}`, `${left} left`));
+    expiring.push(days < 0 ? notice('expiry', 'red', item, 'has expired', `${left} left. Do not sell it`) : notice('expiry', 'amber', item, `expires ${inDays(days)}`, `${left} left`));
   }
   return [
-    // Parts go below zero every day until the chicken is weighed.
     ...items
-      .filter((i) => i.stock_qty.lt(0) && i.chicken_role !== 'PART')
-      .map((i) => notice('below', 'red', i, 'is below zero', `${quantityText(i.stock_qty, i.unit)}. Count it, or enter the missing delivery`)),
+      .filter((i) => i.stock_qty.lt(0))
+      .map((i) => notice('below', 'red', i, 'stock is wrong', `It shows ${quantityText(i.stock_qty, i.unit)}. Count it, or enter the purchase you forgot`)),
     ...expiring,
     ...items
       .filter((i) => i.low_stock_level.gt(0) && i.stock_qty.gte(0) && i.stock_qty.lte(i.low_stock_level))
-      .map((i) => notice('low', 'amber', i, 'is low', `${quantityText(i.stock_qty, i.unit)} left`)),
+      .map((i) => notice('low', 'amber', i, 'is almost finished', `Only ${quantityText(i.stock_qty, i.unit)} left`)),
   ];
 };
 
@@ -140,11 +143,19 @@ const daySales = async (user) => {
     }),
   };
 };
+/** What was missing on the last day with a weighing, for each chicken. */
+const lastWastage = async () => {
+  const r = await prisma.reconcile.findFirst({ where: { replaced_at: null }, orderBy: { id: 'desc' }, include: { day: { select: { business_date: true } } } });
+  if (!r) return null;
+  const { _sum } = await prisma.reconcile.aggregate({ where: { day_id: r.day_id, replaced_at: null }, _sum: { loss_value: true } });
+  return { date: r.day.business_date.toISOString().slice(0, 10), value: _sum.loss_value, chickens: (await dayWeights(r.day_id)).map(({ name, loss }) => ({ name, loss })) };
+};
 const owed = (bills) => ({ owed: sumLeft(bills), overdue: sumLeft(bills.filter(isLate)) });
 
 /** The cash that should be in the drawer is never here: the count at day end is done without knowing it. */
 export const homeFigures = async (user) => ({
   sales: await daySales(user),
+  ...(can(user, 'reports.view') && { wastage: await lastWastage() }),
   ...(seesCustomers(user) && { customers: owed((await listCustomers()).flatMap((c) => c.openBills)) }),
   ...(seesSuppliers(user) && { suppliers: owed(await listOpenBills()) }),
 });

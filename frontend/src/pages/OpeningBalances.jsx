@@ -30,23 +30,23 @@ function BalanceDialog({ type, balance, parties, onDone, onClose }) {
     const path = `/opening-balances/${type}/${balance?.id}`;
     if (remove) {
       await api.delete(path);
-      toast.success('Opening balance deleted');
+      toast.success('Old debt deleted');
       return onDone();
     }
     if (!values.partyId) throw problem(`Choose the ${type}.`);
     if (!(cents(values.amount) > 0)) throw problem('Enter the amount.');
-    if (!values.owedFrom) throw problem('Enter the date it was owed from.');
+    if (!values.owedFrom) throw problem('Enter the date the debt started.');
     const body = { amount: centsText(cents(values.amount)), owedFrom: values.owedFrom, note: values.note };
     if (balance) await api.put(path, body);
     else await api.post('/opening-balances', { type, partyId: Number(values.partyId), ...body });
-    toast.success('Opening balance saved');
+    toast.success('Old debt saved');
     await onDone();
   });
 
   return (
     <Modal
-      title={balance ? `Opening balance, ${balance.party.name}` : 'Add opening balance'}
-      description={type === 'customer' ? 'Money the customer already owed before this system. It is not a sale.' : 'Money you already owed the supplier before this system.'}
+      title={balance ? `Old debt, ${balance.party.name}` : 'Add old debt'}
+      description={type === 'customer' ? 'Money the customer had to pay before you used this system. It is not a sale.' : 'Money you had to pay the supplier before you used this system.'}
       busy={busy}
       onClose={onClose}
       className="w-[460px]"
@@ -74,7 +74,7 @@ function BalanceDialog({ type, balance, parties, onDone, onClose }) {
           <Field label="Amount (Rs.)">
             <NumberInput {...form.text('amount')} />
           </Field>
-          <Field label="Owed from">
+          <Field label="Debt started on">
             <Input {...form.text('owedFrom')} type="date" max={todayText()} />
           </Field>
         </div>
@@ -120,7 +120,7 @@ export function OpeningBalances({ type }) {
         <Link to={`/${type}s`} aria-label="Back" className="grid size-9 place-items-center rounded-md hover:bg-sunken">
           <ArrowLeft size={18} aria-hidden />
         </Link>
-        <h2 className="text-base font-bold">Opening balances</h2>
+        <h2 className="text-base font-bold">Old debts</h2>
         <Chips
           value={type}
           onChange={(to) => navigate(`/${to}s/opening`)}
@@ -133,7 +133,7 @@ export function OpeningBalances({ type }) {
         />
         <Button className="ml-auto" onClick={() => setEditing('new')} disabled={!balances.data || !parties}>
           <Plus size={16} aria-hidden />
-          Add opening balance
+          Add old debt
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
@@ -142,11 +142,11 @@ export function OpeningBalances({ type }) {
           isEmpty={!shown.length}
           empty={
             type === 'customer'
-              ? 'Nothing entered. If a customer already owed you money before this system, add it here.'
-              : 'Nothing entered. If you already owed a supplier before this system, add it here.'
+              ? 'Nothing entered. If a customer had to pay you before you used this system, add it here.'
+              : 'Nothing entered. If you had to pay a supplier before you used this system, add it here.'
           }
         >
-          <Table columns={[{ label: type === 'customer' ? 'Customer' : 'Supplier' }, { label: 'Owed from' }, { label: 'Pay by' }, { label: 'Amount', right: true }, { label: 'Paid', right: true }, { label: 'Note' }]}>
+          <Table columns={[{ label: type === 'customer' ? 'Customer' : 'Supplier' }, { label: 'Started on' }, { label: 'Pay by' }, { label: 'Amount', right: true }, { label: 'Paid', right: true }, { label: 'Note' }]}>
             {shown.map((b) => (
               <Row key={b.id} onOpen={() => setEditing(b)}>
                 <Cell>
