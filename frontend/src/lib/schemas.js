@@ -45,11 +45,17 @@ export const supplierForm = z.object({
   name: text('Enter the supplier name.'),
   creditDays: creditDays('Enter the number of days to pay, like 30. Use 0 if you pay when the goods come.'),
 });
+const PHONE = 'Enter a Sri Lankan number, like 077 123 4567.';
+/** Mobile or land line: 0771234567 or +94771234567, with or without spaces. */
+const isPhone = (text) => /^(0|\+?94)[1-9]\d{8}$/.test(text.replace(/[\s-]/g, ''));
 export const customerForm = z.object({
   name: text('Enter the customer name.'),
+  // Customers from before a number was asked for may have none.
+  phone: z.string().refine((v) => !v.trim() || isPhone(v), PHONE),
   creditLimit: money('Enter the credit limit, like 50000.'),
   creditDays: creditDays('Enter the number of days to pay, like 30.'),
 });
+export const newCustomerForm = customerForm.extend({ phone: z.string().refine(isPhone, PHONE) });
 
 export const itemForm = z
   .object({

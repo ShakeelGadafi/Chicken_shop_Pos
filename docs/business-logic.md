@@ -20,7 +20,7 @@ Rules we picked ourselves (not said by the shop) are listed at the end under **A
 | **Items** | Name, photo, category, sold by (kg or unit), selling price, cost price, barcode (optional), low-stock level. Two ticks: **Chicken part** (cut from the main chicken) and **Track expiry** (groceries) |
 | **Categories** | Chicken, Frozen, Grocery. The owner can add more |
 | **Suppliers** | Name, phone, address, credit days (e.g. 30) |
-| **Credit customers** | Name, phone, address, credit limit, credit days |
+| **Credit customers** | Name, phone, address, credit limit, credit days. A new customer must have a Sri Lankan phone number (mobile or land line) |
 | **Users** | Name, PIN, active or not, and what they are allowed to do (section 3) |
 | **Shop settings** | Shop name, address, phone, receipt footer, printer, opening cash amount, normal cutting loss %, cash difference limit, backup folder |
 
@@ -152,7 +152,7 @@ Wastage % = wastage / (sold since the last weighing + wastage)
 |---|---|
 | Cash | Money received is entered, the change is shown, the drawer opens |
 | Card | Choose Visa, Master, Amex or Other and enter the last 4 numbers. They are kept with the bill and printed. The full card number is never kept. **Bills > Card** finds card bills by type or number and prints the list, to check against the card machine |
-| Credit | Pick a customer. A **Paid now** box allows part now and the rest on credit (e.g. "Rs. 2,000 now, rest on credit") |
+| Credit | Pick a customer, or press **New** to add one. Adding needs the permission to edit customers, or the owner PIN, because it sets the credit limit. A **Paid now** box allows part now and the rest on credit (e.g. "Rs. 2,000 now, rest on credit") |
 
 - **Credit limit.** A warning shows at 80% of the customer's credit limit. Going over the limit needs permission or the owner PIN.
 - **Hold a bill** to serve another customer, then bring it back. Deleting a held bill needs a reason and goes into the activity log.

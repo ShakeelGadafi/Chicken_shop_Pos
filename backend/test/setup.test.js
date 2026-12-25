@@ -109,7 +109,7 @@ test('categories: one with items cannot be deleted', async () => {
 });
 
 test('customers and suppliers can be added and edited', async () => {
-  const customer = { name: 'Sunil', phone: '077', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
+  const customer = { name: 'Sunil', phone: '0771234567', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
   const made = (await call('POST', '/customers', { token: asOwner, body: customer })).body;
   const edited = await call('PUT', `/customers/${made.id}`, { token: asOwner, body: { ...customer, creditDays: 14 } });
   assert.equal(edited.body.creditDays, 14);
@@ -117,6 +117,23 @@ test('customers and suppliers can be added and edited', async () => {
   const supplier = { name: 'Farm', phone: '', address: '', creditDays: 14, supplies: 'Chicken', isActive: true };
   assert.equal((await call('POST', '/suppliers', { token: asOwner, body: supplier })).status, 201);
   assert.equal((await call('PUT', '/suppliers/99999', { token: asOwner, body: supplier })).status, 404);
+});
+
+test('a new customer needs a Sri Lankan phone number, which is kept in one form', async () => {
+  const customer = { name: 'Sunil', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
+  const send = (phone, method = 'POST', path = '/customers') => call(method, path, { token: asOwner, body: { ...customer, phone } });
+  for (const phone of ['', '077', '077 123 456', '077 123 45678', '1771234567', '0071234567', '+1 555 123 4567', 'call Sunil']) {
+    assert.equal((await send(phone)).status, 400, phone);
+  }
+  for (const phone of ['0771234567', ' 077 123 4567', '077-123-4567', '+94 77 123 4567', '94771234567']) {
+    assert.equal((await send(phone)).body.phone, '0771234567', phone);
+  }
+  assert.equal((await send('011 234 5678')).body.phone, '0112345678');
+
+  // A customer from before this rule has no number, and can still be changed.
+  const old = await prisma.customer.create({ data: { name: 'Old', credit_limit: '1000', credit_days: 30 } });
+  assert.equal((await send('', 'PUT', `/customers/${old.id}`)).status, 200);
+  assert.equal((await send('077', 'PUT', `/customers/${old.id}`)).status, 400);
 });
 
 test('users: the last owner cannot be switched off or made a cashier', async () => {

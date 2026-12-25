@@ -65,6 +65,16 @@ test('a page still gets what it needs from other pages', async () => {
   assert.equal((await call('POST', '/items', { token: asCashier, body: item() })).status, 201); // the popup on a new delivery
 });
 
+test('someone who only sells can add a credit customer while taking a payment, but not change one', async () => {
+  await allow(['billing']);
+  const body = { name: 'Sunil', phone: '0771234567', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
+  const made = await withOwnerPin('POST', '/customers', { token: asCashier, body });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  // The popup covers the form, so it must say which limit the owner is allowing.
+  assert.deepEqual([made.blocked.actions, made.blocked.summary], [['master.parties'], 'Add credit customer Sunil with a limit of Rs. 30,000.00']);
+  assert.equal((await call('PUT', `/customers/${made.body.id}`, { token: asCashier, body })).body.code, 'PAGE_NOT_ALLOWED');
+});
+
 test('an address written another way does not get round the page check', async () => {
   await allow(['billing']);
   for (const path of ['/Users', '/users/', '/ACTIVITY', '/Settings/', '//users', '/%75sers', '/bills/HELD/../', '/Supplier-Payments']) {
@@ -134,7 +144,7 @@ test('history: an item shows who changed what, from what, to what, and who allow
 
 test('history: customers, suppliers, settings, orders and deliveries are written too', async () => {
   const token = asOwner;
-  const customer = { name: 'Sunil', phone: '077', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
+  const customer = { name: 'Sunil', phone: '0771234567', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
   const { id } = (await call('POST', '/customers', { token, body: customer })).body;
   await call('PUT', `/customers/${id}`, { token, body: { ...customer, creditLimit: '50000' } });
   assert.deepEqual((await history(`?record=customer&recordId=${id}`))[0].changes, [{ label: 'Credit limit', from: 'Rs. 30,000.00', to: 'Rs. 50,000.00' }]);

@@ -23,11 +23,19 @@ test('an empty form names every box that must be filled in, all at once', () => 
   assert.deepEqual(boxes(s.reasonForm, { reason: '  ' }), ['reason']);
   assert.deepEqual(boxes(s.categoryForm, { name: '' }), ['name']);
   assert.deepEqual(boxes(s.supplierForm, { name: '', creditDays: '' }), ['creditDays', 'name']);
-  assert.deepEqual(boxes(s.customerForm, { name: '', creditLimit: '', creditDays: '' }), ['creditDays', 'creditLimit', 'name']);
+  assert.deepEqual(boxes(s.newCustomerForm, { name: '', phone: '', creditLimit: '', creditDays: '' }), ['creditDays', 'creditLimit', 'name', 'phone']);
   assert.deepEqual(boxes(s.oldDebtForm, { partyId: '', amount: '', owedFrom: '' }), ['amount', 'owedFrom', 'partyId']);
   assert.deepEqual(boxes(s.orderForm, { supplierId: '', expectedDate: '', lines: [] }), ['', 'supplierId']);
   assert.deepEqual(boxes(s.purchaseForm, { supplierId: '', receivedDate: '', lines: [] }), ['', 'receivedDate', 'supplierId']);
   assert.deepEqual(boxes(s.settingsForm, { shopName: '', normalLossPct: '', lossWarnPoints: '', lossPinPoints: '', cashDiffLimit: '' }), ['cashDiffLimit', 'lossPinPoints', 'lossWarnPoints', 'normalLossPct', 'shopName']);
+});
+
+test('a new customer needs a Sri Lankan phone number; an old one may be without', () => {
+  const customer = (phone) => ({ name: 'Sunil', phone, creditLimit: '5000', creditDays: '30' });
+  for (const phone of ['0771234567', '077 123 4567', '011-234-5678', '+94 77 123 4567']) assert.deepEqual(boxes(s.newCustomerForm, customer(phone)), [], phone);
+  for (const phone of ['', '077', '077 123 45678', '0071234567', '+1 555 123 4567']) assert.deepEqual(boxes(s.newCustomerForm, customer(phone)), ['phone'], phone);
+  assert.deepEqual(boxes(s.customerForm, customer('')), []);
+  assert.deepEqual(boxes(s.customerForm, customer('077')), ['phone']);
 });
 
 test('money may have commas and cents, and nothing else', () => {

@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import { rs } from '../logic/billing.js';
 import * as schema from '../logic/schemas.js';
 import { authorize, requirePermission } from '../middleware/permission.js';
 import { checkId, validate } from '../middleware/validate.js';
@@ -15,7 +16,7 @@ const editParties = requirePermission('master.parties', 'Change customers and su
 const by = (req) => ({ actor: req.user, allowedBy: req.allowedBy });
 
 // Checked before the permission, so nobody types the owner PIN only to be told the form is wrong.
-const { itemSchema, pricesSchema, categorySchema, customerSchema, supplierSchema } = schema;
+const { itemSchema, pricesSchema, categorySchema, customerSchema, newCustomerSchema, supplierSchema } = schema;
 
 setup.get('/items', async (req, res) => res.json(await items.listItems(req.user)));
 setup.post('/items', validate(itemSchema), editItems, async (req, res) => {
@@ -53,7 +54,9 @@ setup.delete('/categories/:id', editItems, async (req, res) => {
 });
 
 setup.get('/customers', async (req, res) => res.json(await parties.listCustomers()));
-setup.post('/customers', validate(customerSchema), editParties, async (req, res) => {
+setup.post('/customers', validate(newCustomerSchema), async (req, res) => {
+  const { name, creditLimit } = req.body;
+  req.allowedBy = await authorize(req, [{ action: 'master.parties', summary: `Add credit customer ${name} with a limit of ${rs(creditLimit)}` }]);
   res.status(201).json(await parties.createCustomer(req.body, by(req)));
 });
 setup.put('/customers/:id', validate(customerSchema), editParties, async (req, res) => {

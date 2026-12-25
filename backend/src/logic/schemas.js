@@ -81,14 +81,22 @@ export const supplierSchema = z.object({
   supplies: optionalText(),
   isActive: z.boolean(),
 });
+/** A Sri Lankan number, mobile or land line. +94 77 123 4567 is kept as 0771234567, so a search finds it. */
+const sriLankanPhone = (pattern) =>
+  z
+    .string()
+    .transform((v) => v.replace(/[\s-]/g, '').replace(/^\+?94(?=\d{9}$)/, '0'))
+    .pipe(z.string().regex(pattern, 'Enter a Sri Lankan phone number like 077 123 4567'));
 export const customerSchema = z.object({
   name: text('customer name'),
-  phone: optionalText(40),
+  // Customers from before a number was asked for may have none.
+  phone: sriLankanPhone(/^(0[1-9]\d{8})?$/),
   address: optionalText(),
   creditLimit: money,
   creditDays,
   canBuyOnCredit: z.boolean(),
 });
+export const newCustomerSchema = customerSchema.extend({ phone: sriLankanPhone(/^0[1-9]\d{8}$/) });
 
 const userFields = {
   name: text('name', 60),

@@ -15,12 +15,12 @@ import { api } from '@/lib/api';
 import { billName } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
 import { useBalancesRefresh, useCheck, useCustomers, useForm, useSave } from '@/lib/queries';
-import { customerForm } from '@/lib/schemas';
+import { customerForm, newCustomerForm } from '@/lib/schemas';
 import { cn, daysSince, formatDate, isPast } from '@/lib/utils';
 
 export const owes = (customer) => customer.openBills.reduce((sum, b) => sum + cents(b.left), 0);
 
-function CustomerDialog({ customer, onSaved, onClose }) {
+export function CustomerDialog({ customer, onSaved, onClose }) {
   const form = useForm({
     name: customer?.name ?? '',
     phone: customer?.phone ?? '',
@@ -31,7 +31,7 @@ function CustomerDialog({ customer, onSaved, onClose }) {
   });
   const { values } = form;
   const limit = cents(values.creditLimit);
-  const { check, errors } = useCheck(customerForm, values);
+  const { check, errors } = useCheck(customer ? customerForm : newCustomerForm, values);
   const { save, busy, error, setError } = useSave(async () => {
     check();
     const body = { ...values, creditLimit: centsText(limit), creditDays: Number(values.creditDays) };
@@ -41,14 +41,24 @@ function CustomerDialog({ customer, onSaved, onClose }) {
   });
 
   return (
-    <Modal title={customer ? 'Edit customer' : 'Add credit customer'} description="They take goods now and pay later" busy={busy} onClose={onClose}>
+    <Modal
+      title={customer ? 'Edit customer' : 'Add credit customer'}
+      description="They take goods now and pay later"
+      busy={busy}
+      onClose={onClose}
+      // Over the payment popup autoFocus is lost, and the cursor would start on the X.
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        event.currentTarget.querySelector('[name="name"]').focus();
+      }}
+    >
       <Form onSave={save} setError={setError} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Name" error={errors.name}>
             <Input {...form.text('name')} maxLength={120} autoFocus required />
           </Field>
-          <Field label="Phone">
-            <Input {...form.text('phone')} maxLength={40} />
+          <Field label="Phone" error={errors.phone}>
+            <Input {...form.text('phone')} type="tel" maxLength={40} placeholder="077 123 4567" required={!customer} />
           </Field>
           <Field label="Address" className="col-span-2">
             <Input {...form.text('address')} maxLength={200} />

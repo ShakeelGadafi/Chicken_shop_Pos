@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
@@ -9,7 +11,7 @@ import { amount, cents, centsText, gramsText, rs } from '@/lib/money';
 import { problem, useCheck, useSave } from '@/lib/queries';
 import { payForm } from '@/lib/schemas';
 import { cn, daysSince } from '@/lib/utils';
-import { owes } from '@/pages/Customers';
+import { CustomerDialog, owes } from '@/pages/Customers';
 
 /** The next round sums a customer is likely to hand over. */
 const quickCash = (total) =>
@@ -35,6 +37,7 @@ const Fact = ({ label, value, strong }) => (
 
 export function PayDialog({ bill, priced, customers, printByDefault, onCustomer, onPaid, onPricesChanged, onClose, returnFocus }) {
   const { total, lines } = priced;
+  const queryClient = useQueryClient();
   const formRef = useRef(null);
   const last4 = useRef(null);
   const [method, setMethod] = useState('CASH');
@@ -43,6 +46,7 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
   const [cardLast4, setCardLast4] = useState('');
   const [paidNow, setPaidNow] = useState('');
   const [print, setPrint] = useState(printByDefault);
+  const [addingCustomer, setAddingCustomer] = useState(false);
 
   const customer = customers.find((c) => c.id === bill.customerId);
   const cash = cents(received);
@@ -80,7 +84,8 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
   const onKeyDown = useEffectEvent((event) => {
     if (event.key !== 'F9') return;
     event.preventDefault();
-    if (!event.repeat && !busy) formRef.current.requestSubmit();
+    // With the new customer popup on top, F9 must not save the bill under it.
+    if (!event.repeat && !busy && !addingCustomer) formRef.current.requestSubmit();
   });
   useEffect(() => {
     const listener = (event) => onKeyDown(event);
@@ -179,18 +184,23 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
 
         {method === 'CREDIT' && (
           <>
-            <Field label="Credit customer" error={errors.customerId}>
-              <Select value={bill.customerId ?? ''} onChange={(e) => onCustomer(Number(e.target.value) || null)} autoFocus required>
-                <option value="">Choose a customer</option>
-                {customers
-                  .filter((c) => c.canBuyOnCredit)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.phone ? `${c.name}, ${c.phone}` : c.name}
-                    </option>
-                  ))}
-              </Select>
-            </Field>
+            <div className="flex items-start gap-2">
+              <Field label="Credit customer" className="min-w-0 flex-1" error={errors.customerId}>
+                <Select value={bill.customerId ?? ''} onChange={(e) => onCustomer(Number(e.target.value) || null)} autoFocus required>
+                  <option value="">Choose a customer</option>
+                  {customers
+                    .filter((c) => c.canBuyOnCredit)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.phone ? `${c.name}, ${c.phone}` : c.name}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+              <Button variant="outline" aria-label="Add a new credit customer" title="Add a new credit customer" className="mt-6.5 shrink-0 px-3" disabled={busy} onClick={() => setAddingCustomer(true)}>
+                <Plus size={16} aria-hidden /> New
+              </Button>
+            </div>
             <Field label="Paid now (cash)" error={errors.paidNow}>
               <NumberInput value={paidNow} placeholder="0.00" onChange={(e) => setPaidNow(e.target.value)} />
             </Field>
@@ -225,6 +235,18 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
           </Button>
         </div>
       </Form>
+      {/* Outside the form above, or saving the customer would also save the bill. */}
+      {addingCustomer && (
+        <CustomerDialog
+          onClose={() => setAddingCustomer(false)}
+          onSaved={async (id) => {
+            await queryClient.invalidateQueries({ queryKey: ['customers'] });
+            onCustomer(id);
+            setError('');
+            setAddingCustomer(false);
+          }}
+        />
+      )}
     </Modal>
   );
 }

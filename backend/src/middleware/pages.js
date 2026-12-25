@@ -21,6 +21,8 @@ const RULES = [
   ['POST', /^\/suppliers\/?$/i, ['items', 'buying', 'suppliers']],
   ['*', /^\/suppliers\b/i, ['suppliers']],
   ['GET', /^\/customers\/?$/i, ['billing', 'customers', 'suppliers', 'reports']],
+  // A new credit customer can also be added while taking a payment.
+  ['POST', /^\/customers\/?$/i, ['billing', 'customers']],
   ['*', /^\/(customers|customer-payments)\b/i, ['customers']],
   ['*', /^\/opening-balances\b/i, ['customers', 'suppliers']],
 
