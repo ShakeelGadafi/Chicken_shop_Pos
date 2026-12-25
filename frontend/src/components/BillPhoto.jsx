@@ -18,11 +18,12 @@ const toDataUrl = (blob) =>
     reader.readAsDataURL(blob);
   });
 
-/** `photo` is the data URL that TakePhoto gave. */
-export const sendBillPhoto = (deliveryId, photo) =>
-  api.put(`/deliveries/${deliveryId}/photo`, Uint8Array.from(atob(photo.split(',')[1]), (c) => c.charCodeAt(0)), {
-    headers: { 'Content-Type': 'image/jpeg' },
-  });
+// `photo` is the data URL that TakePhoto gave.
+const toBytes = (photo) => Uint8Array.from(atob(photo.split(',')[1]), (c) => c.charCodeAt(0));
+const JPEG = { headers: { 'Content-Type': 'image/jpeg' } };
+export const sendBillPhoto = (deliveryId, photo) => api.put(`/deliveries/${deliveryId}/photo`, toBytes(photo), JPEG);
+/** What the AI reads on the bill. It takes a few seconds, and saves nothing. */
+export const askAiToRead = async (photo) => (await api.post('/deliveries/read-photo', toBytes(photo), JPEG)).data;
 
 export const readBillPhoto = async (deliveryId) => toDataUrl((await api.get(`/deliveries/${deliveryId}/photo`, { responseType: 'blob' })).data);
 
@@ -90,7 +91,7 @@ export function TakePhoto({ onPhoto, onClose }) {
   const { save, busy, error, setError } = useSave(async (picture, fromPhone) => {
     let photo;
     try {
-      photo = await toDataUrl(fromPhone ? picture : await shrinkPhoto(picture, 1400, 0.6)); // small enough for the backups, and still readable
+      photo = await toDataUrl(fromPhone ? picture : await shrinkPhoto(picture, 1800, 0.7)); // small to send, and the smallest print is still readable
     } catch {
       throw problem('This photo could not be read. Try again.');
     }

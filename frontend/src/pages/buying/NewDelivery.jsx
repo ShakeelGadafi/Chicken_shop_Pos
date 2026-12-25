@@ -3,7 +3,7 @@ import { Camera, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { sendBillPhoto, TakePhoto } from '@/components/BillPhoto';
+import { askAiToRead, sendBillPhoto, TakePhoto } from '@/components/BillPhoto';
 import { ItemDialog, kindOf } from '@/components/ItemDialog';
 import { ItemPhoto } from '@/components/ItemPhoto';
 import { ItemPicker } from '@/components/ItemPicker';
@@ -13,11 +13,11 @@ import { Field, Form, NumberInput, Segmented, Select } from '@/components/ui/for
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { cartonCost, emptyDelivery, inUnits, plainQty, readDelivery, todayText, writeDelivery } from '@/lib/buying';
+import { billDiffers, cartonCost, emptyDelivery, fillFromBill, inUnits, placeUnknown, plainQty, readDelivery, todayText, writeDelivery } from '@/lib/buying';
 import { amount, cents, centsText, grams, gramsText, lineCents, quantity, rs } from '@/lib/money';
 import { problem, useBuyingRefresh, useCategories, useCheck, useItems, useSave, useSupplierBills, useSuppliers } from '@/lib/queries';
 import { purchaseForm } from '@/lib/schemas';
-import { cn, formatDate, purchaseNo } from '@/lib/utils';
+import { cn, errorMessage, formatDate, purchaseNo } from '@/lib/utils';
 import { SupplierDialog } from '@/pages/Suppliers';
 
 const payBy = (date, days) => {
@@ -41,10 +41,13 @@ export function NewDelivery() {
   const bills = useSupplierBills();
   const refresh = useBuyingRefresh();
   const [form, setForm] = useState(readDelivery);
+  const [reading, setReading] = useState(null); // the photo the AI is reading
+  const [readError, setReadError] = useState('');
   const [adding, setAdding] = useState(null); // what is known of an item that is not in the shop yet
   const [open, setOpen] = useState(null); // 'supplier' or 'photo'
 
   const byId = new Map(items.data?.map((i) => [i.id, i]));
+  const unknown = form.bill?.unknown ?? [];
   const supplier = suppliers.data?.find((s) => s.id === Number(form.supplierId));
   const fromPo = form.poId !== null;
   const buyable = (items.data ?? []).filter((i) => i.isActive && i.chickenRole !== 'PART');
@@ -67,6 +70,7 @@ export function NewDelivery() {
     }),
   });
   const { save, busy, error, setError } = useSave(async () => {
+    if (unknown.length) throw problem(`Choose which item "${unknown[0].text}" is, or remove it.`);
     check();
     const lines = form.lines.filter((l) => l.qty.trim()); // an ordered item left empty did not come
     try {
@@ -108,7 +112,21 @@ export function NewDelivery() {
     setError('');
   };
   /** Another supplier gives other days to pay. */
-  const chooseSupplier = (supplierId) => change({ supplierId, ...(form.supplierId && { creditDays: undefined }) });
+  const chooseSupplier = (supplierId) => change({ supplierId, ...(form.supplierId && { creditDays: undefined }), ...(form.bill && { bill: { ...form.bill, supplierName: '' } }) });
+  const readPhoto = async (photo) => {
+    setReading(photo);
+    setReadError('');
+    // This takes a while. The kept purchase has what was typed meanwhile, and another photo or none if it was changed, saved or cleared.
+    const gone = () => readDelivery().photo !== photo;
+    try {
+      const read = await askAiToRead(photo);
+      if (!gone()) change(fillFromBill(readDelivery(), read, new Map(buyable.map((i) => [i.id, i]))));
+    } catch (err) {
+      if (!gone()) setReadError(errorMessage(err));
+    } finally {
+      setReading((now) => (now === photo ? null : now));
+    }
+  };
   const changePrice = (itemId, sellPrice) => change({ lines: form.lines.map((l) => (l.itemId === itemId ? { ...l, sellPrice } : l)) });
   const changeLine = (key, update) => change({ lines: form.lines.map((l) => (l.key === key ? { ...l, ...update } : l)) });
 
@@ -182,7 +200,32 @@ export function NewDelivery() {
             {items.data && <ItemPicker items={buyable} onPick={addLine} onNew={setAdding} />}
           </div>
           <div className="min-h-0 flex-1 overflow-auto">
-            {!form.lines.length && <p className="p-4 text-muted">Press the chicken that came, or find another item above. For two expiry dates of one item, add the item twice.</p>}
+            {unknown.length > 0 && (
+              <section aria-label="Not found in the shop" className="space-y-2 border-b border-line bg-warn-tint p-4">
+                <p className="font-semibold text-warn">These are on the bill, but not found in the shop. Choose what each one is.</p>
+                {unknown.map((u) => (
+                  <div key={u.key} className="flex items-center gap-3">
+                    <p className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{u.text}</span>
+                      <span className="text-[13px] text-muted">{[u.qty && `${u.qty} came`, u.lineTotal && rs(Math.round(u.lineTotal * 100))].filter(Boolean).join(', ')}</span>
+                    </p>
+                    <Select aria-label={`Which item is ${u.text}`} value="" onChange={(e) => (e.target.value === 'new' ? setAdding({ name: u.text, unknown: u.key }) : change(placeUnknown(form, u.key, byId.get(Number(e.target.value)))))} className="h-9 w-64 shrink-0">
+                      <option value="">Choose the item</option>
+                      <option value="new">Add as a new item</option>
+                      {buyable.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {i.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <button type="button" aria-label={`Leave out ${u.text}`} title="Leave it out" onClick={() => change(placeUnknown(form, u.key))} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-line hover:text-danger">
+                      <X size={16} aria-hidden />
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
+            {!form.lines.length && !unknown.length && <p className="p-4 text-muted">Press the chicken that came, or find another item above. For two expiry dates of one item, add the item twice.</p>}
             {form.lines.length > 0 && items.data && (
               <table className="w-full text-left">
                 <thead className="sticky top-0 bg-sunken text-[13px] text-muted">
@@ -259,16 +302,29 @@ export function NewDelivery() {
             {form.photo ? (
               <div className="space-y-2">
                 <img src={form.photo} alt="The supplier's bill" className="max-h-40 w-full rounded-lg border border-line object-contain" />
-                <Button variant="outline" className="w-full" onClick={() => setOpen('photo')}>
-                  Take the photo again
-                </Button>
+                <div className="flex gap-2">
+                  <Button variant="outline" className="flex-1 px-2" onClick={() => setOpen('photo')}>
+                    Another photo
+                  </Button>
+                  <Button variant="outline" className="flex-1 px-2" disabled={Boolean(reading) || !items.data} onClick={() => readPhoto(form.photo)}>
+                    {form.bill || readError ? 'Read again' : 'Read the bill'}
+                  </Button>
+                </div>
+                <div role="status">{reading && <p className="rounded-lg bg-primary-tint p-3 text-[13px]">Reading the bill. This takes a few seconds...</p>}</div>
+                <FormError>{readError}</FormError>
               </div>
             ) : (
-              <Button variant="outline" size="lg" className="w-full" onClick={() => setOpen('photo')}>
+              <Button variant="outline" size="lg" className="w-full" disabled={!items.data} onClick={() => setOpen('photo')}>
                 <Camera size={18} aria-hidden /> Photo of the bill
               </Button>
             )}
             <h3 className="font-bold">Check before saving</h3>
+            {form.bill && <p className="rounded-lg bg-primary-tint p-3 text-[13px]">The AI filled this in from the photo. Check each line against the bill.</p>}
+            {form.bill?.supplierName && (
+              <p className="rounded-lg bg-warn-tint p-3 text-[13px] text-warn">
+                The bill is from "{form.bill.supplierName}". {fromPo ? 'The order is for another supplier.' : 'Choose the supplier, or add a new one.'}
+              </p>
+            )}
             {short.map((l) => (
               <p key={l.key} className="rounded-lg bg-warn-tint p-3 text-[13px] text-warn">
                 {byId.get(l.itemId)?.name}: {quantity(l.ordered - cameOf(l.itemId), byId.get(l.itemId)?.unit)} short. Order {form.poNo} stays open.
@@ -291,6 +347,11 @@ export function NewDelivery() {
             <p className="flex items-baseline justify-between font-semibold">
               Total <span className="text-xl font-bold tabular-nums">{rs(total)}</span>
             </p>
+            {!unknown.length && billDiffers(form, total) && (
+              <p className="rounded-lg bg-warn-tint p-3 text-[13px] text-warn">
+                The bill says {rs(Math.round(form.bill.total * 100))}, but these lines make {rs(total)}. Check the lines, and any discount or tax on the bill.
+              </p>
+            )}
             <p className="text-[13px] font-medium">Pay the supplier</p>
             <Segmented
               label="How the supplier is paid"
@@ -321,6 +382,7 @@ export function NewDelivery() {
               disabled={busy}
               onClick={() => {
                 change(emptyDelivery());
+                setReadError('');
                 forget();
               }}
             >
@@ -346,6 +408,7 @@ export function NewDelivery() {
           onPhoto={(photo) => {
             change({ photo });
             setOpen(null);
+            readPhoto(photo);
           }}
         />
       )}
@@ -355,7 +418,8 @@ export function NewDelivery() {
           onClose={() => setAdding(null)}
           onSaved={(saved) => {
             setAdding(null);
-            addLine(saved);
+            if (adding.unknown) change(placeUnknown(form, adding.unknown, saved));
+            else addLine(saved);
           }}
         />
       )}

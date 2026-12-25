@@ -20,7 +20,7 @@ After a restart of the PC, run `npm run db` before `npm run dev`. Demo PINs are 
     npm run dev      # http://localhost:5173
     npm test         # the checks of what is typed on the forms
 
-**Shop PC, no internet needed:** build the screens once, then the backend serves everything at http://localhost:4000:
+**Shop PC, no internet needed for selling** (only photos and reading bills need it): build the screens once, then the backend serves everything at http://localhost:4000:
 
     cd frontend
     npm run build
@@ -29,4 +29,8 @@ After a restart of the PC, run `npm run db` before `npm run dev`. Demo PINs are 
 
 **Photos of bills from a phone:** set `PHONE_PORT=4001` in `backend/.env`. Phones on the same Wi-Fi then reach a page that sends one photo with a one-time code, and nothing else of the app. Windows asks once to let Node.js through the firewall: allow it for the kind of network the shop Wi-Fi is set to (Private or Public). Leave it empty when hosted.
 
-**Hosting:** frontend on Vercel (root folder `frontend`, set `VITE_API_URL`), backend on Render (`render.yaml`), database on Neon. To add the first users to a hosted database, run `npm run seed` in `backend` with `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SEED_OWNER_PIN`, `SEED_CASHIER1_PIN` and `SEED_CASHIER2_PIN` set.
+**Photos** are kept in Cloudflare R2 (the `R2_...` settings in `backend/.env`); the database has only their names. A photo that is deleted or replaced in the app is deleted in R2 too. Each database has its own `R2_FOLDER`; when you move a database, keep the folder it had, or its photos are not found. The backup file does not contain the photos.
+
+**Reading bills with AI:** set `ANTHROPIC_API_KEY` in `backend/.env`. The photo of a bill, and the names of the shop's items and suppliers, are then sent to Anthropic (Claude Opus 5.6). No prices of the shop are sent. Without the key, bills are typed in.
+
+**Hosting:** frontend on Vercel (root folder `frontend`, set `VITE_API_URL`), backend on Render (`render.yaml`), database on Neon, photos in Cloudflare R2. To add the first users to a hosted database, run `npm run seed` in `backend` with `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SEED_OWNER_PIN`, `SEED_CASHIER1_PIN` and `SEED_CASHIER2_PIN` set.

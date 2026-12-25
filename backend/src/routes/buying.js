@@ -1,7 +1,9 @@
 import express, { Router } from 'express';
 import { cancelPaymentSchema, deliveryListSchema, deliverySchema, orderSchema, reasonSchema, supplierPaymentSchema } from '../logic/schemas.js';
 import { AppError } from '../middleware/error.js';
+import { limit } from '../middleware/limit.js';
 import { checkId, validate } from '../middleware/validate.js';
+import { readBill } from '../services/bill-reader.service.js';
 import * as phonePhotos from '../services/phone-photo.service.js';
 import * as purchases from '../services/purchase.service.js';
 import * as bills from '../services/supplier-bill.service.js';
@@ -44,6 +46,10 @@ buying.put('/deliveries/:id/photo', seesCosts, express.raw({ type: 'image/jpeg',
 buying.delete('/deliveries/:id/photo', seesCosts, async (req, res) => {
   await purchases.deleteBillPhoto(req, Number(req.params.id));
   res.sendStatus(204);
+});
+// Each reading costs money, so not without end.
+buying.post('/deliveries/read-photo', seesCosts, limit(30, 10), express.raw({ type: 'image/jpeg', limit: '2mb' }), async (req, res) => {
+  res.json(await readBill(req.body));
 });
 // A photo taken on a phone, for the screen that shows the QR code. See routes/phone.js for the phone's side.
 buying.post('/deliveries/phone-photo', seesCosts, async (req, res) => {

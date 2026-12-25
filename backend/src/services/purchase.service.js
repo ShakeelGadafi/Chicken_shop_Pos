@@ -10,6 +10,7 @@ import { authorize } from '../middleware/permission.js';
 import { logActivity, logEdit } from './activity.service.js';
 import { lockOpenDay } from './day.service.js';
 import { checkPhoto, checkPrinted, describePrices, setPrice } from './item.service.js';
+import { binPhoto, emptyBin, keepPhoto, putPhoto, readStored } from './photo.service.js';
 import { bringIn, checkOwnStock, checkWhole, takeBack } from './stock.service.js';
 import { METHOD } from './supplier-bill.service.js';
 
@@ -302,33 +303,46 @@ export const receive = (req) =>
   }, TX);
 
 export const readBillPhoto = async (id) => {
-  const photo = await prisma.grnPhoto.findUnique({ where: { grn_id: id } });
+  const photo = await readStored(await prisma.grnPhoto.findUnique({ where: { grn_id: id } }));
   if (!photo) throw new AppError(404, 'NOT_FOUND', 'There is no bill photo for this purchase.');
-  return photo.data;
+  return photo;
 };
 
-export const saveBillPhoto = (req, id) =>
-  prisma.$transaction(async (tx) => {
-    checkPhoto(req.body);
-    const grn = await tx.grn.findUnique({ where: { id }, include: { photo: { select: { grn_id: true } } } });
+/** Locked, so of two people changing its photo at the same moment, the second sees what the first did. */
+const lockWithPhoto = async (tx, id) => {
+  await tx.$queryRaw`SELECT id FROM "Grn" WHERE id = ${id} FOR UPDATE`;
+  return tx.grn.findUnique({ where: { id }, include: { photo: { select: { key: true } } } });
+};
+
+export const saveBillPhoto = async (req, id) => {
+  checkPhoto(req.body);
+  await prisma.$transaction(async (tx) => {
+    const grn = await lockWithPhoto(tx, id);
     if (!grn) throw new AppError(404, 'NOT_FOUND', 'This purchase no longer exists.');
     const summary = `${grn.photo ? 'Changed' : 'Added'} the bill photo of ${purchaseNo(grn.grn_no)}`;
     // Whoever entered the delivery was allowed to, so their first photo asks for no second PIN.
     const first = !grn.photo && grn.user_id === req.user.id;
     const allowedBy = first ? null : await authorize(req, [{ action: 'stock.grn', summary }], tx);
-    await tx.grnPhoto.upsert({ where: { grn_id: id }, create: { grn_id: id, data: req.body }, update: { data: req.body } });
+    const key = await putPhoto('bills', req.body);
+    await tx.grnPhoto.upsert({ where: { grn_id: id }, create: { grn_id: id, key }, update: { key, data: null } });
+    await keepPhoto(tx, key, grn.photo?.key);
     await logActivity({ userId: req.user.id, action: 'delivery', summary, allowedBy }, tx);
   }, TX);
+  await emptyBin();
+};
 
-export const deleteBillPhoto = (req, id) =>
-  prisma.$transaction(async (tx) => {
-    const grn = await tx.grn.findFirst({ where: { id, photo: { isNot: null } } });
-    if (!grn) throw new AppError(404, 'NOT_FOUND', 'There is no bill photo for this purchase.');
+export const deleteBillPhoto = async (req, id) => {
+  await prisma.$transaction(async (tx) => {
+    const grn = await lockWithPhoto(tx, id);
+    if (!grn?.photo) throw new AppError(404, 'NOT_FOUND', 'There is no bill photo for this purchase.');
     const summary = `Delete the bill photo of ${purchaseNo(grn.grn_no)}`;
     const allowedBy = await authorize(req, [{ action: 'stock.grn', summary }], tx);
-    await tx.grnPhoto.deleteMany({ where: { grn_id: id } }); // no error if someone else deleted it just now
+    await tx.grnPhoto.delete({ where: { grn_id: id } });
+    if (grn.photo.key) await binPhoto(tx, grn.photo.key);
     await logActivity({ userId: req.user.id, action: 'delivery', summary: summary.replace('Delete', 'Deleted'), allowedBy }, tx);
   }, TX);
+  await emptyBin();
+};
 
 export const cancelDelivery = (req, id) =>
   prisma.$transaction(async (tx) => {

@@ -201,6 +201,7 @@ How it works:
 
 Also on the same page:
 - **Photo of the bill.** Two ways: **Upload an image**, or **Scan with a phone**: a QR code opens a small page on the phone, and the photo taken there comes to the computer by itself. The code works for one photo, for 10 minutes, and the phone needs no login and can open nothing else. On the shop PC the phone must be on the same Wi-Fi. The photo is kept with the GRN and opened from it. Only people who may see costs can open it. It can be taken again or deleted, which needs the permission to enter purchases, or the owner PIN. Saving without a photo is allowed, and the list then shows "No bill photo".
+- **The AI reads the bill.** When a photo comes in, it fills in the supplier, bill number, date, items, quantities, costs and expiry dates that it can read. What it cannot read stays empty. Nothing is saved until staff check it and press Save. A line it cannot match waits at the top until staff choose the item, add it as a new one, or leave it out. If the lines do not make the total of the bill, the page says so.
 - **New supplier** and **new item** can be added without leaving the page.
 - **Selling price** can be changed for items other than chicken. This needs the permission to edit items, or the owner PIN. Cancelling the GRN does not change the selling price back.
 - **Paid now.** "Cash" comes out of the drawer, "Bank" does not. It pays this delivery in full, not the oldest bill. It needs the permission to pay suppliers, or the owner PIN. "Later" leaves the supplier bill open.
@@ -260,7 +261,7 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 
 Only one day can be open at a time.
 
-**Backup.** Closing the day saves a copy of all data to a USB drive and keeps the last 30 copies. If the copy fails, the day still closes and the bell warns until a backup works. The owner can also press "Back up now".
+**Backup.** Closing the day saves a copy of all data to a USB drive and keeps the last 30 copies. Photos are not in it: they are kept in Cloudflare R2. If the copy fails, the day still closes and the bell warns until a backup works. The owner can also press "Back up now".
 
 ## 10. Notifications (bell only)
 

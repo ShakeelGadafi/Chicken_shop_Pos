@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
-import { env } from '../config/env.js';
 import { activitySchema, loginSchema, openDaySchema, overrideSchema, refreshSchema, unlockSchema } from '../logic/schemas.js';
 import { requireDevice, requireUser } from '../middleware/auth.js';
+import { limit } from '../middleware/limit.js';
 import { requirePage } from '../middleware/pages.js';
 import { validate } from '../middleware/validate.js';
 import { listActivity } from '../services/activity.service.js';
@@ -18,14 +17,6 @@ import { closing } from './day-end.js';
 import { reports } from './reports.js';
 import { setup } from './setup.js';
 import { stock } from './stock.js';
-
-const limit = (max, minutes) =>
-  rateLimit({
-    windowMs: minutes * 60_000,
-    limit: max,
-    skip: () => env.NODE_ENV === 'test',
-    message: { code: 'SLOW_DOWN', message: 'Too many tries. Wait a few minutes.' },
-  });
 
 export const api = Router();
 

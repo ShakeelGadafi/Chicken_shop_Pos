@@ -4,6 +4,7 @@ import { businessDate } from '../logic/dates.js';
 import { changesOf } from '../logic/history.js';
 import { AppError } from '../middleware/error.js';
 import { logActivity, logEdit } from './activity.service.js';
+import { emptyBin, keepPhoto, putPhoto, readStored } from './photo.service.js';
 
 export const canSeeCost = (user) => user.role === 'OWNER' || user.permissions.includes('reports.view');
 
@@ -221,15 +222,21 @@ export const checkPhoto = (data) => {
 export const savePhoto = async (id, data, by) => {
   checkPhoto(data);
   if (!(await prisma.item.count({ where: { id } }))) throw new AppError(404, 'NOT_FOUND', 'This item no longer exists.');
-  const [, item] = await prisma.$transaction([
-    prisma.itemPhoto.upsert({ where: { item_id: id }, create: { item_id: id, data }, update: { data } }),
-    prisma.item.update({ where: { id }, data: { photo_at: new Date() } }),
-  ]);
-  await logActivity({ userId: by.actor.id, action: 'item', entityId: id, summary: `Changed the photo of ${item.name}`, allowedBy: by.allowedBy });
+  const key = await putPhoto('items', data);
+  const item = await prisma.$transaction(async (tx) => {
+    // First, as it locks the item: of two photos sent at the same moment, the second then sees and bins the first.
+    const changed = await tx.item.update({ where: { id }, data: { photo_at: new Date() } });
+    const old = await tx.itemPhoto.findUnique({ where: { item_id: id }, select: { key: true } });
+    await tx.itemPhoto.upsert({ where: { item_id: id }, create: { item_id: id, key }, update: { key, data: null } });
+    await keepPhoto(tx, key, old?.key);
+    await logActivity({ userId: by.actor.id, action: 'item', entityId: id, summary: `Changed the photo of ${changed.name}`, allowedBy: by.allowedBy }, tx);
+    return changed;
+  });
+  await emptyBin();
   return toItem(item, by.actor);
 };
 
-export const readPhoto = async (id) => (await prisma.itemPhoto.findUnique({ where: { item_id: id } }))?.data;
+export const readPhoto = async (id) => readStored(await prisma.itemPhoto.findUnique({ where: { item_id: id } }));
 
 export const listCategories = async () => {
   const rows = await prisma.category.findMany({

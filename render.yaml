@@ -1,4 +1,4 @@
-# Render: New > Blueprint > pick this repo. Paste the four `sync: false` values once.
+# Render: New > Blueprint > pick this repo. Paste the `sync: false` values once.
 services:
   - type: web
     name: chicken-pos-api
@@ -27,3 +27,15 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: R2_ACCOUNT_ID # Cloudflare R2, where the photos are kept
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_FOLDER # if the database of the shop PC is moved here, the same as there; else a new name
+        sync: false
+      - key: ANTHROPIC_API_KEY # reads the photo of a supplier's bill
+        sync: false

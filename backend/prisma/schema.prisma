@@ -240,11 +240,18 @@ model Item {
   price_changes   PriceChange[]
 }
 
-// Kept here, not on disk: a hosted disk is wiped, and this way backups include the photos.
+// The pictures are in Cloudflare R2 under `key`. `data` is only for a photo from before that.
 model ItemPhoto {
-  item_id Int   @id
-  data    Bytes
-  item    Item  @relation(fields: [item_id], references: [id])
+  item_id Int     @id
+  key     String?
+  data    Bytes?
+  item    Item    @relation(fields: [item_id], references: [id])
+}
+
+// Photos that must still be deleted from R2, see photo.service.js.
+model PhotoBin {
+  key          String   @id
+  delete_after DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model PriceChange {
@@ -524,9 +531,10 @@ model Grn {
 
 // The supplier's paper bill. Kept apart, so lists do not load the pictures.
 model GrnPhoto {
-  grn_id Int   @id
-  data   Bytes
-  grn    Grn   @relation(fields: [grn_id], references: [id])
+  grn_id Int     @id
+  key    String?
+  data   Bytes?
+  grn    Grn     @relation(fields: [grn_id], references: [id])
 }
 
 model GrnLine {

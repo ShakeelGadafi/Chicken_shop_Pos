@@ -4,7 +4,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { prisma } from '../src/config/prisma.js';
 import { allocate, orderStatus, purchaseNo } from '../src/logic/buying.js';
 import { businessDate } from '../src/logic/dates.js';
-import { call, checkStock, login, reset, start, stop, withOwnerPin } from './helpers.js';
+import { call, checkStock, login, reset, start, stop, stored, withOwnerPin } from './helpers.js';
 
 let token, asOwner, bread, rice, farm, day;
 const today = businessDate();
@@ -311,6 +311,9 @@ it('a bill photo is kept with its delivery, and only for those who see costs', a
   await prisma.user.updateMany({ where: { role: 'CASHIER' }, data: { permissions: ['reports.view'] } });
   assert.equal((await put([0xff, 0xd8, 0xff, 1])).status, 204); // their own delivery
   assert.equal((await put([0xff, 0xd8, 0xff, 2])).body.code, 'NEEDS_OWNER_PIN'); // changing it
+  assert.deepEqual([...stored.values()], [Buffer.from([0xff, 0xd8, 0xff, 1])]);
+  assert.equal((await put([0xff, 0xd8, 0xff, 2], asOwner)).status, 204);
+  assert.deepEqual([...stored.values()], [Buffer.from([0xff, 0xd8, 0xff, 2])]); // the first one is gone from R2
   assert.equal(await hasPhoto(), true);
   assert.equal((await call('GET', `/deliveries/${id}/photo`, { token })).status, 200);
   assert.equal((await call('GET', `/deliveries/${id}/photo`)).status, 401);
@@ -326,7 +329,9 @@ it('a bill photo can be deleted by those who may enter purchases, or with the ow
     assert.equal(res.status, 204);
   };
   await add();
+  assert.equal(stored.size, 1);
   assert.equal((await call('DELETE', photo, { token })).status, 204);
+  assert.equal(stored.size, 0); // deleted from R2 too
   assert.equal((await call('GET', photo, { token })).status, 404);
   const [purchase] = await listed();
   assert.deepEqual([purchase.id, purchase.status, purchase.hasPhoto], [id, 'ACTIVE', false]); // only the photo is gone

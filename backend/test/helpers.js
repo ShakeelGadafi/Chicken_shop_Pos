@@ -3,11 +3,20 @@ import bcrypt from 'bcrypt';
 import { app } from '../src/app.js';
 import { prisma } from '../src/config/prisma.js';
 import { CASHIER_PRESET, PAGES } from '../src/logic/permissions.js';
+import { files } from '../src/services/photo.service.js';
 
 // Every test erases all records. Run directly, without test/run.js, this would be the shop's own database from .env.
 if (!/^\/chicken_pos_test_/.test(new URL(process.env.DATABASE_URL).pathname)) {
   throw new Error('Not a test database. Run the tests with: npm test');
 }
+
+/** The photos that are in R2: key and picture. The tests never reach the real one; photos.test.js checks the real calls. */
+export const stored = new Map();
+Object.assign(files, {
+  put: async (key, data) => void stored.set(key, data),
+  get: async (key) => stored.get(key) ?? null,
+  delete: async (key) => void stored.delete(key),
+});
 
 let server, base;
 export const device = { token: null };
@@ -65,7 +74,8 @@ export const reset = async () => {
   ]) {
     await prisma[model].deleteMany();
   }
-  for (const model of ['priceChange', 'itemPhoto', 'settings', 'item', 'category', 'user']) await prisma[model].deleteMany();
+  stored.clear();
+  for (const model of ['photoBin', 'priceChange', 'itemPhoto', 'settings', 'item', 'category', 'user']) await prisma[model].deleteMany();
   return {
     owner: await makeUser('Owner', 'OWNER', '9876'),
     cashier: await makeUser('Cashier', 'CASHIER', '1111', CASHIER_PRESET),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { prisma } from '../src/config/prisma.js';
 import { CASHIER_PAGES, CASHIER_PRESET } from '../src/logic/permissions.js';
-import { call, login, reset, start, stop, url, withOwnerPin } from './helpers.js';
+import { call, login, reset, start, stop, stored, url, withOwnerPin } from './helpers.js';
 
 let owner, cashier, asOwner, asCashier, category;
 before(start);
@@ -105,6 +105,18 @@ test('photos: a JPEG is stored and served; other files are refused', async () =>
   assert.equal(photo.headers.get('content-type'), 'image/jpeg');
   assert.match(photo.headers.get('content-security-policy'), /img-src[^;]*blob:/); // the preview before saving
   assert.equal((await photo.arrayBuffer()).byteLength, 6);
+
+  // Another photo: the first one is deleted from R2.
+  const [first] = stored.keys();
+  assert.match(first, /^items\//);
+  const changed = await send([0xff, 0xd8, 0xff, 9]);
+  assert.equal((await (await fetch(url(changed.body.photo))).arrayBuffer()).byteLength, 4);
+  assert.equal(stored.size, 1);
+  assert.ok(!stored.has(first));
+
+  // One from before R2 is still in the database.
+  await prisma.itemPhoto.update({ where: { item_id: made.id }, data: { key: null, data: Buffer.from([0xff, 0xd8, 0xff]) } });
+  assert.equal((await (await fetch(url(changed.body.photo))).arrayBuffer()).byteLength, 3);
 });
 
 test('categories: one with items cannot be deleted', async () => {

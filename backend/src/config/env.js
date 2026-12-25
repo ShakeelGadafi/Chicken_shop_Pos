@@ -15,6 +15,15 @@ const schema = z
     PHONE_PORT: z.coerce.number().int().min(0).max(65535).default(0),
     FRONTEND_DIST: z.string().default(''),
     CORS_ORIGIN: z.url(),
+    // Photos of items and bills. Without these the shop works, but no photo can be saved.
+    R2_ACCOUNT_ID: z.string().default(''),
+    R2_ACCESS_KEY_ID: z.string().default(''),
+    R2_SECRET_ACCESS_KEY: z.string().default(''),
+    R2_BUCKET: z.string().default(''),
+    R2_FOLDER: z.string().regex(/^[\w-]*$/).default(''),
+    R2_ENDPOINT: z.string().default(''), // only for the tests
+    // Reads the photo of a supplier's bill. Empty: bills are typed in.
+    ANTHROPIC_API_KEY: z.string().default(''),
     SHOP_PASSWORD: z.string().default(''),
   })
   // A 4-digit PIN alone cannot face the internet.
