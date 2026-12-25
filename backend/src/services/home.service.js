@@ -39,13 +39,13 @@ const dayNotices = async () => {
 const priceNotices = async () => {
   const [settings, chicken, day] = await Promise.all([
     prisma.settings.findFirst(),
-    prisma.item.count({ where: { is_active: true, chicken_role: { not: null } } }),
+    prisma.item.count({ where: { is_active: true, daily_price: true } }),
     prisma.day.findFirst({ where: { status: 'OPEN' } }),
   ]);
   // After midnight the open day still sells at its own prices.
   const today = day?.business_date ?? new Date(businessDate());
   return chicken && !(settings?.prices_checked_on >= today)
-    ? [{ id: 'prices', tone: 'red', title: "Check today's chicken prices", detail: 'You are still selling at the old prices', to: '/items/prices' }]
+    ? [{ id: 'prices', tone: 'red', title: "Check today's prices", detail: 'You are still selling at the old prices', to: '/items/prices' }]
     : [];
 };
 

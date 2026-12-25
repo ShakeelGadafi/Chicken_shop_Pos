@@ -65,7 +65,7 @@ await prisma.$transaction(
     const categories = Object.fromEntries((await tx.category.findMany()).map((c) => [c.name, c.id]));
     const saved = await tx.item.createManyAndReturn({
       data: items.map(([name, category, unit, sell_price, cost_price, stock_qty, low_stock_level, chicken_role, track_expiry], i) => ({
-        code: String(101 + i), name, category_id: categories[category], unit, sell_price, cost_price, stock_qty, low_stock_level, chicken_role, track_expiry,
+        code: String(101 + i), name, category_id: categories[category], unit, sell_price, cost_price, stock_qty, low_stock_level, chicken_role, track_expiry, daily_price: unit === 'KG',
       })),
     });
     await tx.stockMovement.createMany({

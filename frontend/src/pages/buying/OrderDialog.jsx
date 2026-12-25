@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ItemPicker } from '@/components/ItemPicker';
 import { FormError } from '@/components/LoginCard';
-import { printOrder } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
 import { Field, Form, NumberInput, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -48,7 +47,6 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
     };
     const saved = (order ? await api.put(`/purchase-orders/${order.id}`, body) : await api.post('/purchase-orders', body)).data;
     toast.success(`Order ${saved.poNo} saved`);
-    if (send) printOrder(saved);
     await onSaved(saved.id);
   });
 
@@ -138,11 +136,13 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
           <Button variant="outline" size="lg" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="outline" size="lg" className="ml-auto" onClick={() => save(false)} disabled={busy}>
-            {order?.status === 'SENT' ? 'Save' : 'Save draft'}
-          </Button>
-          <Button type="submit" size="lg" disabled={busy}>
-            Save and print
+          {order?.status !== 'SENT' && (
+            <Button variant="outline" size="lg" className="ml-auto" onClick={() => save(false)} disabled={busy}>
+              Save draft
+            </Button>
+          )}
+          <Button type="submit" size="lg" className={order?.status === 'SENT' ? 'ml-auto' : ''} disabled={busy}>
+            Save order
           </Button>
         </div>
       </Form>

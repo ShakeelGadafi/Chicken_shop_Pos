@@ -8,6 +8,8 @@ export const Modal = ({ title, description, onClose, busy, className, onOpenAuto
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 bg-black/45" />
       <Dialog.Content
+        // An open drop-down takes the Esc for itself.
+        onEscapeKeyDown={(event) => document.activeElement?.ariaExpanded === 'true' && event.preventDefault()}
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
         className={cn(

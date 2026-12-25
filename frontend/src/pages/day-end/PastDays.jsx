@@ -21,7 +21,7 @@ export function PastDays() {
           {days.data?.map(({ id, report: r }) => (
             <Row key={id} onOpen={() => setOpen(r)}>
               <Cell>
-                <button type="button" className="font-semibold whitespace-nowrap">
+                <button type="button" className="font-semibold whitespace-nowrap text-primary hover:underline">
                   {formatDate(r.businessDate)}
                 </button>
               </Cell>
@@ -59,9 +59,9 @@ export function PastDays() {
               </section>
             ))}
           </div>
-          <Button size="lg" className="mt-4 w-full" onClick={() => printReport(open, { copy: true })}>
+          <Button size="lg" className="mt-4 w-full" onClick={() => printReport(open)}>
             <Printer size={16} aria-hidden />
-            Print again
+            Print
           </Button>
         </Modal>
       )}

@@ -55,8 +55,12 @@ export function NewDelivery() {
   const lineTotal = (l) => lineCents(cents(l.cost) ?? 0, grams(l.qty) ?? 0);
   const total = form.lines.reduce((sum, l) => sum + lineTotal(l), 0);
 
-  const { check, errors } = useCheck(purchaseForm, {
+  const days = form.creditDays ?? String(supplier?.creditDays ?? '');
+  const payOn = form.receivedDate && /^\d{1,3}$/.test(days.trim()) && formatDate(payBy(form.receivedDate, Number(days)));
+
+  const { check, errors, forget } = useCheck(purchaseForm, {
     ...form,
+    creditDays: days,
     lines: form.lines.map((l) => {
       const { name, unit, cartonQty, trackExpiry } = byId.get(l.itemId) ?? {};
       return { ...l, name, unit, cartonQty, trackExpiry };
@@ -73,6 +77,7 @@ export function NewDelivery() {
         invoiceNo: form.invoiceNo,
         receivedDate: form.receivedDate,
         payNow: form.payNow || null,
+        creditDays: form.payNow ? undefined : Number(days),
         lines: lines.map((l) => ({
           itemId: l.itemId,
           qty: gramsText(inUnits(l, byId.get(l.itemId))[0]),
@@ -102,6 +107,8 @@ export function NewDelivery() {
     setForm(next);
     setError('');
   };
+  /** Another supplier gives other days to pay. */
+  const chooseSupplier = (supplierId) => change({ supplierId, ...(form.supplierId && { creditDays: undefined }) });
   const changePrice = (itemId, sellPrice) => change({ lines: form.lines.map((l) => (l.itemId === itemId ? { ...l, sellPrice } : l)) });
   const changeLine = (key, update) => change({ lines: form.lines.map((l) => (l.key === key ? { ...l, ...update } : l)) });
 
@@ -140,7 +147,7 @@ export function NewDelivery() {
             <div className="grid grid-cols-[1.7fr_1fr_1fr] gap-3">
               <div className="flex items-start gap-2">
                 <Field label="Supplier" className="min-w-0 flex-1" error={errors.supplierId}>
-                  <Select value={form.supplierId} disabled={fromPo} required onChange={(e) => change({ supplierId: e.target.value })}>
+                  <Select value={form.supplierId} disabled={fromPo} required onChange={(e) => chooseSupplier(e.target.value)}>
                     <option value="">Choose a supplier</option>
                     {suppliers.data
                       ?.filter((s) => s.isActive || s.id === supplier?.id)
@@ -277,7 +284,6 @@ export function NewDelivery() {
                 <Fact label="To pay before" value={rs(owed)} />
                 <Fact label="This purchase" value={rs(total)} />
                 <Fact strong label="To pay after" value={rs(owed + (form.payNow ? 0 : total))} />
-                {form.receivedDate && !form.payNow && <Fact label="Pay by" value={formatDate(payBy(form.receivedDate, supplier.creditDays))} />}
               </div>
             )}
           </div>
@@ -296,12 +302,28 @@ export function NewDelivery() {
                 ['BANK', 'Bank'],
               ]}
             />
+            {!form.payNow && (
+              <>
+                <Field label="Pay within (days)" error={errors.creditDays}>
+                  <NumberInput inputMode="numeric" maxLength={3} required value={days} onChange={(e) => change({ creditDays: e.target.value })} className="h-10" />
+                </Field>
+                {payOn && <Fact strong label="Pay by" value={payOn} />}
+              </>
+            )}
             {form.payNow === 'CASH' && <p className="text-xs text-muted">Take {rs(total)} from the drawer.</p>}
             <FormError>{error}</FormError>
             <Button type="submit" size="lg" className="w-full" disabled={busy || !form.lines.length || !items.data}>
               Save, add to stock
             </Button>
-            <Button variant="outline" className="w-full" disabled={busy} onClick={() => change(emptyDelivery())}>
+            <Button
+              variant="outline"
+              className="w-full"
+              disabled={busy}
+              onClick={() => {
+                change(emptyDelivery());
+                forget();
+              }}
+            >
               Clear
             </Button>
           </footer>
@@ -313,7 +335,7 @@ export function NewDelivery() {
           onClose={() => setOpen(null)}
           onSaved={async (saved) => {
             await queryClient.invalidateQueries({ queryKey: ['suppliers'] });
-            change({ supplierId: String(saved.id) });
+            chooseSupplier(String(saved.id));
             setOpen(null);
           }}
         />

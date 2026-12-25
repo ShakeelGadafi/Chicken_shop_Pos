@@ -175,7 +175,7 @@ model Settings {
   address                String    @default("")
   phone                  String    @default("")
   receipt_footer         String    @default("")
-  print_after_sale       Boolean   @default(true)
+  print_after_sale       Boolean   @default(false)
   open_drawer_after_cash Boolean   @default(true)
   whole_chicken_item_id  Int?
   whole_chicken_item     Item?     @relation(fields: [whole_chicken_item_id], references: [id])
@@ -219,6 +219,8 @@ model Item {
   low_stock_level Decimal      @default(0) @db.Decimal(12, 3)
   chicken_role    ChickenRole?
   track_expiry    Boolean      @default(false)
+  // On the daily prices page. A packet keeps its price, so it is not there.
+  daily_price     Boolean      @default(false)
   photo_at        DateTime?    @db.Timestamptz(3)
   is_active       Boolean      @default(true)
   // Cached: always equals the sum of this item's movements, updated in the same transaction.

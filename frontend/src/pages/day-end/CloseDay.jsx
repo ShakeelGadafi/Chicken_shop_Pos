@@ -5,7 +5,6 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthContext';
 import { FormError } from '@/components/LoginCard';
-import { printReport } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Form, NumberInput } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -92,7 +91,6 @@ export function CloseDay() {
     closeCheck.check();
     try {
       const { data } = await api.post('/day/close', { dayId: day.id, cashLeft: centsText(left), reason: needsReason ? reason : '', weighLater });
-      printReport(data);
       toast.success(`${formatDate(day.businessDate)} is closed. ${rs(cents(data.taken))} was taken out of the drawer.`, { duration: 15_000 });
     } catch (err) {
       if (!err.response) throw problem('No answer from the server. Press Close again: it will not be closed twice.');
@@ -225,7 +223,7 @@ export function CloseDay() {
             <Button type="submit" size="lg" className="w-full" disabled={!counted || waiting || closing.busy}>
               Close {formatDate(day.businessDate)}
             </Button>
-            <p className="mt-2 text-xs text-muted">The day report is printed and the data is backed up. A closed day cannot be opened again.</p>
+            <p className="mt-2 text-xs text-muted">The data is backed up. You can print the day report on the next screen. A closed day cannot be opened again.</p>
           </div>
         </Form>
       </div>

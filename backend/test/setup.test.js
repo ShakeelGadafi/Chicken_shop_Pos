@@ -15,8 +15,8 @@ beforeEach(async () => {
 });
 
 const item = (over = {}) => ({
-  name: 'Breast', categoryId: category.id, unit: 'KG', sellPrice: '1650', costPrice: '1300', barcode: '',
-  lowStockLevel: '2', chickenPart: true, trackExpiry: false, isActive: true, ...over,
+  name: 'Breast', code: '101', categoryId: category.id, unit: 'KG', sellPrice: '1650', costPrice: '1300', barcode: '',
+  lowStockLevel: '2', chickenPart: true, trackExpiry: false, dailyPrice: true, isActive: true, ...over,
 });
 const addItem = async (over) => (await call('POST', '/items', { token: asOwner, body: item(over) })).body;
 const user = (over = {}) => ({
@@ -37,8 +37,8 @@ test('items: cashiers see prices but not costs, and need the owner PIN to edit',
 
 test('items: a used barcode, a bad price and a part not sold by kg are refused', async () => {
   await addItem({ barcode: '479' });
-  assert.equal((await call('POST', '/items', { token: asOwner, body: item({ barcode: '479' }) })).body.code, 'BARCODE_USED');
-  for (const bad of [{ sellPrice: '0' }, { sellPrice: '-1' }, { unit: 'EACH' }, { name: ' ' }]) {
+  assert.equal((await call('POST', '/items', { token: asOwner, body: item({ code: '102', barcode: '479' }) })).body.code, 'BARCODE_USED');
+  for (const bad of [{ sellPrice: '0' }, { sellPrice: '-1' }, { unit: 'EACH' }, { name: ' ' }, { code: ' ' }, { code: 'a b' }]) {
     assert.equal((await call('POST', '/items', { token: asOwner, body: item(bad) })).status, 400);
   }
 });
@@ -46,19 +46,26 @@ test('items: a used barcode, a bad price and a part not sold by kg are refused',
 test('items: a grocery item keeps its code, brand, supplier, carton and printed price', async () => {
   const farm = await prisma.supplier.create({ data: { name: 'Farm' } });
   const milk = { name: 'Milk powder', unit: 'PACK', chickenPart: false, barcode: '4790001', supplierId: farm.id, cartonQty: 24, printedPrice: '1700' };
-  const made = await addItem({ ...milk, brand: 'Anchor' });
-  assert.deepEqual([made.code, made.brand, made.supplierId, made.cartonQty, made.printedPrice], ['101', 'Anchor', farm.id, 24, '1700']);
-  const next = await addItem({ ...milk, name: 'Butter', barcode: '', brand: 'ANCHOR' });
+  const made = await addItem({ ...milk, brand: 'Anchor', code: 'mp-400' });
+  assert.deepEqual([made.code, made.brand, made.supplierId, made.cartonQty, made.printedPrice], ['MP-400', 'Anchor', farm.id, 24, '1700']);
+  const next = await addItem({ ...milk, name: 'Butter', code: '102', barcode: '', brand: 'ANCHOR' });
   assert.deepEqual([next.code, next.brand], ['102', 'Anchor']);
 
   const post = async (over) => (await call('POST', '/items', { token: asOwner, body: item({ chickenPart: false, ...over }) })).body.code;
-  assert.equal(await post({ code: '101' }), 'CODE_USED');
+  assert.equal(await post({ code: 'MP-400' }), 'CODE_USED');
   assert.equal(await post({ code: '4790001' }), 'CODE_USED'); // another item's barcode
-  assert.equal(await post({ barcode: '102' }), 'CODE_USED'); // another item's code
-  assert.equal((await call('POST', '/items', { token: asOwner, body: item({ supplierId: 99999 }) })).status, 400);
+  assert.equal(await post({ code: '103', barcode: '102' }), 'CODE_USED'); // another item's code
+  assert.equal((await call('POST', '/items', { token: asOwner, body: item({ code: '104', supplierId: 99999 }) })).status, 400);
+  assert.equal((await call('PUT', `/items/${made.id}`, { token: asOwner, body: item({ ...milk, code: '' }) })).status, 400);
+});
 
-  const kept = await call('PUT', `/items/${made.id}`, { token: asOwner, body: item({ ...milk, brand: 'Anchor', code: '' }) });
-  assert.equal(kept.body.code, '101');
+test('items: whether the price changes every day is kept, and written in the history', async () => {
+  const made = await addItem({ chickenPart: false, unit: 'PACK', dailyPrice: false });
+  assert.equal(made.dailyPrice, false);
+  const saved = await call('PUT', `/items/${made.id}`, { token: asOwner, body: item({ chickenPart: false, unit: 'PACK', dailyPrice: true }) });
+  assert.equal(saved.body.dailyPrice, true);
+  const [entry] = (await call('GET', `/activity?record=item&recordId=${made.id}`, { token: asOwner })).body.entries;
+  assert.deepEqual(entry.changes, [{ label: 'Price changes every day', from: 'No', to: 'Yes' }]);
 });
 
 test('prices: nothing can be priced above what is printed on the pack', async () => {
@@ -154,9 +161,10 @@ test('users: a new PIN works, and ends the old logins', async () => {
 
 test('settings: choosing the whole chicken item moves its role', async () => {
   await prisma.settings.create({ data: { shop_name: 'Shop' } });
+  assert.equal((await call('GET', '/settings', { token: asOwner })).body.printAfterSale, false); // a receipt prints only when asked
   const first = await addItem({ name: 'Whole A', chickenPart: false });
-  const second = await addItem({ name: 'Whole B', chickenPart: false });
-  const eggs = await addItem({ name: 'Eggs', unit: 'EACH', chickenPart: false });
+  const second = await addItem({ name: 'Whole B', code: '102', chickenPart: false });
+  const eggs = await addItem({ name: 'Eggs', code: '103', unit: 'EACH', chickenPart: false });
   const save = (wholeChickenItemId, over) =>
     call('PUT', '/settings', {
       token: asOwner,

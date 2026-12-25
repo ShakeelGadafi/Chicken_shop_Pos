@@ -86,7 +86,7 @@ export const useSave = (action) => {
 /** For a problem found on the screen, before anything is sent. */
 export const problem = (userMessage) => Object.assign(new Error(userMessage), { userMessage });
 
-/** Checks what is typed with a zod schema. `errors` ({ amount: 'Enter the amount.' }) are of the boxes that were wrong at the last save, and follow the typing. */
+/** Checks what is typed with a zod schema. `errors` ({ amount: 'Enter the amount.' }) are of the boxes that were wrong at the last save, and follow the typing. `forget` is for a form that is cleared. */
 export const useCheck = (schema, values) => {
   const [refused, setRefused] = useState([]);
   const issues = () => schema.safeParse(values).error?.issues ?? [];
@@ -100,7 +100,7 @@ export const useCheck = (schema, values) => {
     // A box of its own has its message under it. A line of a list has no room for one.
     if (first) throw problem(first.path.length === 1 ? 'Check the boxes marked in red.' : first.message);
   };
-  return { check, errors };
+  return { check, errors, forget: () => setRefused([]) };
 };
 
 /** Form values with ready-made props: <Input {...form.text('name')} /> */

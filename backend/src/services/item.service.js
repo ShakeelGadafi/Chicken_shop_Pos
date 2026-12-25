@@ -28,6 +28,7 @@ const toItem = (i, user) => ({
   lowStockLevel: i.low_stock_level,
   chickenRole: i.chicken_role,
   trackExpiry: i.track_expiry,
+  dailyPrice: i.daily_price,
   isActive: i.is_active,
   stockQty: i.stock_qty,
   photo: i.photo_at && `/photos/${i.id}?v=${i.photo_at.getTime()}`,
@@ -49,6 +50,7 @@ const FIELDS = [
   ['Low-stock level', (i) => i.low_stock_level],
   ['Cut from the main chicken', (i) => i.chicken_role === 'PART'],
   ['Track expiry dates', (i) => i.track_expiry],
+  ['Price changes every day', (i) => i.daily_price],
   ['Sold in the shop', (i) => i.is_active],
 ];
 
@@ -79,6 +81,7 @@ export const setPrice = async (tx, item, price, { actor, allowedBy }) => {
 
 const toData = (body, user) => ({
   name: body.name,
+  code: body.code,
   category_id: body.categoryId,
   unit: body.unit,
   ...(body.costPrice !== undefined && canSeeCost(user) && { cost_price: body.costPrice }),
@@ -88,6 +91,7 @@ const toData = (body, user) => ({
   printed_price: body.printedPrice,
   low_stock_level: body.lowStockLevel,
   track_expiry: body.trackExpiry,
+  daily_price: body.dailyPrice,
   is_active: body.isActive,
 });
 
@@ -95,13 +99,10 @@ const toData = (body, user) => ({
 const brandOf = async (tx, brand) =>
   (brand && (await tx.item.findFirst({ where: { brand: { equals: brand, mode: 'insensitive' } }, orderBy: { id: 'asc' } }))?.brand) || brand;
 
-const nextCode = async (tx) =>
-  (await tx.$queryRaw`SELECT (coalesce(max(code::int), 100) + 1)::text AS code FROM "Item" WHERE code ~ '^[0-9]{1,6}$'`)[0].code;
-
 /** A code and a barcode are typed into the same box, so one number must never mean two items. */
 const checkCodes = async (tx, { code, barcode }, id) => {
   const other = await tx.item.findFirst({
-    where: { id: { not: id }, OR: [...(code ? [{ barcode: code }] : []), ...(barcode ? [{ code: barcode }] : [])] },
+    where: { id: { not: id }, OR: [{ barcode: code }, ...(barcode ? [{ code: barcode }] : [])] },
   });
   if (other) throw new AppError(409, 'CODE_USED', `${other.name} already uses this number as its code or barcode.`);
 };
@@ -110,11 +111,10 @@ export const createItem = (body, by) =>
   prisma
     .$transaction(async (tx) => {
       const { actor: user } = by;
-      const code = body.code ?? (await nextCode(tx));
-      await checkCodes(tx, { code, barcode: body.barcode });
+      await checkCodes(tx, body);
       const brand = await brandOf(tx, body.brand);
       const item = await tx.item.create({
-        data: { ...toData(body, user), code, brand, sell_price: body.sellPrice, chicken_role: body.chickenPart ? 'PART' : null },
+        data: { ...toData(body, user), brand, sell_price: body.sellPrice, chicken_role: body.chickenPart ? 'PART' : null },
         include: withNames,
       });
       await tx.priceChange.create({ data: { item_id: item.id, price: item.sell_price, user_id: user.id } });
@@ -136,15 +136,14 @@ export const updateItem = (id, body, by) =>
       if (isWhole && (body.chickenPart || !body.isActive)) {
         throw new AppError(409, 'WHOLE_CHICKEN', 'This is the main chicken. Choose a different one in Settings first.');
       }
-      const code = body.code ?? old.code;
-      await checkCodes(tx, { code, barcode: body.barcode }, id);
+      await checkCodes(tx, body, id);
       const brand = await brandOf(tx, body.brand);
       await setPrice(tx, old, body.sellPrice, by);
       const chicken_role = isWhole ? 'WHOLE' : body.chickenPart ? 'PART' : null;
       if (chicken_role === 'PART' && old.chicken_role !== 'PART' && !old.stock_qty.isZero()) {
         throw new AppError(409, 'HAS_STOCK', 'This item still has stock of its own. Count it to 0 first, then make it a chicken part.');
       }
-      const item = await tx.item.update({ where: { id }, data: { ...toData(body, by.actor), code, brand, chicken_role }, include: withNames });
+      const item = await tx.item.update({ where: { id }, data: { ...toData(body, by.actor), brand, chicken_role }, include: withNames });
       // The selling price already has its own entry.
       const changes = changesOf(FIELDS, { ...old, sell_price: item.sell_price }, item);
       await logEdit(by, { action: 'item', entityId: id, summary: `Changed item ${item.name}`, changes }, tx);

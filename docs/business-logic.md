@@ -17,7 +17,7 @@ Rules we picked ourselves (not said by the shop) are listed at the end under **A
 
 | Master | What it holds |
 |---|---|
-| **Items** | Name, photo, category, sold by (kg or unit), selling price, cost price, barcode (optional), low-stock level. Two ticks: **Chicken part** (cut from the main chicken) and **Track expiry** (groceries) |
+| **Items** | Name, photo, product code (required), category, brand, sold by (kg or unit), selling price, cost price (required for chicken from a supplier), price printed on the pack (optional; it may not be sold for more), barcode (optional), low-stock level. Ticks: **Chicken part** (cut from the main chicken), **Track expiry** (groceries) and **Price changes every day** (shows it on the Daily prices page; packets keep their price). A new brand or category can be typed and added right there |
 | **Categories** | Chicken, Frozen, Grocery. The owner can add more |
 | **Suppliers** | Name, phone, address, credit days (e.g. 30) |
 | **Credit customers** | Name, phone, address, credit limit, credit days. A new customer must have a Sri Lankan phone number (mobile or land line) |
@@ -162,12 +162,13 @@ Wastage % = wastage / (sold since the last weighing + wastage)
   - reduces what a credit customer owes
 - A credit bill that already has payments against it cannot be cancelled until those payments are cancelled (section 8a).
 - Bill numbers run in order. Receipts print on 80mm paper.
+- **Nothing prints by itself.** A receipt, order or day report prints only when somebody presses Print or ticks "Print receipt". The owner can turn on "Print a receipt after every sale" in Shop settings.
 
 ## 7. Credit customers (as in CrediFlow)
 
 - Each credit bill has the amount, how much is paid, how much is left, and a due date (bill date + credit days).
 - Status is Unpaid, Part paid or Paid.
-- When a customer pays, the money **clears the oldest bills first**. A receipt prints, and a statement can be printed.
+- When a customer pays, the money **clears the oldest bills first**. A receipt and a statement can be printed.
 - A bill is overdue when its due date has passed and something is still owed. Overdue bills show in the bell and on the dashboard.
 
 ## 7a. Opening balances (optional)
@@ -190,16 +191,16 @@ How it works:
 
 ## 8. Suppliers and buying
 
-**Purchase order (PO).** A PO is only a plan. It is printed and does not change stock or money. Status goes Draft → Sent → Part received → Received.
+**Purchase order (PO).** A PO is only a plan. It can be printed, and it does not change stock or money. Status goes Draft → Sent → Part received → Received.
 
 **Delivery (GRN).** Fill it from a PO or enter it directly. Each line has the item, quantity, cost, and expiry date (for items that track expiry). Saving a GRN:
 1. Adds the stock.
 2. Updates the item's cost to this latest cost.
-3. Creates a **supplier bill** with a due date (delivery date + credit days).
+3. Creates a **supplier bill** with a due date (delivery date + credit days). The credit days are the supplier's, and can be changed for one purchase under "Later" on New purchase. The date to pay shows by itself.
 4. Shows a warning if anything came short against the PO.
 
 Also on the same page:
-- **Photo of the bill.** Taken with the computer's camera, or chosen as a picture. It is kept with the GRN and opened from it. Only people who may see costs can open it. It can be taken again or deleted, which needs the permission to enter purchases, or the owner PIN. Saving without a photo is allowed, and the list then shows "No bill photo".
+- **Photo of the bill.** Two ways: **Upload an image**, or **Scan with a phone**: a QR code opens a small page on the phone, and the photo taken there comes to the computer by itself. The code works for one photo, for 10 minutes, and the phone needs no login and can open nothing else. On the shop PC the phone must be on the same Wi-Fi. The photo is kept with the GRN and opened from it. Only people who may see costs can open it. It can be taken again or deleted, which needs the permission to enter purchases, or the owner PIN. Saving without a photo is allowed, and the list then shows "No bill photo".
 - **New supplier** and **new item** can be added without leaving the page.
 - **Selling price** can be changed for items other than chicken. This needs the permission to edit items, or the owner PIN. Cancelling the GRN does not change the selling price back.
 - **Paid now.** "Cash" comes out of the drawer, "Bank" does not. It pays this delivery in full, not the oldest bill. It needs the permission to pay suppliers, or the owner PIN. "Later" leaves the supplier bill open.
@@ -255,7 +256,7 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 3. Count the cash by notes and coins. **The expected cash stays hidden until the count is entered.** A recount is allowed, but the first count is kept in the activity log.
 4. Record any shortage or extra. Every difference is saved. A reason is required only above the cash difference limit (Rs. 50 to start).
 5. Enter how much cash stays in the drawer for tomorrow.
-6. **Close the day.** This needs permission or the owner PIN. It locks the day and prints the day report.
+6. **Close the day.** This needs permission or the owner PIN. It locks the day. The day report can then be printed.
 
 Only one day can be open at a time.
 
@@ -282,7 +283,7 @@ Each person sees only the notifications for the areas they have permission for.
 - Stock and its value
 - Chicken sold and lost each day, and all wastage
 - What customers owe, and what we owe suppliers
-- Day-end history, with each day's cash short or over
+- Day reports: every closed day (the last 60), with its cash short or over. Press a day to see its full report and print it again.
 
 ## 12. Left out on purpose (can be added later)
 

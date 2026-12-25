@@ -24,8 +24,8 @@ const staff = (over = {}) => ({
   name: 'Nimal', role: 'CASHIER', permissions: ['billing.sell'], pages: ['billing'], discountLimitPct: '2', isActive: true, ...over,
 });
 const item = (over = {}) => ({
-  name: 'Milk', categoryId: category.id, unit: 'PACK', sellPrice: '500', costPrice: '400', barcode: '',
-  lowStockLevel: '2', chickenPart: false, trackExpiry: false, isActive: true, ...over,
+  name: 'Milk', code: '101', categoryId: category.id, unit: 'PACK', sellPrice: '500', costPrice: '400', barcode: '',
+  lowStockLevel: '2', chickenPart: false, trackExpiry: false, dailyPrice: false, isActive: true, ...over,
 });
 
 test('staff reach only the pages the owner ticked', async () => {
@@ -63,6 +63,8 @@ test('a page still gets what it needs from other pages', async () => {
   assert.equal((await get('/suppliers')).body.code, 'PAGE_NOT_ALLOWED');
   await allow(['buying'], [...CASHIER_PRESET, 'master.items']);
   assert.equal((await call('POST', '/items', { token: asCashier, body: item() })).status, 201); // the popup on a new delivery
+  assert.equal((await call('POST', '/categories', { token: asCashier, body: { name: 'Dairy' } })).status, 201); // from that popup
+  assert.equal((await call('PUT', `/categories/${category.id}`, { token: asCashier, body: { name: 'Other' } })).body.code, 'PAGE_NOT_ALLOWED');
 });
 
 test('someone who only sells can add a credit customer while taking a payment, but not change one', async () => {

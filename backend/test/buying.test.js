@@ -110,6 +110,21 @@ it('a delivery adds stock with its date, sets the cost, and creates the bill', a
   assert.deepEqual([move.type, move.grnNo], ['GRN', body.grnNo]);
 });
 
+it('a purchase paid later can have its own number of days to pay', async () => {
+  const daysOf = (body) => (new Date(body.dueDate) - new Date(today)) / 86_400_000;
+  for (const creditDays of [0, 7, 365]) {
+    const { status, body } = await receive({ creditDays });
+    assert.deepEqual([status, daysOf(body)], [200, creditDays], JSON.stringify(body));
+  }
+  for (const creditDays of [-1, 366, 1.5, '7']) assert.equal((await receive({ creditDays })).body.code, 'INVALID');
+  // Sent again with other days after a lost answer: the first ones were saved, so say it.
+  const body = delivery({ creditDays: 10 });
+  const send = (over) => call('POST', '/deliveries', { token, body: { ...body, ...over } });
+  assert.equal(daysOf((await send()).body), 10);
+  assert.equal((await send()).status, 200);
+  assert.equal((await send({ creditDays: 20 })).body.code, 'ALREADY_SAVED');
+});
+
 it('the same delivery sent twice at once is saved once', async () => {
   const body = delivery();
   const [a, b] = await Promise.all([1, 2].map(() => call('POST', '/deliveries', { token, body })));

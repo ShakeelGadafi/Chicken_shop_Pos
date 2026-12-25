@@ -49,13 +49,11 @@ export const itemSchema = z
       .trim()
       .max(50, 'The barcode is too long')
       .transform((v) => v || null),
-    // Left empty: the next number is given.
     code: z
       .string()
       .trim()
-      .regex(/^[A-Za-z0-9-]{0,10}$/, 'A product code can have up to 10 letters and numbers')
-      .default('')
-      .transform((v) => v.toUpperCase() || null),
+      .regex(/^[A-Za-z0-9-]{1,10}$/, 'Enter a product code of up to 10 letters and numbers')
+      .toUpperCase(),
     brand: optionalText(60),
     supplierId: id.nullable().default(null),
     cartonQty: z.number().int('Enter a whole number for the carton').min(1).max(10_000).nullable().default(null),
@@ -63,6 +61,7 @@ export const itemSchema = z
     lowStockLevel: quantity,
     chickenPart: z.boolean(),
     trackExpiry: z.boolean(),
+    dailyPrice: z.boolean(),
     isActive: z.boolean(),
   })
   .refine((i) => !i.chickenPart || i.unit === 'KG', 'A chicken part must be sold by kg')
@@ -204,6 +203,8 @@ export const deliverySchema = z.object({
   receivedDate: date('purchase date'),
   // The whole delivery is paid while the driver waits: cash from the drawer, or bank. Null is pay later.
   payNow: z.enum(['CASH', 'BANK']).nullable().default(null),
+  // How long this purchase may wait. Left out: as long as the supplier usually gives.
+  creditDays: creditDays.optional(),
   // An item may be here twice, once for each expiry date.
   lines: z
     // `total` is what was paid, sent for cartons, whose price may not divide into whole cents.

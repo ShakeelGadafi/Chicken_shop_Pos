@@ -135,11 +135,11 @@ test('home adds up the sales of the open day, without cancelled bills or opening
   assert.doesNotMatch(JSON.stringify(body), /777/);
 });
 
-test("chicken prices: a reminder until they are saved or confirmed for the day", async () => {
+test("daily prices: a reminder until they are saved or confirmed for the day", async () => {
   await prisma.settings.updateMany({ data: { prices_checked_on: inDays(-1) } });
-  assert.deepEqual(await notices(), []); // a shop with no chicken items is not asked
-  const leg = await makeItem('Leg', '1', { unit: 'KG', chicken_role: 'PART' });
-  assert.equal((await notices())[0][1], "Check today's chicken prices");
+  assert.deepEqual(await notices(), []); // a shop with no daily prices is not asked
+  const leg = await makeItem('Leg', '1', { unit: 'KG', chicken_role: 'PART', daily_price: true });
+  assert.equal((await notices())[0][1], "Check today's prices");
   assert.deepEqual(await notices(token), []); // the cashier cannot change them
   assert.equal((await call('PUT', '/items/prices', { token: asOwner, body: { prices: [] } })).status, 204);
   assert.deepEqual(await notices(), []);

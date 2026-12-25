@@ -55,6 +55,7 @@ export const emptyDelivery = () => ({
   invoiceNo: '',
   receivedDate: todayText(),
   payNow: '', // CASH, BANK, or empty for later
+  creditDays: undefined, // days to pay, only once changed: otherwise what the supplier usually gives
   photo: null, // of the supplier's bill, as a data URL
   lines: [], // { key, itemId, qty, cost, cartons (qty and cost are per carton), expiryDate, sellPrice (only once changed), ordered (thousandths, only from an order) }
 });
@@ -88,6 +89,7 @@ export const fromPurchase = (purchase, items, order, photo) => {
     poNo: purchase.poNo,
     invoiceNo: purchase.invoiceNo,
     receivedDate: purchase.receivedDate,
+    creditDays: String((new Date(purchase.dueDate) - new Date(purchase.receivedDate)) / 86_400_000),
     photo,
     lines: purchase.lines.map((l) => {
       const { unit, cartonQty } = items.get(l.itemId) ?? {};

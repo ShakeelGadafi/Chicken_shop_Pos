@@ -61,9 +61,10 @@ export const itemForm = z
   .object({
     kind: z.string(),
     name: text('Enter the item name.'),
-    code: z.string().trim().regex(/^[A-Za-z0-9-]{0,10}$/, 'Use letters and numbers only.'),
-    categoryId: text('Choose the category.'),
+    code: text('Enter the product code.').regex(/^[A-Za-z0-9-]*$/, 'Use letters and numbers only.'),
+    categoryId: text('Choose a category, or add this one.'),
     sellPrice: price('Enter the selling price.'),
+    showCost: z.boolean(),
     costPrice: z.string(),
     lowStockLevel: z.string(),
     cartonQty: z.string(),
@@ -72,6 +73,7 @@ export const itemForm = z
   .superRefine(
     rules((v, wrong) => {
       const filled = (name) => v[name].trim();
+      if (v.kind === 'CHICKEN' && v.showCost && !isPrice(v.costPrice)) wrong('costPrice', 'Enter what it costs you.');
       if (v.kind !== 'PART') {
         if (filled('costPrice') && !isMoney(v.costPrice)) wrong('costPrice', 'Check the cost price.');
         if (filled('lowStockLevel') && !(grams(v.lowStockLevel) !== null && grams(v.lowStockLevel) >= 0)) wrong('lowStockLevel', 'Check the low-stock level.');
@@ -181,9 +183,11 @@ export const orderForm = z.object({ supplierId: text('Choose the supplier.'), ex
 );
 /** Each line comes with its item: name, unit, cartonQty and trackExpiry. */
 export const purchaseForm = z
-  .object({ supplierId: text('Choose the supplier.'), receivedDate: pastDate('Enter the purchase date.'), lines: z.array(line) })
+  .object({ supplierId: text('Choose the supplier.'), receivedDate: pastDate('Enter the purchase date.'), payNow: z.string().nullish(), creditDays: z.string(), lines: z.array(line) })
   .superRefine(
     rules((v, wrong) => {
+      const days = !v.payNow && creditDays('Enter the number of days, like 30.').safeParse(v.creditDays).error;
+      if (days) wrong('creditDays', days.issues[0].message);
       // An ordered item left empty did not come. An item added by hand must be filled in.
       const came = (l) => l.qty.trim() || l.ordered === undefined;
       if (!v.lines.some(came)) wrong([], 'Press what came first, like chicken.');

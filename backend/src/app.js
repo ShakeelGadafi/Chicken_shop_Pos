@@ -7,6 +7,7 @@ import { env } from './config/env.js';
 import { idText } from './logic/schemas.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { api } from './routes/index.js';
+import { phone } from './routes/phone.js';
 import { readPhoto } from './services/item.service.js';
 
 export const app = express();
@@ -25,6 +26,7 @@ app.use(express.json({ limit: '100kb' }));
 
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.use('/api', api, notFound);
+app.use('/phone', phone);
 
 // Open to anyone, because an <img> cannot send a login. They are only photos of what the shop sells.
 app.get('/photos/:id', async (req, res) => {
@@ -42,3 +44,9 @@ if (env.FRONTEND_DIST) {
 }
 app.use(notFound);
 app.use(errorHandler);
+
+/** For PHONE_PORT: the page of the phone, and nothing else of the shop. */
+export const phoneApp = express();
+phoneApp.use('/phone', phone);
+phoneApp.use(notFound);
+phoneApp.use(errorHandler);

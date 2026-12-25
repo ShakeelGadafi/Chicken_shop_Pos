@@ -48,7 +48,7 @@ export function DailyPrices() {
   const [raise, setRaise] = useState('');
   const [raiseBy, setRaiseBy] = useState('rs');
 
-  const active = (items.data ?? []).filter((i) => i.isActive);
+  const active = (items.data ?? []).filter((i) => i.isActive && i.dailyPrice);
   const chicken = active.filter((i) => i.chickenRole);
   const selected = active.find((i) => i.id === selectedId) ?? active[0];
   const showCost = active.some((i) => i.costPrice !== undefined);
@@ -89,7 +89,7 @@ export function DailyPrices() {
         <div className="flex items-center gap-3 border-b border-line px-4 py-3">
           <p>
             <span className="font-semibold">Prices for today, {formatDate(new Date())}</span>
-            <span className="block text-[13px] text-muted">New prices reach the counter as soon as you save.</span>
+            <span className="block text-[13px] text-muted">Only items ticked "Price changes every day" are here. New prices reach the counter as soon as you save.</span>
           </p>
           <Button variant="outline" className="ml-auto" onClick={copyYesterday} disabled={!Object.keys(yesterday.data ?? {}).length}>
             <RotateCcw size={16} aria-hidden />
@@ -117,7 +117,7 @@ export function DailyPrices() {
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-auto">
-          <ListState query={items} isEmpty={!active.length} empty="No items to price yet. Add them on the Items tab.">
+          <ListState query={items} isEmpty={!active.length} empty="Nothing here yet. Open an item on the Items tab and tick 'Price changes every day'.">
             <Table
               columns={[
                 { label: 'Item' },

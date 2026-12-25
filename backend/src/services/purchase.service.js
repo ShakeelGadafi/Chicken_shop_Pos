@@ -189,16 +189,22 @@ const paidFor = ({ qty, cost, total }) => {
   return new Decimal(total);
 };
 
+const dueOn = (receivedDate, days) => {
+  const due = new Date(receivedDate);
+  due.setUTCDate(due.getUTCDate() + days);
+  return due;
+};
+
 export const receive = (req) =>
   prisma.$transaction(async (tx) => {
-    const { requestId, supplierId, poId, invoiceNo, receivedDate, lines, payNow } = req.body;
+    const { requestId, supplierId, poId, invoiceNo, receivedDate, lines, payNow, creditDays } = req.body;
     const openDay = await lockOpenDay(tx);
     const total = lines.reduce((sum, l) => sum.add(paidFor(l)), new Decimal(0));
     const done = await tx.grn.findUnique({ where: { request_id: requestId }, include: deliveryInclude });
     if (done) {
       // Sent again after a lost connection. If the form was edited in between, say so.
       const payment = await tx.supplierPayment.findUnique({ where: { request_id: requestId } });
-      const samePay = (payment?.method ?? null) === payNow;
+      const samePay = (payment?.method ?? null) === payNow && (creditDays === undefined || day(done.bill.due_date) === day(dueOn(receivedDate, creditDays)));
       if (samePay && done.total.equals(total) && done.lines.length === lines.length && done.supplier_id === supplierId) return toDelivery(done);
       throw new AppError(409, 'ALREADY_SAVED', `This purchase was already saved as ${purchaseNo(done.grn_no)}. Clear the form. To change it, cancel that one and enter it again.`);
     }
@@ -235,8 +241,6 @@ export const receive = (req) =>
     if (newPrices) needs.push({ action: 'master.items', summary: `Change prices. ${newPrices}` });
     const allowedBy = await authorize(req, needs, tx);
 
-    const due = new Date(receivedDate);
-    due.setUTCDate(due.getUTCDate() + supplier.credit_days);
     const grn = await tx.grn.create({
       data: {
         request_id: requestId,
@@ -252,7 +256,7 @@ export const receive = (req) =>
             supplier_id: supplierId,
             amount: total,
             owed_from: new Date(receivedDate),
-            due_date: due,
+            due_date: dueOn(receivedDate, creditDays ?? supplier.credit_days),
             ...(payNow && { paid_amount: total, status: 'PAID' }),
           },
         },

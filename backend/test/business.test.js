@@ -63,11 +63,12 @@ test('a mini business: five days, every figure checked against separate books', 
   // ---- Setting up the shop, as the owner does on the Items, Suppliers, Customers and Settings pages
   const chicken = await post('/categories', { name: 'Chicken' }, owner);
   const grocery = await post('/categories', { name: 'Grocery' }, owner);
+  let codes = 100;
   const addItem = async (name, price, over = {}) => {
     const { category = grocery, ...rest } = over;
     const body = {
-      name, categoryId: category.id, unit: 'EACH', sellPrice: rs(price), costPrice: '0', barcode: '', lowStockLevel: '0',
-      chickenPart: false, trackExpiry: false, isActive: true, ...rest,
+      name, code: String(++codes), categoryId: category.id, unit: 'EACH', sellPrice: rs(price), costPrice: '0', barcode: '', lowStockLevel: '0',
+      chickenPart: false, trackExpiry: false, dailyPrice: false, isActive: true, ...rest,
     };
     return { id: (await post('/items', body, owner)).id, name, price, unit: body.unit };
   };

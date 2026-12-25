@@ -27,4 +27,6 @@ After a restart of the PC, run `npm run db` before `npm run dev`. Demo PINs are 
     cd ../backend
     npm start
 
+**Photos of bills from a phone:** set `PHONE_PORT=4001` in `backend/.env`. Phones on the same Wi-Fi then reach a page that sends one photo with a one-time code, and nothing else of the app. Windows asks once to let Node.js through the firewall: allow it for the kind of network the shop Wi-Fi is set to (Private or Public). Leave it empty when hosted.
+
 **Hosting:** frontend on Vercel (root folder `frontend`, set `VITE_API_URL`), backend on Render (`render.yaml`), database on Neon. To add the first users to a hosted database, run `npm run seed` in `backend` with `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SEED_OWNER_PIN`, `SEED_CASHIER1_PIN` and `SEED_CASHIER2_PIN` set.

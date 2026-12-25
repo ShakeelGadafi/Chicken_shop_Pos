@@ -26,7 +26,7 @@ test('an empty form names every box that must be filled in, all at once', () => 
   assert.deepEqual(boxes(s.newCustomerForm, { name: '', phone: '', creditLimit: '', creditDays: '' }), ['creditDays', 'creditLimit', 'name', 'phone']);
   assert.deepEqual(boxes(s.oldDebtForm, { partyId: '', amount: '', owedFrom: '' }), ['amount', 'owedFrom', 'partyId']);
   assert.deepEqual(boxes(s.orderForm, { supplierId: '', expectedDate: '', lines: [] }), ['', 'supplierId']);
-  assert.deepEqual(boxes(s.purchaseForm, { supplierId: '', receivedDate: '', lines: [] }), ['', 'receivedDate', 'supplierId']);
+  assert.deepEqual(boxes(s.purchaseForm, { supplierId: '', receivedDate: '', creditDays: '', lines: [] }), ['', 'creditDays', 'receivedDate', 'supplierId']);
   assert.deepEqual(boxes(s.settingsForm, { shopName: '', normalLossPct: '', lossWarnPoints: '', lossPinPoints: '', cashDiffLimit: '' }), ['cashDiffLimit', 'lossPinPoints', 'lossWarnPoints', 'normalLossPct', 'shopName']);
 });
 
@@ -75,13 +75,17 @@ test('a price without a box of its own shows its problem at the bottom', () => {
 });
 
 test('an item: what its kind does not have is not checked', () => {
-  const item = (more) => boxes(s.itemForm, { kind: 'GROCERY', name: 'Milk', code: '', categoryId: '1', sellPrice: '100', costPrice: '', lowStockLevel: '', cartonQty: '', printedPrice: '', ...more });
+  const item = (more) => boxes(s.itemForm, { kind: 'GROCERY', name: 'Milk', code: '101', showCost: true, categoryId: '1', sellPrice: '100', costPrice: '', lowStockLevel: '', cartonQty: '', printedPrice: '', ...more });
   const junk = { costPrice: 'x', lowStockLevel: 'x', cartonQty: '0', printedPrice: '0' };
   assert.deepEqual(item(), []);
   assert.deepEqual(item(junk), ['cartonQty', 'costPrice', 'lowStockLevel', 'printedPrice']);
   assert.deepEqual(item({ ...junk, kind: 'PART' }), []);
   assert.deepEqual(item({ printedPrice: '99' }), ['sellPrice']);
   assert.deepEqual(item({ name: '', categoryId: '', sellPrice: '', code: 'a b' }), ['categoryId', 'code', 'name', 'sellPrice']);
+  assert.deepEqual(item({ code: ' ' }), ['code']);
+  for (const costPrice of ['', '0', 'x']) assert.deepEqual(item({ kind: 'CHICKEN', costPrice }), ['costPrice'], costPrice);
+  assert.deepEqual(item({ kind: 'CHICKEN', costPrice: '1300' }), []);
+  assert.deepEqual(item({ kind: 'CHICKEN', showCost: false }), []); // someone who may not see costs has no such box
 });
 
 test('staff: only a new person must get a PIN', () => {
@@ -109,7 +113,7 @@ test('an order: a past day is refused, but not the one it already had', () => {
 
 test('a purchase: an ordered item left empty did not come; one added by hand must be filled in', () => {
   const line = { name: 'Milk', unit: 'PACK', qty: '2', cost: '100', expiryDate: '' };
-  const buy = (lines, more) => boxes(s.purchaseForm, { supplierId: '1', receivedDate: today, lines, ...more });
+  const buy = (lines, more) => boxes(s.purchaseForm, { supplierId: '1', receivedDate: today, creditDays: '30', lines, ...more });
   assert.deepEqual(buy([line, { ...line, qty: '', cost: '', ordered: 5000 }]), []);
   assert.deepEqual(buy([line, { ...line, qty: '' }]), ['lines.1.qty']);
   assert.deepEqual(buy([{ ...line, qty: '', ordered: 5000 }]), ['']);
@@ -118,6 +122,8 @@ test('a purchase: an ordered item left empty did not come; one added by hand mus
   assert.deepEqual(buy([{ ...line, trackExpiry: true, expiryDate: day(30) }]), []);
   assert.deepEqual(buy([{ ...line, sellPrice: '' }]), ['lines.0.sellPrice']);
   assert.deepEqual(buy([line], { receivedDate: day(1) }), ['receivedDate']);
+  for (const creditDays of ['', 'x', '1.5', '366']) assert.deepEqual(buy([line], { creditDays }), ['creditDays'], creditDays);
+  assert.deepEqual([buy([line], { creditDays: '0' }), buy([line], { creditDays: '', payNow: 'CASH' })], [[], []]);
   // Half a carton of 24 is 12 whole packs. Half a pack is not.
   assert.deepEqual(buy([{ ...line, qty: '0.5', cartons: true, cartonQty: 24 }]), []);
   assert.deepEqual(buy([{ ...line, qty: '0.5' }]), ['lines.0.qty']);

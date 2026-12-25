@@ -1,0 +1,41 @@
+body {
+  margin: 0;
+  background: #fff;
+  color: #16181d;
+  font: 18px/1.5 system-ui, sans-serif;
+}
+main {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+h1 {
+  margin: 0;
+  font-size: 28px;
+}
+p {
+  margin: 8px 0 32px;
+}
+label {
+  display: grid;
+  place-items: center;
+  height: 72px;
+  border-radius: 12px;
+  background: #1c55a8;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 600;
+}
+label:focus-within {
+  outline: 3px solid #16181d;
+  outline-offset: 3px;
+}
+label[hidden] {
+  display: none;
+}
+input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
