@@ -1,5 +1,6 @@
 import { cents, centsText, grams, gramsText, lineCents, roundToRupee } from '@/lib/money';
 import { daysLeft } from '@/lib/stock';
+import { purchaseNo } from '@/lib/utils';
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' });
 export const todayText = () => today.format(new Date());
@@ -32,7 +33,7 @@ export const dueBadge = (bill) => {
 };
 
 /** A supplier's bill, a credit bill, or money owed from before this system. */
-export const billName = (b) => (b.grnNo ? `Purchase ${b.grnNo}` : b.billNo ? `B-${b.billNo}` : 'Old debt');
+export const billName = (b) => (b.grnNo ? purchaseNo(b.grnNo) : b.billNo ? `B-${b.billNo}` : 'Old debt');
 
 /** Oldest bill first, the same as the backend does it. */
 export const splitPayment = (bills, amount) => {
@@ -70,6 +71,40 @@ export const writeDelivery = (delivery) => {
   } catch {
     sessionStorage.setItem(KEY, JSON.stringify({ ...delivery, photo: null })); // no room for the photo; the typing matters more
   }
+};
+
+/** A purchase to enter again. `order` is the one it came on, as it was before the purchase is cancelled. */
+export const fromPurchase = (purchase, items, order, photo) => {
+  const orderedOf = (itemId) => {
+    const line = order?.lines.find((l) => l.itemId === itemId);
+    if (!line) return undefined;
+    const came = purchase.lines.filter((l) => l.itemId === itemId).reduce((sum, l) => sum + grams(l.qty), 0);
+    return Math.max(0, grams(line.qty) - grams(line.received) + came);
+  };
+  return {
+    ...emptyDelivery(),
+    supplierId: String(purchase.supplier.id),
+    poId: purchase.poId,
+    poNo: purchase.poNo,
+    invoiceNo: purchase.invoiceNo,
+    receivedDate: purchase.receivedDate,
+    photo,
+    lines: purchase.lines.map((l) => {
+      const { unit, cartonQty } = items.get(l.itemId) ?? {};
+      const [qty, cost, total] = [grams(l.qty), cents(l.cost), cents(l.total)];
+      // Typed in cartons when the rounded unit cost does not give the exact total.
+      const cartons = Boolean(cartonQty) && lineCents(cost, qty) !== total;
+      return {
+        key: crypto.randomUUID(),
+        itemId: l.itemId,
+        qty: cartons ? plainQty(qty / cartonQty, 'EACH') : plainQty(qty, unit),
+        cost: centsText(cartons ? Math.round((total * 1000 * cartonQty) / qty) : cost),
+        cartons,
+        expiryDate: l.expiryDate ?? '',
+        ordered: orderedOf(l.itemId),
+      };
+    }),
+  };
 };
 
 export const fromOrder = (order, items) => ({

@@ -1,23 +1,23 @@
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Field } from '@/components/ui/form';
+import { Field, Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
-import { useSave } from '@/lib/queries';
+import { useCheck, useForm, useSave } from '@/lib/queries';
+import { reasonForm } from '@/lib/schemas';
 
 export function ReasonDialog({ title, description, confirm, suggestions, onConfirm, onClose, children }) {
-  const { save, busy, error } = useSave(onConfirm);
+  const form = useForm({ reason: '' });
+  const { check, errors } = useCheck(reasonForm, form.values);
+  const { save, busy, error, setError } = useSave(() => {
+    check();
+    return onConfirm(form.values.reason);
+  });
   return (
     <Modal title={title} description={description} busy={busy} onClose={onClose} className="w-[420px]">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save(new FormData(event.target).get('reason'));
-        }}
-        className="space-y-3"
-      >
-        <Field label="Reason">
-          <Input name="reason" list="reasons" maxLength={200} autoComplete="off" autoFocus required />
+      <Form onSave={save} setError={setError} className="space-y-3">
+        <Field label="Reason" error={errors.reason}>
+          <Input {...form.text('reason')} list="reasons" maxLength={200} autoComplete="off" autoFocus required />
           <datalist id="reasons">
             {suggestions.map((s) => (
               <option key={s} value={s} />
@@ -34,7 +34,7 @@ export function ReasonDialog({ title, description, confirm, suggestions, onConfi
             {confirm}
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }

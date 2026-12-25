@@ -7,14 +7,15 @@ import { PaymentDialog, StatementDialog } from '@/components/CustomerPayment';
 import { HistoryButton } from '@/components/History';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Chips, Field, NumberInput, SearchBox } from '@/components/ui/form';
+import { Checkbox, Chips, Field, Form, NumberInput, SearchBox } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { billName } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
-import { problem, useBalancesRefresh, useCustomers, useForm, useSave } from '@/lib/queries';
+import { useBalancesRefresh, useCheck, useCustomers, useForm, useSave } from '@/lib/queries';
+import { customerForm } from '@/lib/schemas';
 import { cn, daysSince, formatDate, isPast } from '@/lib/utils';
 
 export const owes = (customer) => customer.openBills.reduce((sum, b) => sum + cents(b.left), 0);
@@ -29,10 +30,10 @@ function CustomerDialog({ customer, onSaved, onClose }) {
     canBuyOnCredit: customer?.canBuyOnCredit ?? true,
   });
   const { values } = form;
-  const limit = cents(values.creditLimit || '0');
-  const { save, busy, error } = useSave(async () => {
-    if (limit === null || limit < 0) throw problem('Check the credit limit.');
-    if (!/^\d{1,3}$/.test(values.creditDays)) throw problem('Enter the number of days to pay, like 30.');
+  const limit = cents(values.creditLimit);
+  const { check, errors } = useCheck(customerForm, values);
+  const { save, busy, error, setError } = useSave(async () => {
+    check();
     const body = { ...values, creditLimit: centsText(limit), creditDays: Number(values.creditDays) };
     const saved = (customer ? await api.put(`/customers/${customer.id}`, body) : await api.post('/customers', body)).data;
     toast.success(`${saved.name} saved`);
@@ -41,15 +42,9 @@ function CustomerDialog({ customer, onSaved, onClose }) {
 
   return (
     <Modal title={customer ? 'Edit customer' : 'Add credit customer'} description="They take goods now and pay later" busy={busy} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-        className="space-y-3"
-      >
+      <Form onSave={save} setError={setError} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Name">
+          <Field label="Name" error={errors.name}>
             <Input {...form.text('name')} maxLength={120} autoFocus required />
           </Field>
           <Field label="Phone">
@@ -58,10 +53,10 @@ function CustomerDialog({ customer, onSaved, onClose }) {
           <Field label="Address" className="col-span-2">
             <Input {...form.text('address')} maxLength={200} />
           </Field>
-          <Field label="Credit limit (Rs.)">
+          <Field label="Credit limit (Rs.)" error={errors.creditLimit}>
             <NumberInput {...form.text('creditLimit')} required />
           </Field>
-          <Field label="Pay within (days)">
+          <Field label="Pay within (days)" error={errors.creditDays}>
             <NumberInput {...form.text('creditDays')} inputMode="numeric" required />
           </Field>
         </div>
@@ -81,7 +76,7 @@ function CustomerDialog({ customer, onSaved, onClose }) {
             Save customer
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }

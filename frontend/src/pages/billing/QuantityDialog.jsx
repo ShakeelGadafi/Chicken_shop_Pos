@@ -3,9 +3,11 @@ import { ItemPhoto } from '@/components/ItemPhoto';
 import { FormError } from '@/components/LoginCard';
 import { NumPad } from '@/components/NumPad';
 import { Button } from '@/components/ui/button';
-import { Field, NumberInput, Segmented } from '@/components/ui/form';
+import { Field, Form, NumberInput, Segmented } from '@/components/ui/form';
 import { Modal } from '@/components/ui/modal';
 import { amount, cents, centsText, grams, gramsFor, gramsText, lineCents, lineQuantity, perUnit, quantity, rs, weightKeys, weightText } from '@/lib/money';
+import { useCheck, useSave } from '@/lib/queries';
+import { saleLineForm } from '@/lib/schemas';
 
 const PRESETS = [
   ['250 g', '0.250'],
@@ -23,7 +25,6 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
   const [text, setText] = useState(line ? (byWeight ? gramsText(line.qty) : String(line.qty / 1000)) : byWeight ? '' : '1');
   const [fresh, setFresh] = useState(true); // the next key replaces what is there
   const [priceText, setPriceText] = useState(line?.price === undefined ? null : centsText(line.price)); // null: the item's own price
-  const [error, setError] = useState('');
 
   const ownPrice = cents(item.sellPrice);
   const price = priceText === null ? ownPrice : cents(priceText);
@@ -43,17 +44,11 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
     input.current.focus();
   };
 
-  const submit = (event) => {
-    event.preventDefault();
-    if (!(price > 0)) return setError('Check the price.');
-    if (item.printedPrice && price > cents(item.printedPrice)) {
-      return setError(`Rs. ${amount(cents(item.printedPrice))} is printed on the pack. It cannot be sold for more.`);
-    }
-    if (!qty) return setError(byWeight ? 'Enter the weight from the scale.' : 'Enter how many.');
-    if (!byWeight && qty % 1000) return setError('This item is sold in whole units.');
-    if (qty > 999_999_999) return setError('That is too much. Check the number.');
+  const { check, errors } = useCheck(saleLineForm, { qty, unit: item.unit, price: priceText ?? item.sellPrice, priceShown: priceText !== null, printedPrice: item.printedPrice });
+  const { save, error, setError } = useSave(() => {
+    check();
     onSave({ qty, price: price === ownPrice ? undefined : price });
-  };
+  });
 
   return (
     <Modal
@@ -63,7 +58,7 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
       onCloseAutoFocus={returnFocus}
       className="w-[760px]"
     >
-      <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5">
+      <Form onSave={save} setError={setError} className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5">
         <div className="space-y-3">
           {byWeight && (
             <Segmented
@@ -82,13 +77,14 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
           <div className="flex items-center gap-3 rounded-lg border border-primary/40 bg-primary-tint p-3">
             <ItemPhoto item={item} className="size-14 shrink-0 rounded-md" />
             <label className="min-w-0 flex-1 text-right">
-              <span className="text-[13px] text-primary">{mode === 'money' ? 'Amount the customer wants' : byWeight ? 'Weight from the scale' : 'How many'}</span>
+              <span className="star text-[13px] text-primary">{mode === 'money' ? 'Amount the customer wants' : byWeight ? 'Weight from the scale' : 'How many'}</span>
               <span className="flex items-baseline justify-end gap-2">
                 <input
                   ref={input}
                   inputMode="decimal"
                   autoComplete="off"
                   autoFocus
+                  required
                   value={shown}
                   placeholder={weighing ? '0.000' : '0'}
                   onFocus={(e) => e.target.select()}
@@ -119,8 +115,8 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
               Change the price for this bill
             </button>
           ) : (
-            <Field label={`Price for this bill (Rs. ${perUnit(item.unit)})`} hint="Asks for the owner PIN unless you are allowed to change prices">
-              <NumberInput value={priceText} onChange={(e) => setPriceText(e.target.value)} />
+            <Field label={`Price for this bill (Rs. ${perUnit(item.unit)})`} hint="Asks for the owner PIN unless you are allowed to change prices" error={errors.price}>
+              <NumberInput value={priceText} onChange={(e) => setPriceText(e.target.value)} required />
             </Field>
           )}
           <p className="flex items-baseline justify-between">
@@ -146,7 +142,7 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
             setFresh(false);
           }}
         />
-      </form>
+      </Form>
     </Modal>
   );
 }

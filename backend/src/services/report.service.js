@@ -28,11 +28,12 @@ export const report = async ({ from, to }) => {
       WHERE b.kind = 'SALE' AND b.status = 'PAID' AND d.business_date BETWEEN ${start}::date AND ${end}::date
       GROUP BY l.item_id, i.name, i.unit, c.name
       ORDER BY total DESC, i.name`,
+    // The first line is the main chicken. Old weighings also have a line for every part after it.
     prisma.$queryRaw`
       SELECT d.business_date AS date, i.name, r.whole_used AS used, r.parts_made AS sold, r.loss_kg AS loss, r.loss_pct AS "lossPct", r.loss_value AS value
       FROM "Reconcile" r
       JOIN "Day" d ON d.id = r.day_id
-      JOIN "ReconcileLine" l ON l.reconcile_id = r.id
+      JOIN LATERAL (SELECT item_id FROM "ReconcileLine" WHERE reconcile_id = r.id ORDER BY id LIMIT 1) l ON true
       JOIN "Item" i ON i.id = l.item_id
       WHERE r.replaced_at IS NULL AND d.business_date BETWEEN ${start}::date AND ${end}::date
       ORDER BY d.business_date DESC, r.id DESC`,

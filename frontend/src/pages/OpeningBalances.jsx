@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthContext';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Chips, Field, NumberInput, Select } from '@/components/ui/form';
+import { Chips, Field, Form, NumberInput, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Cell, ListState, Row, Table } from '@/components/ui/table';
@@ -13,7 +13,8 @@ import { api } from '@/lib/api';
 import { todayText } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
 import { canOpen } from '@/lib/permissions';
-import { problem, useBalancesRefresh, useCustomers, useForm, useOpeningBalances, useSave, useSuppliers } from '@/lib/queries';
+import { useBalancesRefresh, useCheck, useCustomers, useForm, useOpeningBalances, useSave, useSuppliers } from '@/lib/queries';
+import { oldDebtForm } from '@/lib/schemas';
 import { formatDate } from '@/lib/utils';
 
 function BalanceDialog({ type, balance, parties, onDone, onClose }) {
@@ -26,16 +27,15 @@ function BalanceDialog({ type, balance, parties, onDone, onClose }) {
   const { values } = form;
   const [deleting, setDeleting] = useState(false);
   const paid = balance ? cents(balance.paid) : 0;
-  const { save, busy, error } = useSave(async (remove) => {
+  const { check, errors } = useCheck(oldDebtForm, values);
+  const { save, busy, error, setError } = useSave(async (remove) => {
     const path = `/opening-balances/${type}/${balance?.id}`;
     if (remove) {
       await api.delete(path);
       toast.success('Old debt deleted');
       return onDone();
     }
-    if (!values.partyId) throw problem(`Choose the ${type}.`);
-    if (!(cents(values.amount) > 0)) throw problem('Enter the amount.');
-    if (!values.owedFrom) throw problem('Enter the date the debt started.');
+    check();
     const body = { amount: centsText(cents(values.amount)), owedFrom: values.owedFrom, note: values.note };
     if (balance) await api.put(path, body);
     else await api.post('/opening-balances', { type, partyId: Number(values.partyId), ...body });
@@ -51,16 +51,10 @@ function BalanceDialog({ type, balance, parties, onDone, onClose }) {
       onClose={onClose}
       className="w-[460px]"
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save(false);
-        }}
-        className="space-y-3"
-      >
+      <Form onSave={() => save(false)} setError={setError} className="space-y-3">
         {!balance && (
-          <Field label={type === 'customer' ? 'Customer' : 'Supplier'}>
-            <Select {...form.text('partyId')} autoFocus>
+          <Field label={type === 'customer' ? 'Customer' : 'Supplier'} error={errors.partyId}>
+            <Select {...form.text('partyId')} autoFocus required>
               <option value="">Choose the {type}</option>
               {parties.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -71,11 +65,11 @@ function BalanceDialog({ type, balance, parties, onDone, onClose }) {
           </Field>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Amount (Rs.)">
-            <NumberInput {...form.text('amount')} />
+          <Field label="Amount (Rs.)" error={errors.amount}>
+            <NumberInput {...form.text('amount')} required />
           </Field>
-          <Field label="Debt started on">
-            <Input {...form.text('owedFrom')} type="date" max={todayText()} />
+          <Field label="Debt started on" error={errors.owedFrom}>
+            <Input {...form.text('owedFrom')} type="date" max={todayText()} required />
           </Field>
         </div>
         <Field label="Note (optional)">
@@ -96,7 +90,7 @@ function BalanceDialog({ type, balance, parties, onDone, onClose }) {
             Save
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }

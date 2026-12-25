@@ -67,6 +67,14 @@
   }
 }
 
+/* The name of a box that must be filled in. */
+@utility star {
+  &::after {
+    content: ' *';
+    color: var(--color-danger);
+  }
+}
+
 /* On paper only the receipt shows: 80mm wide, as long as it needs. */
 #receipt {
   display: none;

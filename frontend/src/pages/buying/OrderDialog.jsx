@@ -5,13 +5,14 @@ import { ItemPicker } from '@/components/ItemPicker';
 import { FormError } from '@/components/LoginCard';
 import { printOrder } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
-import { Field, NumberInput, Select } from '@/components/ui/form';
+import { Field, Form, NumberInput, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { plainQty, todayText } from '@/lib/buying';
 import { amount, cents, centsText, grams, gramsText, lineCents, quantity, rs } from '@/lib/money';
-import { problem, useSave } from '@/lib/queries';
+import { useCheck, useSave } from '@/lib/queries';
+import { orderForm } from '@/lib/schemas';
 import { isLow } from '@/lib/stock';
 import { cn } from '@/lib/utils';
 
@@ -31,13 +32,14 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
   const change = (itemId, update) => setLines(lines.map((l) => (l.itemId === itemId ? { ...l, ...update } : l)));
   const lineTotal = (l) => lineCents(cents(l.cost) ?? 0, grams(l.qty) ?? 0);
 
+  const { check, errors } = useCheck(orderForm, {
+    supplierId,
+    expectedDate,
+    oldDate: order?.expectedDate,
+    lines: lines.map((l) => ({ ...l, name: byId.get(l.itemId)?.name, unit: byId.get(l.itemId)?.unit })),
+  });
   const { save, busy, error, setError } = useSave(async (send) => {
-    if (!supplierId) throw problem('Choose the supplier.');
-    if (!lines.length) throw problem('Add an item first.');
-    for (const l of lines) {
-      if (!(grams(l.qty) > 0)) throw problem(`Enter how much ${byId.get(l.itemId)?.name} to order.`);
-      if (!(cents(l.cost) > 0)) throw problem(`Enter the expected cost of ${byId.get(l.itemId)?.name}.`);
-    }
+    check();
     const body = {
       supplierId: Number(supplierId),
       expectedDate: expectedDate || null,
@@ -52,16 +54,10 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
 
   return (
     <Modal title={order ? `Edit Order ${order.poNo}` : 'New purchase order'} description="A plan to buy. Stock changes only when the goods arrive." busy={busy} onClose={onClose} className="w-[720px]">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save(true);
-        }}
-        className="space-y-3"
-      >
+      <Form onSave={() => save(true)} setError={setError} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Supplier">
-            <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} autoFocus>
+          <Field label="Supplier" error={errors.supplierId}>
+            <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} autoFocus required>
               <option value="">Choose a supplier</option>
               {suppliers
                 .filter((s) => s.isActive || s.id === order?.supplier.id)
@@ -72,7 +68,7 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
                 ))}
             </Select>
           </Field>
-          <Field label="Expected on (optional)">
+          <Field label="Expected on (optional)" error={errors.expectedDate}>
             <Input type="date" min={todayText()} value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
           </Field>
         </div>
@@ -103,23 +99,23 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
               <thead className="sticky top-0 bg-sunken text-[13px] text-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">Item</th>
-                  <th className="w-32 px-2 py-2 text-right font-medium">Quantity</th>
-                  <th className="w-32 px-2 py-2 text-right font-medium">Cost (Rs.)</th>
+                  <th className="star w-32 px-2 py-2 text-right font-medium">Quantity</th>
+                  <th className="star w-32 px-2 py-2 text-right font-medium">Cost (Rs.)</th>
                   <th className="w-28 px-2 py-2 text-right font-medium">Total</th>
                   <th className="w-10" />
                 </tr>
               </thead>
               <tbody>
-                {lines.map((l) => {
+                {lines.map((l, i) => {
                   const name = byId.get(l.itemId)?.name;
                   return (
                     <tr key={l.itemId} className="border-b border-line">
                       <td className="px-3 py-1.5 font-semibold">{name}</td>
                       <td className="px-2 py-1.5">
-                        <NumberInput aria-label={`Quantity of ${name}`} placeholder={byId.get(l.itemId)?.unit === 'KG' ? 'kg' : '0'} value={l.qty} onChange={(e) => change(l.itemId, { qty: e.target.value })} autoFocus={!l.qty} className="h-9" />
+                        <NumberInput aria-label={`Quantity of ${name}`} aria-invalid={Boolean(errors[`lines.${i}.qty`])} required placeholder={byId.get(l.itemId)?.unit === 'KG' ? 'kg' : '0'} value={l.qty} onChange={(e) => change(l.itemId, { qty: e.target.value })} autoFocus={!l.qty} className="h-9" />
                       </td>
                       <td className="px-2 py-1.5">
-                        <NumberInput aria-label={`Cost of ${name}`} value={l.cost} onChange={(e) => change(l.itemId, { cost: e.target.value })} className="h-9" />
+                        <NumberInput aria-label={`Cost of ${name}`} aria-invalid={Boolean(errors[`lines.${i}.cost`])} required value={l.cost} onChange={(e) => change(l.itemId, { cost: e.target.value })} className="h-9" />
                       </td>
                       <td className="px-2 py-1.5 text-right tabular-nums">{amount(lineTotal(l))}</td>
                       <td>
@@ -149,7 +145,7 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
             Save and print
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }

@@ -9,14 +9,15 @@ import { ItemPhoto } from '@/components/ItemPhoto';
 import { ItemPicker } from '@/components/ItemPicker';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Field, NumberInput, Segmented, Select } from '@/components/ui/form';
+import { Field, Form, NumberInput, Segmented, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { cartonCost, emptyDelivery, inUnits, plainQty, readDelivery, todayText, writeDelivery } from '@/lib/buying';
 import { amount, cents, centsText, grams, gramsText, lineCents, quantity, rs } from '@/lib/money';
-import { problem, useBuyingRefresh, useCategories, useItems, useSave, useSupplierBills, useSuppliers } from '@/lib/queries';
-import { cn, formatDate } from '@/lib/utils';
+import { problem, useBuyingRefresh, useCategories, useCheck, useItems, useSave, useSupplierBills, useSuppliers } from '@/lib/queries';
+import { purchaseForm } from '@/lib/schemas';
+import { cn, formatDate, purchaseNo } from '@/lib/utils';
 import { SupplierDialog } from '@/pages/Suppliers';
 
 const payBy = (date, days) => {
@@ -48,24 +49,22 @@ export function NewDelivery() {
   const fromPo = form.poId !== null;
   const buyable = (items.data ?? []).filter((i) => i.isActive && i.chickenRole !== 'PART');
   const isChicken = (item) => kindOf(item, categories.data ?? []) === 'CHICKEN';
+  /** A heading gets its star only when a box under it must be filled in. */
+  const star = (test) => form.lines.some((l) => byId.has(l.itemId) && test(byId.get(l.itemId), l)) && 'star';
   const sellOf = (l) => l.sellPrice ?? byId.get(l.itemId)?.sellPrice;
   const lineTotal = (l) => lineCents(cents(l.cost) ?? 0, grams(l.qty) ?? 0);
   const total = form.lines.reduce((sum, l) => sum + lineTotal(l), 0);
 
+  const { check, errors } = useCheck(purchaseForm, {
+    ...form,
+    lines: form.lines.map((l) => {
+      const { name, unit, cartonQty, trackExpiry } = byId.get(l.itemId) ?? {};
+      return { ...l, name, unit, cartonQty, trackExpiry };
+    }),
+  });
   const { save, busy, error, setError } = useSave(async () => {
-    if (!form.supplierId) throw problem('Choose the supplier.');
-    if (!form.receivedDate) throw problem('Enter the purchase date.');
-    // An ordered item left empty did not come. An item added by hand must be filled in.
-    const lines = form.lines.filter((l) => l.qty.trim() || l.ordered === undefined);
-    if (!lines.length) throw problem('Press what came first, like chicken.');
-    for (const l of lines) {
-      const item = byId.get(l.itemId);
-      if (!(grams(l.qty) > 0)) throw problem(`Enter how much ${item?.name} came. If none came, ${l.ordered === undefined ? 'remove it' : 'leave it empty'}.`);
-      if (!(cents(l.cost) > 0)) throw problem(`Enter the cost of ${item?.name}.`);
-      if (!(inUnits(l, item)[1] > 0)) throw problem(`Check the carton cost of ${item.name}.`);
-      if (item?.trackExpiry && !l.expiryDate) throw problem(`Enter the expiry date of ${item.name}.`);
-      if (l.sellPrice !== undefined && !(cents(l.sellPrice) > 0)) throw problem(`Enter the selling price of ${item?.name}.`);
-    }
+    check();
+    const lines = form.lines.filter((l) => l.qty.trim()); // an ordered item left empty did not come
     try {
       const { data } = await api.post('/deliveries', {
         requestId: form.requestId,
@@ -84,7 +83,7 @@ export function NewDelivery() {
         })),
       });
       writeDelivery(emptyDelivery());
-      toast.success(`Purchase ${data.grnNo} saved and added to stock`);
+      toast.success(`${purchaseNo(data.grnNo)} saved and added to stock`);
       // The goods are in by now, so a photo that fails must not look like a failed delivery.
       if (form.photo) {
         await sendBillPhoto(data.id, form.photo).catch(() => toast.error('The purchase is saved, but the bill photo is not. Add the photo again.', { duration: 15_000 }));
@@ -134,20 +133,14 @@ export function NewDelivery() {
 
   return (
     <>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-        className="flex h-full"
-      >
+      <Form onSave={save} setError={setError} className="flex h-full">
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="space-y-3 border-b border-line p-4">
             {fromPo && <Badge tone="blue">From Order {form.poNo}</Badge>}
             <div className="grid grid-cols-[1.7fr_1fr_1fr] gap-3">
-              <div className="flex items-end gap-2">
-                <Field label="Supplier" className="min-w-0 flex-1">
-                  <Select value={form.supplierId} disabled={fromPo} onChange={(e) => change({ supplierId: e.target.value })}>
+              <div className="flex items-start gap-2">
+                <Field label="Supplier" className="min-w-0 flex-1" error={errors.supplierId}>
+                  <Select value={form.supplierId} disabled={fromPo} required onChange={(e) => change({ supplierId: e.target.value })}>
                     <option value="">Choose a supplier</option>
                     {suppliers.data
                       ?.filter((s) => s.isActive || s.id === supplier?.id)
@@ -159,7 +152,7 @@ export function NewDelivery() {
                   </Select>
                 </Field>
                 {!fromPo && (
-                  <Button variant="outline" aria-label="Add a new supplier" title="Add a new supplier" className="shrink-0 px-3" onClick={() => setOpen('supplier')}>
+                  <Button variant="outline" aria-label="Add a new supplier" title="Add a new supplier" className="mt-6.5 shrink-0 px-3" onClick={() => setOpen('supplier')}>
                     <Plus size={16} aria-hidden /> New
                   </Button>
                 )}
@@ -167,8 +160,8 @@ export function NewDelivery() {
               <Field label="Bill number">
                 <Input value={form.invoiceNo} maxLength={60} autoComplete="off" onChange={(e) => change({ invoiceNo: e.target.value })} />
               </Field>
-              <Field label="Date">
-                <Input type="date" max={todayText()} value={form.receivedDate} onChange={(e) => change({ receivedDate: e.target.value })} />
+              <Field label="Date" error={errors.receivedDate}>
+                <Input type="date" required max={todayText()} value={form.receivedDate} onChange={(e) => change({ receivedDate: e.target.value })} />
               </Field>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -189,17 +182,18 @@ export function NewDelivery() {
                   <tr>
                     <th className="px-4 py-2 font-medium">Item</th>
                     {fromPo && <th className="px-1.5 py-2 text-right font-medium">Ordered</th>}
-                    <th className="px-1.5 py-2 text-right font-medium">Came</th>
-                    <th className="px-1.5 py-2 text-right font-medium">Cost (Rs.)</th>
-                    <th className="px-1.5 py-2 text-right font-medium">Sell at (Rs.)</th>
-                    <th className="px-1.5 py-2 font-medium">Expiry date</th>
+                    <th className={cn('px-1.5 py-2 text-right font-medium', star((item, l) => l.ordered === undefined))}>Came</th>
+                    <th className="star px-1.5 py-2 text-right font-medium">Cost (Rs.)</th>
+                    <th className={cn('px-1.5 py-2 text-right font-medium', star((item) => !isChicken(item)))}>Sell at (Rs.)</th>
+                    <th className={cn('px-1.5 py-2 font-medium', star((item) => item.trackExpiry))}>Expiry date</th>
                     <th className="px-1.5 py-2 text-right font-medium">Total</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {form.lines.map((l) => {
+                  {form.lines.map((l, i) => {
                     const item = byId.get(l.itemId);
+                    const wrong = (box) => Boolean(errors[`lines.${i}.${box}`]);
                     const [units, unitCost] = item ? inUnits(l, item) : [];
                     return (
                       <tr key={l.key} className={cn('border-b border-line', short.includes(l) && 'bg-warn-tint')}>
@@ -214,7 +208,7 @@ export function NewDelivery() {
                         {fromPo && <td className="px-1.5 py-2 text-right whitespace-nowrap text-muted">{l.ordered !== undefined && quantity(l.ordered, item?.unit)}</td>}
                         <td className="px-1.5 py-2">
                           <span className="flex gap-1.5">
-                            <NumberInput aria-label={`How much ${item?.name} came`} placeholder={item?.unit === 'KG' ? 'kg' : '0'} value={l.qty} autoFocus={!l.qty && l.ordered === undefined} onChange={(e) => changeLine(l.key, { qty: e.target.value })} className="h-9 min-w-16 px-2" />
+                            <NumberInput aria-label={`How much ${item?.name} came`} aria-invalid={wrong('qty')} required={l.ordered === undefined} placeholder={item?.unit === 'KG' ? 'kg' : '0'} value={l.qty} autoFocus={!l.qty && l.ordered === undefined} onChange={(e) => changeLine(l.key, { qty: e.target.value })} className="h-9 min-w-16 px-2" />
                             {item?.cartonQty && (
                               <Select aria-label={`${item.name} counted in`} value={l.cartons ? 'cartons' : 'units'} onChange={(e) => switchTo(l, item, e.target.value === 'cartons')} className="h-9 w-32 shrink-0 px-1.5 text-[13px]">
                                 <option value="cartons">
@@ -226,17 +220,17 @@ export function NewDelivery() {
                           </span>
                         </td>
                         <td className="px-1.5 py-2">
-                          <NumberInput aria-label={`Cost of ${item?.name}`} value={l.cost} onChange={(e) => changeLine(l.key, { cost: e.target.value })} className="h-9 min-w-20 px-2" />
+                          <NumberInput aria-label={`Cost of ${item?.name}`} aria-invalid={wrong('cost')} required value={l.cost} onChange={(e) => changeLine(l.key, { cost: e.target.value })} className="h-9 min-w-20 px-2" />
                         </td>
                         <td className="px-1.5 py-2">
                           {/* Chicken has its price on the daily prices page. */}
                           {item && !isChicken(item) && (
-                            <NumberInput aria-label={`Selling price of ${item.name}`} value={sellOf(l)} onChange={(e) => changePrice(l.itemId, e.target.value)} className="h-9 min-w-20 px-2" />
+                            <NumberInput aria-label={`Selling price of ${item.name}`} aria-invalid={wrong('sellPrice')} required value={sellOf(l)} onChange={(e) => changePrice(l.itemId, e.target.value)} className="h-9 min-w-20 px-2" />
                           )}
                         </td>
                         <td className="px-1.5 py-2">
                           {item?.trackExpiry && (
-                            <Input type="date" aria-label={`Expiry date of ${item.name}`} min={form.receivedDate} value={l.expiryDate} onChange={(e) => changeLine(l.key, { expiryDate: e.target.value })} className="h-9 w-34 px-2" />
+                            <Input type="date" aria-label={`Expiry date of ${item.name}`} aria-invalid={wrong('expiryDate')} required min={form.receivedDate} value={l.expiryDate} onChange={(e) => changeLine(l.key, { expiryDate: e.target.value })} className="h-9 w-34 px-2" />
                           )}
                         </td>
                         <td className="px-1.5 py-2 text-right font-semibold tabular-nums">{amount(lineTotal(l))}</td>
@@ -312,7 +306,7 @@ export function NewDelivery() {
             </Button>
           </footer>
         </aside>
-      </form>
+      </Form>
       {/* Outside the form above, or saving the item would also save the delivery. */}
       {open === 'supplier' && (
         <SupplierDialog

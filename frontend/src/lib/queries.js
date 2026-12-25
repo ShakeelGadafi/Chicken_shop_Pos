@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/utils';
@@ -16,7 +16,13 @@ export const useWastage = list('wastage', '/stock/wastage');
 export const useMovements = (itemId) =>
   useQuery({ queryKey: ['movements', itemId ?? 'all'], queryFn: async () => (await api.get('/stock/movements', { params: { itemId } })).data });
 export const useOrders = list('orders', '/purchase-orders');
-export const useDeliveries = list('deliveries', '/deliveries');
+/** Of these purchase dates; an empty one is no limit. */
+export const useDeliveries = (from, to) =>
+  useQuery({
+    queryKey: ['deliveries', from, to],
+    queryFn: async () => (await api.get('/deliveries', { params: { from: from || undefined, to: to || undefined } })).data,
+    placeholderData: keepPreviousData, // the list stays on the screen while other dates load
+  });
 export const useSupplierBills = list('supplier-bills', '/supplier-bills');
 export const useSupplierPayments = list('supplier-payments', '/supplier-payments');
 export const useCustomerPayments = list('customer-payments', '/customer-payments');
@@ -47,7 +53,7 @@ export const useStockRefresh = () => useRefresh(STOCK);
 /** After the chicken was weighed. */
 export const useReconcileRefresh = () => useRefresh([...STOCK, 'reconcile']);
 /** After an order, a delivery or a supplier payment was saved or cancelled. */
-export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'bill-photo', 'supplier-bills', 'supplier-payments']);
+export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'supplier-bills', 'supplier-payments']);
 /** After a payment or an opening balance was saved or cancelled. */
 export const useBalancesRefresh = () =>
   useRefresh(['customers', 'customer-payments', 'statement', 'opening-balances', 'deliveries', 'supplier-bills', 'supplier-payments']);
@@ -79,6 +85,23 @@ export const useSave = (action) => {
 
 /** For a problem found on the screen, before anything is sent. */
 export const problem = (userMessage) => Object.assign(new Error(userMessage), { userMessage });
+
+/** Checks what is typed with a zod schema. `errors` ({ amount: 'Enter the amount.' }) are of the boxes that were wrong at the last save, and follow the typing. */
+export const useCheck = (schema, values) => {
+  const [refused, setRefused] = useState([]);
+  const issues = () => schema.safeParse(values).error?.issues ?? [];
+  const errors = {};
+  // A box that came after the last save, like the cheque number, is not red before it was tried.
+  if (refused.length) for (const { path, message } of issues()) if (refused.includes(path.join('.'))) errors[path.join('.')] ??= message;
+  const check = () => {
+    const wrong = issues();
+    setRefused(wrong.map((i) => i.path.join('.')));
+    const [first] = wrong;
+    // A box of its own has its message under it. A line of a list has no room for one.
+    if (first) throw problem(first.path.length === 1 ? 'Check the boxes marked in red.' : first.message);
+  };
+  return { check, errors };
+};
 
 /** Form values with ready-made props: <Input {...form.text('name')} /> */
 export const useForm = (initial) => {

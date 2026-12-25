@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
+import bcrypt from 'bcrypt';
 import { prisma } from '../src/config/prisma.js';
 import { businessDate } from '../src/logic/dates.js';
 import { call, device, login, override, reset, start, stop } from './helpers.js';
@@ -102,6 +103,19 @@ test('an override runs out after 60 seconds', async (t) => {
   assert.equal(res.status, 403);
 });
 
+test('5 wrong owner PINs stop the approvals for a while, also when sent at once', async (t) => {
+  const { token } = (await login(cashier, '1111')).body;
+  // Counted here, because the answer does not say if a PIN was still checked.
+  const checked = t.mock.method(bcrypt, 'compare').mock;
+  await Promise.all(Array.from({ length: 10 }, () => override(token, '0000')));
+  assert.equal(checked.callCount(), 5);
+  const locked = await override(token, '9876');
+  assert.equal(locked.status, 423);
+  assert.match(locked.body.message, /5 min/);
+  await prisma.user.update({ where: { id: owner.id }, data: { locked_until: new Date() } });
+  assert.equal((await override(token, '9876')).status, 200);
+});
+
 test('two people opening the day at once get one day', async () => {
   const { token } = (await login(cashier, '1111')).body;
   const open = () => call('POST', '/day/open', { token, body: { openingCash: '5000.50' } });
@@ -118,6 +132,23 @@ test('bad opening cash is refused', async () => {
   for (const openingCash of ['-5', '', '5.123', 'abc', 5000]) {
     assert.equal((await call('POST', '/day/open', { token, body: { openingCash } })).status, 400);
   }
+});
+
+test('a wrong number in an address or a form is refused before it reaches the database', async () => {
+  const { token } = (await login(owner, '9876')).body;
+  for (const wrong of ['abc', '0', '-1', '1.5', '99999999999']) {
+    const asked = await Promise.all([
+      call('GET', `/deliveries/${wrong}/photo`, { token }),
+      call('GET', `/customers/${wrong}/statement`, { token }),
+      call('GET', `/items/${wrong}/prices`, { token }),
+      call('GET', `/stock/movements?itemId=${wrong}`, { token }),
+      call('POST', `/bills/${wrong}/cancel`, { token, body: { reason: 'Test' } }),
+    ]);
+    assert.deepEqual(asked.map((r) => [r.status, r.body.code]), Array(5).fill([400, 'INVALID']), wrong);
+  }
+  const lines = [{ itemId: 99_999_999_999, qty: '1', cost: '1' }];
+  assert.equal((await call('POST', '/purchase-orders', { token, body: { supplierId: 1, expectedDate: null, send: false, lines } })).status, 400);
+  assert.equal((await call('GET', '/stock/movements', { token })).status, 200);
 });
 
 test('a day left open is kept and flagged; closing cash is suggested next time', async () => {

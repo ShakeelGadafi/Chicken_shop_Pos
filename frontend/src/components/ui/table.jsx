@@ -12,13 +12,13 @@ export const Badge = ({ tone = 'plain', children }) => (
   <span className={cn('inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap', tones[tone])}>{children}</span>
 );
 
-/** columns: [{ key, label, right }] */
+/** columns: [{ label, right, required }] */
 export const Table = ({ columns, children }) => (
   <table className="w-full text-left">
     <thead className="sticky top-0 bg-sunken text-[13px] text-muted">
       <tr>
         {columns.map((c) => (
-          <th key={c.label} scope="col" className={cn('px-4 py-2 font-medium', c.right && 'text-right')}>
+          <th key={c.label} scope="col" className={cn('px-4 py-2 font-medium', c.right && 'text-right', c.required && 'star')}>
             {c.label}
           </th>
         ))}

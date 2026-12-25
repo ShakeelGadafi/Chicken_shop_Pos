@@ -7,11 +7,12 @@ import {
   partyTypeSchema,
 } from '../logic/schemas.js';
 import { AppError } from '../middleware/error.js';
-import { validate } from '../middleware/validate.js';
+import { checkId, validate } from '../middleware/validate.js';
 import * as payments from '../services/customer-payment.service.js';
 import * as balances from '../services/opening-balance.service.js';
 
 export const credit = Router();
+credit.param('id', checkId);
 
 credit.get('/customers/:id/statement', async (req, res) => res.json(await payments.statement(Number(req.params.id))));
 credit.get('/customer-payments', async (req, res) => res.json(await payments.listPayments()));

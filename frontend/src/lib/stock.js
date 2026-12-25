@@ -1,5 +1,5 @@
 import { grams } from '@/lib/money';
-import { formatDate } from '@/lib/utils';
+import { formatDate, purchaseNo } from '@/lib/utils';
 
 export const WASTAGE_REASONS = ['Spoiled', 'Expired', 'Damaged', 'Other'];
 const EXPIRY_WARN_DAYS = 7;
@@ -35,5 +35,5 @@ const TYPES = {
   ADJUST: 'Stock count',
 };
 export const movementText = (m) =>
-  [TYPES[m.type], m.billNo && `B-${m.billNo}`, m.grnNo && `Purchase ${m.grnNo}`, m.reason !== TYPES[m.type] && m.reason, m.note].filter(Boolean).join(', ');
+  [TYPES[m.type], m.billNo && `B-${m.billNo}`, m.grnNo && purchaseNo(m.grnNo), m.reason !== TYPES[m.type] && m.reason, m.note].filter(Boolean).join(', ');
 export const dateText = (date) => (date ? formatDate(date) : 'No date');

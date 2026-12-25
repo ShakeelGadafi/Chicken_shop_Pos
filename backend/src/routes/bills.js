@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { holdSchema, paySchema, reasonSchema } from '../logic/schemas.js';
-import { validate } from '../middleware/validate.js';
+import { checkId, validate } from '../middleware/validate.js';
 import * as bills from '../services/bill.service.js';
 
 // Permissions here depend on the bill itself (discount size, credit limit), so the service checks them.
 export const billing = Router();
+billing.param('id', checkId);
 
 billing.get('/bills', async (req, res) => res.json(await bills.list(req.query.view ?? 'today')));
 billing.post('/bills/pay', validate(paySchema), async (req, res) => res.json(await bills.pay(req)));

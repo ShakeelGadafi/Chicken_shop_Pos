@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { fromOrder, orderTotal, readDelivery, writeDelivery } from '@/lib/buying';
 import { amount, cents, grams, quantity, rs } from '@/lib/money';
 import { useBuyingRefresh, useItems, useOrders, useSave, useSuppliers } from '@/lib/queries';
-import { formatDate } from '@/lib/utils';
+import { formatDate, purchaseNo } from '@/lib/utils';
 import { FormError } from '@/components/LoginCard';
 import { OrderDialog } from './OrderDialog';
 
@@ -90,7 +90,7 @@ function OrderPanel({ order, items, onEdit, onDelete }) {
         <p className="flex justify-between font-bold">
           Estimated total <span className="tabular-nums">{rs(orderTotal(order))}</span>
         </p>
-        {order.grnNos.length > 0 && <p className="mt-2 text-[13px] text-muted">Received on {order.grnNos.map((n) => `Purchase ${n}`).join(', ')}</p>}
+        {order.grnNos.length > 0 && <p className="mt-2 text-[13px] text-muted">Received on {order.grnNos.map(purchaseNo).join(', ')}</p>}
       </div>
       <footer className="space-y-2 border-t border-line p-4">
         <div className="flex gap-2">

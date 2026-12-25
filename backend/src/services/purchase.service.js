@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { lineTotal, rs } from '../logic/billing.js';
-import { orderStatus } from '../logic/buying.js';
+import { orderStatus, purchaseNo } from '../logic/buying.js';
 import { businessDate } from '../logic/dates.js';
 import { changesOf } from '../logic/history.js';
 import { quantityText } from '../logic/stock.js';
@@ -137,7 +137,7 @@ const deliveryInclude = {
   canceller: { select: { name: true } },
   po: { select: { po_no: true } },
   lines: { orderBy: { id: 'asc' } },
-  bill: true,
+  bill: { include: { allocs: { where: { payment: { status: 'ACTIVE' } }, orderBy: { id: 'asc' }, include: { payment: true } } } },
   photo: { select: { grn_id: true } },
 };
 const toDelivery = (g) => ({
@@ -145,6 +145,7 @@ const toDelivery = (g) => ({
   grnNo: g.grn_no,
   status: g.status,
   supplier: g.supplier,
+  poId: g.po_id,
   poNo: g.po?.po_no ?? null,
   invoiceNo: g.invoice_no,
   receivedDate: day(g.received_date),
@@ -153,9 +154,11 @@ const toDelivery = (g) => ({
   user: g.user.name,
   cancelReason: g.cancel_reason,
   cancelledBy: g.canceller?.name ?? null,
+  cancelledAt: g.cancelled_at,
   dueDate: day(g.bill.due_date),
   paid: g.bill.paid_amount,
   billStatus: g.bill.status,
+  payments: g.bill.allocs.map(({ id, amount, payment: p }) => ({ id, amount, method: p.method, chequeNo: p.cheque_no, at: p.created_at })),
   hasPhoto: Boolean(g.photo),
   lines: g.lines.map((l) => ({
     id: l.id,
@@ -167,8 +170,14 @@ const toDelivery = (g) => ({
   })),
 });
 
-export const listDeliveries = async () =>
-  (await prisma.grn.findMany({ orderBy: { id: 'desc' }, take: 500, include: deliveryInclude })).map(toDelivery);
+/** Only the paid and cancelled ones stop at the latest 500. An unpaid one is always here, or a late one could be missed. */
+export const listDeliveries = async ({ from, to }) => {
+  const received_date = { gte: from && new Date(from), lte: to && new Date(to) };
+  const find = (statuses, take) =>
+    prisma.grn.findMany({ where: { received_date, bill: { status: { in: statuses } } }, orderBy: { id: 'desc' }, take, include: deliveryInclude });
+  const rows = await Promise.all([find(['UNPAID', 'PARTIAL']), find(['PAID', 'CANCELLED'], 500)]);
+  return rows.flat().map(toDelivery);
+};
 
 /** What a line cost. A total sent for cartons may differ from qty x cost only by the rounding of the unit cost. */
 const paidFor = ({ qty, cost, total }) => {
@@ -191,7 +200,7 @@ export const receive = (req) =>
       const payment = await tx.supplierPayment.findUnique({ where: { request_id: requestId } });
       const samePay = (payment?.method ?? null) === payNow;
       if (samePay && done.total.equals(total) && done.lines.length === lines.length && done.supplier_id === supplierId) return toDelivery(done);
-      throw new AppError(409, 'ALREADY_SAVED', `This purchase was already saved as Purchase ${done.grn_no}. Clear the form. To change it, cancel that one and enter it again.`);
+      throw new AppError(409, 'ALREADY_SAVED', `This purchase was already saved as ${purchaseNo(done.grn_no)}. Clear the form. To change it, cancel that one and enter it again.`);
     }
 
     const supplier = await findSupplier(tx, supplierId);
@@ -214,7 +223,7 @@ export const receive = (req) =>
       (await tx.grn.findFirst({
         where: { supplier_id: supplierId, status: 'ACTIVE', invoice_no: { equals: invoiceNo, mode: 'insensitive' } },
       }));
-    if (same) throw new AppError(409, 'INVOICE_USED', `Invoice ${invoiceNo} from ${supplier.name} was already entered as Purchase ${same.grn_no}.`);
+    if (same) throw new AppError(409, 'INVOICE_USED', `Invoice ${invoiceNo} from ${supplier.name} was already entered as ${purchaseNo(same.grn_no)}.`);
 
     // An item on two lines, one for each expiry date, still has one selling price.
     const prices = [...new Map(lines.filter((l) => l.sellPrice).map((l) => [l.itemId, l.sellPrice]))].map(([id, price]) => ({ id, price }));
@@ -267,7 +276,7 @@ export const receive = (req) =>
       const { name, unit } = items.get(l.itemId);
       return { label: name, from: '', to: `${quantityText(l.qty, unit)}, ${rs(paidFor(l))}` };
     });
-    const received = `Received Purchase ${grn.grn_no} from ${supplier.name}, ${rs(total)}`;
+    const received = `Received ${purchaseNo(grn.grn_no)} from ${supplier.name}, ${rs(total)}`;
     await logActivity({ userId: req.user.id, action: 'delivery', summary: received, changes, allowedBy }, tx);
     if (payNow) {
       // Pays this delivery itself, not the oldest bill: the driver was paid for these goods.
@@ -299,12 +308,22 @@ export const saveBillPhoto = (req, id) =>
     checkPhoto(req.body);
     const grn = await tx.grn.findUnique({ where: { id }, include: { photo: { select: { grn_id: true } } } });
     if (!grn) throw new AppError(404, 'NOT_FOUND', 'This purchase no longer exists.');
-    const summary = `${grn.photo ? 'Changed' : 'Added'} the bill photo of Purchase ${grn.grn_no}`;
+    const summary = `${grn.photo ? 'Changed' : 'Added'} the bill photo of ${purchaseNo(grn.grn_no)}`;
     // Whoever entered the delivery was allowed to, so their first photo asks for no second PIN.
     const first = !grn.photo && grn.user_id === req.user.id;
     const allowedBy = first ? null : await authorize(req, [{ action: 'stock.grn', summary }], tx);
     await tx.grnPhoto.upsert({ where: { grn_id: id }, create: { grn_id: id, data: req.body }, update: { data: req.body } });
     await logActivity({ userId: req.user.id, action: 'delivery', summary, allowedBy }, tx);
+  }, TX);
+
+export const deleteBillPhoto = (req, id) =>
+  prisma.$transaction(async (tx) => {
+    const grn = await tx.grn.findFirst({ where: { id, photo: { isNot: null } } });
+    if (!grn) throw new AppError(404, 'NOT_FOUND', 'There is no bill photo for this purchase.');
+    const summary = `Delete the bill photo of ${purchaseNo(grn.grn_no)}`;
+    const allowedBy = await authorize(req, [{ action: 'stock.grn', summary }], tx);
+    await tx.grnPhoto.deleteMany({ where: { grn_id: id } }); // no error if someone else deleted it just now
+    await logActivity({ userId: req.user.id, action: 'delivery', summary: summary.replace('Delete', 'Deleted'), allowedBy }, tx);
   }, TX);
 
 export const cancelDelivery = (req, id) =>
@@ -316,7 +335,7 @@ export const cancelDelivery = (req, id) =>
     if (!grn.bill.paid_amount.isZero()) {
       throw new AppError(409, 'HAS_PAYMENTS', `${rs(grn.bill.paid_amount)} was paid for this purchase. Cancel that payment first.`);
     }
-    const summary = `Cancel Purchase ${grn.grn_no} from ${grn.supplier.name}, ${rs(grn.total)}`;
+    const summary = `Cancel ${purchaseNo(grn.grn_no)} from ${grn.supplier.name}, ${rs(grn.total)}`;
     const allowedBy = await authorize(req, [{ action: 'stock.grn_cancel', summary }], tx);
 
     // Items weighed or counted since then already had the right stock, so taking the delivery out makes them wrong.

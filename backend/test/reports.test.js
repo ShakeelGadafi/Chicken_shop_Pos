@@ -63,6 +63,16 @@ test('sales, items, cutting loss and wastage add up to each other', async () => 
   assert.deepEqual(wastage.map((w) => [w.name, w.reason, w.qty, w.cost]), [['Whole', 'Missing when weighed', '0.25', '225'], ['Soap', 'Damaged', '2', '66.66']]);
 });
 
+test('an old weighing, with a line for every part, is one loss', async () => {
+  // As it was saved before each chicken was weighed on its own: the main chicken first, then its parts.
+  const { id: day_id, opened_by: user_id } = await prisma.day.findFirst();
+  const line = (item) => ({ item_id: item.id, system_qty: '0', weighed_qty: '0', diff: '0', cost_before: '0', cost_per_kg: '0' });
+  await prisma.reconcile.create({
+    data: { day_id, user_id, whole_used: '5', parts_made: '4.5', loss_kg: '0.5', loss_pct: '10', loss_value: '450', lines: { create: [line(whole), line(leg)] } },
+  });
+  assert.deepEqual(ok(await get()).losses, [{ date: today, name: 'Whole', used: '5', sold: '4.5', loss: '0.5', lossPct: '10', value: '450' }]);
+});
+
 test('sales go to the business date of their day, and days of one date are added together', async () => {
   await sell([[soap, '2']], '199', CARD);
   await prisma.day.updateMany({ data: { business_date: new Date('2026-01-31'), status: 'CLOSED' } });

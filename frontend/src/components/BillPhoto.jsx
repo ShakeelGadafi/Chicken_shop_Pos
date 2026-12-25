@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { problem, useSave } from '@/lib/queries';
+import { purchaseNo } from '@/lib/utils';
 
 const toDataUrl = (blob) =>
   new Promise((resolve, reject) => {
@@ -21,6 +22,8 @@ export const sendBillPhoto = (deliveryId, photo) =>
   api.put(`/deliveries/${deliveryId}/photo`, Uint8Array.from(atob(photo.split(',')[1]), (c) => c.charCodeAt(0)), {
     headers: { 'Content-Type': 'image/jpeg' },
   });
+
+export const readBillPhoto = async (deliveryId) => toDataUrl((await api.get(`/deliveries/${deliveryId}/photo`, { responseType: 'blob' })).data);
 
 /** The camera of this computer, or a picture file. Gives onPhoto a small JPEG as a data URL. */
 export function TakePhoto({ onPhoto, onClose }) {
@@ -82,19 +85,31 @@ export function TakePhoto({ onPhoto, onClose }) {
   );
 }
 
-export function ShowBillPhoto({ delivery, onRetake, onClose }) {
+export function ShowBillPhoto({ delivery, onRetake, onDelete, onClose }) {
+  const [deleting, setDeleting] = useState(false);
+  const { save, busy, error } = useSave(onDelete);
   const photo = useQuery({
     queryKey: ['bill-photo', delivery.id],
-    queryFn: async () => toDataUrl((await api.get(`/deliveries/${delivery.id}/photo`, { responseType: 'blob' })).data),
+    queryFn: () => readBillPhoto(delivery.id),
+    gcTime: 0, // else a deleted or replaced photo shows again until the new one is loaded
   });
   return (
-    <Modal title={`Bill of Purchase ${delivery.grnNo}`} description={delivery.supplier.name} onClose={onClose} className="w-[800px]">
+    <Modal title={`Bill of ${purchaseNo(delivery.grnNo)}`} description={delivery.supplier.name} busy={busy} onClose={onClose} className="w-[800px]">
       {photo.isPending && <p className="p-4 text-muted">Opening...</p>}
       {photo.isError && <p className="rounded-lg bg-danger-tint p-3 text-danger">The photo could not be opened. Close this and try again.</p>}
-      {photo.data && <img src={photo.data} alt={`Supplier's bill of Purchase ${delivery.grnNo}`} className="w-full rounded-lg" />}
-      <Button variant="outline" className="mt-3 w-full" onClick={onRetake}>
-        Take the photo again
-      </Button>
+      {photo.data && <img src={photo.data} alt={`Supplier's bill of ${purchaseNo(delivery.grnNo)}`} className="w-full rounded-lg" />}
+      <div className="mt-2 space-y-2">
+        <FormError>{deleting && (error || 'The photo cannot be brought back. The purchase stays.')}</FormError>
+        {/* "Yes, delete it" is not where "Delete the photo" was, so a double click deletes nothing. */}
+        <div className="flex gap-2">
+          <Button variant="outline" className="flex-1" disabled={busy} onClick={() => setDeleting(!deleting)}>
+            {deleting ? 'Keep the photo' : 'Delete the photo'}
+          </Button>
+          <Button variant={deleting ? 'danger' : 'outline'} className="flex-1" disabled={busy} onClick={() => (deleting ? save() : onRetake())}>
+            {deleting ? 'Yes, delete it' : 'Take the photo again'}
+          </Button>
+        </div>
+      </div>
     </Modal>
   );
 }

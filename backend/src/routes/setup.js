@@ -1,13 +1,14 @@
 import express, { Router } from 'express';
 import * as schema from '../logic/schemas.js';
 import { authorize, requirePermission } from '../middleware/permission.js';
-import { validate } from '../middleware/validate.js';
+import { checkId, validate } from '../middleware/validate.js';
 import * as items from '../services/item.service.js';
 import * as parties from '../services/party.service.js';
 import * as settings from '../services/settings.service.js';
 import * as users from '../services/user.service.js';
 
 export const setup = Router();
+setup.param('id', checkId);
 
 const editItems = requirePermission('master.items', 'Change items and prices');
 const editParties = requirePermission('master.parties', 'Change customers and suppliers');

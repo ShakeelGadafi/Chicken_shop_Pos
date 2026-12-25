@@ -11,6 +11,9 @@ export const initials = (name) =>
     .join('')
     .toUpperCase();
 
+/** The same as purchaseNo in backend/src/logic/buying.js. */
+export const purchaseNo = (no) => `Pu ${String(no).padStart(4, '0')}`;
+
 const shopTime = (options) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Colombo', ...options });
 const dateFormat = shopTime({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const timeFormat = shopTime({ hour: 'numeric', minute: '2-digit', hour12: true });

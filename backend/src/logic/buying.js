@@ -2,6 +2,9 @@ import { Prisma } from '@prisma/client';
 
 const { Decimal } = Prisma;
 
+/** The same as purchaseNo in frontend/src/lib/utils.js. */
+export const purchaseNo = (no) => `Pu ${String(no).padStart(4, '0')}`;
+
 /** lines: [{ item_id, qty }], received: Map of item id → quantity on deliveries that still stand */
 export const orderStatus = (lines, received) => {
   const got = (l) => new Decimal(received.get(l.item_id) ?? 0);

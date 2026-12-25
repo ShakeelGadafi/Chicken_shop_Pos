@@ -5,7 +5,8 @@ import { PAGES, PERMISSIONS } from './permissions.js';
 import { WASTAGE_REASONS } from './stock.js';
 
 const pin = z.string().regex(/^\d{4}$/, 'The PIN is 4 digits');
-const id = z.number().int().positive();
+// No larger than the database can hold.
+const id = z.int32('Choose from the list').positive('Choose from the list');
 const text = (label, max = 120) => z.string().trim().min(1, `Enter the ${label}`).max(max, `The ${label} is too long`);
 const optionalText = (max = 200) => z.string().trim().max(max, `Keep it under ${max} letters`).default('');
 const reason = text('reason', 200);
@@ -202,6 +203,7 @@ export const deliverySchema = z.object({
     .min(1, 'Add an item first')
     .max(200),
 });
+export const deliveryListSchema = z.object({ from: date('first day').optional(), to: date('last day').optional() });
 export const supplierPaymentSchema = z
   .object({
     requestId: z.uuid(),
@@ -257,7 +259,8 @@ export const reportRangeSchema = z
   .refine((r) => r.from <= r.to, 'The first day must be before the last day')
   .refine((r) => new Date(r.to) - new Date(r.from) <= 366 * 86_400_000, 'Choose one year or less');
 // From the address, so every number arrives as text.
-const idText = z.coerce.number().int().positive();
+export const idText = z.coerce.number().pipe(z.int32().positive());
+export const movementListSchema = z.object({ itemId: idText.optional() });
 export const activitySchema = z
   .object({
     area: z.enum(Object.keys(AREAS)).optional(),

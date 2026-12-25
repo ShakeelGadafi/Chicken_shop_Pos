@@ -5,13 +5,14 @@ import { toast } from 'sonner';
 import { HistoryButton } from '@/components/History';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, NumberInput, Segmented } from '@/components/ui/form';
+import { Checkbox, Field, Form, NumberInput, Segmented } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { CASHIER, hasPage, PAGES, setPage } from '@/lib/permissions';
-import { problem, useForm, useSave, useStaff } from '@/lib/queries';
+import { useCheck, useForm, useSave, useStaff } from '@/lib/queries';
+import { staffForm } from '@/lib/schemas';
 import { cn, formatDate, formatTime } from '@/lib/utils';
 
 function PageCard({ page, values, onChange }) {
@@ -49,10 +50,11 @@ function StaffDialog({ user, onSaved, onClose }) {
   });
   const { values } = form;
   const isOwner = values.role === 'OWNER';
+  const givesDiscount = !isOwner && values.permissions.includes('billing.discount');
 
-  const { save, busy, error } = useSave(async () => {
-    if (values.pin ? !/^\d{4}$/.test(values.pin) : !user) throw problem('Enter a 4-digit PIN.');
-    if (!isOwner && !PAGES.some((p) => hasPage(values, p.key))) throw problem('Choose at least one page.');
+  const { check, errors } = useCheck(staffForm, { ...values, isNew: !user, givesDiscount, opensPage: isOwner || PAGES.some((p) => hasPage(values, p.key)) });
+  const { save, busy, error, setError } = useSave(async () => {
+    check();
     const body = { ...values, pin: values.pin || undefined };
     const { data } = user ? await api.put(`/users/${user.id}`, body) : await api.post('/users', body);
     toast.success(`${data.name} saved`);
@@ -67,22 +69,16 @@ function StaffDialog({ user, onSaved, onClose }) {
       onClose={onClose}
       className="w-[860px]"
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-        className="space-y-4"
-      >
+      <Form onSave={save} setError={setError} className="space-y-4">
         <div className="grid grid-cols-3 gap-3">
-          <Field label="Name">
+          <Field label="Name" error={errors.name}>
             <Input {...form.text('name')} maxLength={60} autoComplete="off" autoFocus={!user} required />
           </Field>
-          <Field label={user ? 'New PIN' : '4-digit PIN'} hint={user ? 'Leave empty to keep the present PIN' : 'They log in with this, so it must be only theirs'}>
-            <Input {...form.text('pin')} type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" />
+          <Field label={user ? 'New PIN' : '4-digit PIN'} hint={user ? 'Leave empty to keep the present PIN' : 'They log in with this, so it must be only theirs'} error={errors.pin}>
+            <Input {...form.text('pin')} type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" required={!user} />
           </Field>
           <div className="space-y-1.5">
-            <span className="block text-[13px] font-medium">Type</span>
+            <span className="star block text-[13px] font-medium">Type</span>
             <Segmented
               label="Type"
               value={values.role}
@@ -114,8 +110,8 @@ function StaffDialog({ user, onSaved, onClose }) {
             <p className="text-[13px] text-muted">
               A page that is not ticked is closed to them. Inside a page, anything not ticked asks for the owner PIN. Settings, staff and history are always for the owner only.
             </p>
-            {values.permissions.includes('billing.discount') && (
-              <Field label="Largest discount they can give (%)" className="w-60">
+            {givesDiscount && (
+              <Field label="Largest discount they can give (%)" className="w-60" error={errors.discountLimitPct}>
                 <NumberInput {...form.text('discountLimitPct')} required />
               </Field>
             )}
@@ -133,7 +129,7 @@ function StaffDialog({ user, onSaved, onClose }) {
             Save
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }

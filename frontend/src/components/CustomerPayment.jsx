@@ -4,13 +4,14 @@ import { FormError } from '@/components/LoginCard';
 import { OldestFirst } from '@/components/OldestFirst';
 import { printPayment, printStatement } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, NumberInput, Segmented } from '@/components/ui/form';
+import { Checkbox, Field, Form, NumberInput, Segmented } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { billName, todayText } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
-import { problem, useForm, useSave, useStatement } from '@/lib/queries';
+import { problem, useCheck, useForm, useSave, useStatement } from '@/lib/queries';
+import { customerPaymentForm } from '@/lib/schemas';
 import { formatDate } from '@/lib/utils';
 
 export function PaymentDialog({ customer, owed, onSaved, onClose }) {
@@ -18,9 +19,9 @@ export function PaymentDialog({ customer, owed, onSaved, onClose }) {
   const form = useForm({ amount: '', method: 'CASH', intoDrawer: true });
   const { values } = form;
   const paying = cents(values.amount);
+  const { check, errors } = useCheck(customerPaymentForm, { ...values, owed });
   const { save, busy, error, setError } = useSave(async (print) => {
-    if (!(paying > 0)) throw problem('Enter the amount.');
-    if (paying > owed) throw problem(`${customer.name} has to pay only ${rs(owed)}.`);
+    check();
     let payment;
     try {
       payment = (
@@ -43,23 +44,9 @@ export function PaymentDialog({ customer, owed, onSaved, onClose }) {
 
   return (
     <Modal title="Take payment" description={`${customer.name} has to pay ${rs(owed)}`} busy={busy} onClose={onClose} className="w-[440px]">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save(true);
-        }}
-        className="space-y-3"
-      >
-        <Field label="Amount (Rs.)">
-          <NumberInput
-            value={values.amount}
-            onChange={(e) => {
-              form.set({ amount: e.target.value });
-              setError('');
-            }}
-            autoFocus
-            className="text-lg font-bold"
-          />
+      <Form onSave={() => save(true)} setError={setError} className="space-y-3">
+        <Field label="Amount (Rs.)" error={errors.amount}>
+          <NumberInput {...form.text('amount')} autoFocus className="text-lg font-bold" required />
         </Field>
         <button type="button" onClick={() => form.set({ amount: centsText(owed) })} className="text-[13px] font-medium text-primary underline">
           Pay everything owed
@@ -90,7 +77,7 @@ export function PaymentDialog({ customer, owed, onSaved, onClose }) {
             Save and print
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }

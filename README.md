@@ -18,6 +18,7 @@ After a restart of the PC, run `npm run db` before `npm run dev`. Demo PINs are 
     npm install
     copy .env.example .env
     npm run dev      # http://localhost:5173
+    npm test         # the checks of what is typed on the forms
 
 **Shop PC, no internet needed:** build the screens once, then the backend serves everything at http://localhost:4000:
 
