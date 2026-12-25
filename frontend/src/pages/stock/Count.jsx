@@ -203,7 +203,7 @@ export function Count() {
                     />
                   </Cell>
                   <Cell>
-                    {i.trackExpiry && (
+                    {(i.trackExpiry || batches.data?.some((b) => b.itemId === i.id)) && (
                       <Button variant="outline" size="sm" disabled={!batches.data} onClick={() => setDating(i)}>
                         <CalendarDays size={15} aria-hidden />
                         {entry?.dates ? 'Dates entered' : 'Dates'}

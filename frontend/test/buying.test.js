@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 // "@/lib/money" is src/lib/money.js, the same as in vite.config.js.
 registerHooks({ resolve: (name, context, next) => next(name.startsWith('@/') ? new URL(`../src/${name.slice(2)}.js`, import.meta.url).href : name, context) });
-const { billDiffers, emptyDelivery, fillFromBill, placeUnknown } = await import('@/lib/buying');
+const { billDiffers, emptyDelivery, fillFromBill, fromPurchase, placeUnknown } = await import('@/lib/buying');
 
 const items = new Map([
   [1, { id: 1, name: 'Chicken', unit: 'KG', cartonQty: null }],
@@ -50,6 +50,17 @@ test('a line that is not in the shop waits until staff say what it is', () => {
   assert.deepEqual([form.lines, form.bill.unknown.map((u) => u.text)], [[], ['MILK 400', 'Bags']]);
   const placed = placeUnknown(form, form.bill.unknown[0].key, items.get(3));
   assert.deepEqual([shown(placed), placed.bill.unknown.map((u) => u.text)], [[[3, '4', '250.00', false, '']], ['Bags']]);
+});
+
+test('the batch number comes from the bill, and is there again when a purchase is entered again', () => {
+  const form = fillFromBill(emptyDelivery(), bill([read({ itemId: 3, batchNo: 'LOT-7' }), read({ batchNo: '' })]), items);
+  assert.deepEqual(form.lines.map((l) => l.batchNo ?? ''), ['LOT-7', '']);
+  const typed = { ...form, lines: [{ ...form.lines[0], batchNo: 'LOT-9' }] };
+  assert.equal(fillFromBill(typed, bill([read({ itemId: 3, batchNo: '' })]), items).lines[0].batchNo, 'LOT-9');
+
+  const line = { itemId: 3, qty: '4', cost: '50.00', total: '200.00', expiryDate: '2027-01-02', batchNo: 'LOT-7' };
+  const purchase = { supplier: { id: 7 }, poId: null, poNo: null, invoiceNo: '', receivedDate: '2026-12-20', dueDate: '2026-12-27', lines: [line] };
+  assert.deepEqual(fromPurchase(purchase, items, null, null).lines.map((l) => [l.expiryDate, l.batchNo]), [['2027-01-02', 'LOT-7']]);
 });
 
 test('a bill total that the lines do not make is noticed, but not a rounded cent', () => {

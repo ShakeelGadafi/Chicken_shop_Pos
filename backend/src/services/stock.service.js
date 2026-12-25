@@ -162,7 +162,7 @@ export const saveCount = (req) =>
     return { counted: work.length, changed: changed.length };
   }, TX);
 
-/** What is left of each expiry date, soonest first. */
+/** What is left of each expiry date, soonest first, and the batch numbers it came with. */
 export const listBatches = async () => {
   const rows = await prisma.batch.groupBy({
     by: ['item_id', 'expiry_date'],
@@ -170,7 +170,19 @@ export const listBatches = async () => {
     _sum: { qty_left: true },
     orderBy: [{ expiry_date: 'asc' }, { item_id: 'asc' }],
   });
-  return rows.map((r) => ({ itemId: r.item_id, expiryDate: day(r.expiry_date), qty: r._sum.qty_left }));
+  const keyOf = (b) => `${b.item_id} ${day(b.expiry_date)}`;
+  const numbered = await prisma.batch.findMany({
+    where: { qty_left: { gt: 0 }, grn_line: { batch_no: { not: '' } } },
+    select: { item_id: true, expiry_date: true, grn_line: { select: { batch_no: true } } },
+    orderBy: { id: 'asc' },
+  });
+  const byDate = Map.groupBy(numbered, keyOf);
+  return rows.map((r) => ({
+    itemId: r.item_id,
+    expiryDate: day(r.expiry_date),
+    qty: r._sum.qty_left,
+    batchNos: [...new Set(byDate.get(keyOf(r))?.map((b) => b.grn_line.batch_no))],
+  }));
 };
 
 /** The newest movements, of one item or of all. */

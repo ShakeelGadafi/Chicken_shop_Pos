@@ -22,8 +22,8 @@ const { businessDate } = await import('../src/logic/dates.js');
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 1, 2]);
 const today = businessDate();
 let token, bread, farm;
-const reply = (text, stop_reason = 'end_turn') => [200, { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-6', content: text === null ? [] : [{ type: 'text', text }], stop_reason, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }];
-const line = (over) => ({ text: 'BREAD 450G', itemId: bread.id, qty: 10, inCartons: false, lineTotal: 600, expiryDate: null, ...over });
+const reply = (text, stop_reason = 'end_turn') => [200, { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content: text === null ? [] : [{ type: 'text', text }], stop_reason, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }];
+const line = (over) => ({ text: 'BREAD 450G', itemId: bread.id, qty: 10, inCartons: false, lineTotal: 600, expiryDate: null, batchNo: '', ...over });
 const bill = (over) => ({ readable: true, supplierId: farm.id, supplierName: 'Farm', invoiceNo: 'A-17', date: today, total: 600, lines: [line()], ...over });
 const read = (body = JPEG, as = token) => call('POST', '/deliveries/read-photo', { token: as, raw: body, headers: { 'Content-Type': 'image/jpeg' } });
 
@@ -55,6 +55,7 @@ test('a photo of a bill comes back as a purchase, and nothing is saved', async (
 
   const [{ key, body: sent }] = asked;
   assert.equal(key, 'Bearer test-key');
+  assert.equal(sent.model, 'claude-haiku-5-5'); // the owner's choice, for its low cost
   const [image, { text }] = sent.messages[0].content;
   assert.equal(image.source.data, JPEG.toString('base64'));
   assert.match(text, /Bread.*Prima/);
@@ -68,13 +69,13 @@ test('what cannot be right is left empty for staff to fill in', async () => {
     JSON.stringify(
       bill({
         supplierId: 999_999, supplierName: ' New Farm ', date: '2099-01-01', total: -5, invoiceNo: 'x'.repeat(80),
-        lines: [line({ itemId: 999_999, qty: 0, lineTotal: -1, expiryDate: '31/12/2026' }), line({ qty: 1.23456, lineTotal: 600.129, expiryDate: '2099-01-02' }), line({ text: '  ', itemId: null })],
+        lines: [line({ itemId: 999_999, qty: 0, lineTotal: -1, expiryDate: '31/12/2026', batchNo: ` ${'9'.repeat(50)}` }), line({ qty: 1.23456, lineTotal: 600.129, expiryDate: '2099-01-02' }), line({ text: '  ', itemId: null })],
       }),
     ),
   );
   const { body } = await read();
   assert.deepEqual([body.supplierId, body.supplierName, body.date, body.total, body.invoiceNo.length], [null, 'New Farm', null, null, 60]);
-  assert.deepEqual(body.lines, [line({ itemId: null, qty: null, lineTotal: null }), line({ qty: 1.235, lineTotal: 600.13, expiryDate: '2099-01-02' })]);
+  assert.deepEqual(body.lines, [line({ itemId: null, qty: null, lineTotal: null, batchNo: '9'.repeat(40) }), line({ qty: 1.235, lineTotal: 600.13, expiryDate: '2099-01-02' })]);
 });
 
 test('each thing that can go wrong says what to do', async () => {

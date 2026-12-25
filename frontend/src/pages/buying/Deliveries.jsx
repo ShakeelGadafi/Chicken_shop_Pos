@@ -75,7 +75,7 @@ export function Deliveries() {
 
   const text = query.trim().toLowerCase();
   const textOf = (d) =>
-    [purchaseNo(d.grnNo), `Pu ${d.grnNo}`, d.supplier.name, d.invoiceNo, d.poNo && `Order ${d.poNo}`, ...d.lines.map((l) => byId.get(l.itemId)?.name)].join(' ').toLowerCase();
+    [purchaseNo(d.grnNo), `Pu ${d.grnNo}`, d.supplier.name, d.invoiceNo, d.poNo && `Order ${d.poNo}`, ...d.lines.flatMap((l) => [byId.get(l.itemId)?.name, l.batchNo])].join(' ').toLowerCase();
   const inTab = (d, key) => key === 'all' || tabOf(d) === key;
   const found = all.filter((d) => textOf(d).includes(text) && (!noPhoto || (d.status === 'ACTIVE' && !d.hasPhoto)));
   const shown = found.filter((d) => inTab(d, tab));
@@ -127,7 +127,7 @@ export function Deliveries() {
           {tab === 'all' && <p className="font-semibold">Total without cancelled: {rs(shown.reduce((sum, d) => sum + (d.status === 'ACTIVE' ? cents(d.total) : 0), 0))}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
-          <SearchBox label="Pu ID, supplier, invoice, order or item" value={query} onChange={(e) => setQuery(e.target.value)} className="w-80" />
+          <SearchBox label="Pu ID, supplier, invoice, order, item or batch" value={query} onChange={(e) => setQuery(e.target.value)} className="w-80" />
           <label className="flex items-center gap-2 text-[13px] font-medium">
             From
             <Input type="date" value={from} max={to || undefined} onChange={(e) => changeDates({ from: e.target.value, to })} className="h-10 w-38" />
@@ -219,7 +219,9 @@ export function Deliveries() {
                     <span className="font-semibold">{byId.get(l.itemId)?.name}</span>
                     <span className="block text-[13px] text-muted">
                       {lineQuantity(grams(l.qty), byId.get(l.itemId)?.unit)} x {amount(cents(l.cost))}
-                      {l.expiryDate && `, expiry ${formatDate(l.expiryDate)}`}
+                      {(l.expiryDate || l.batchNo) && (
+                        <span className="block">{[l.expiryDate && `Expiry ${formatDate(l.expiryDate)}`, l.batchNo && `Batch ${l.batchNo}`].filter(Boolean).join(', ')}</span>
+                      )}
                     </span>
                   </span>
                   <span className="font-semibold tabular-nums">{amount(cents(l.total))}</span>

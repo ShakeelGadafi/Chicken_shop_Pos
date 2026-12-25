@@ -55,7 +55,8 @@ export const keepPhoto = async (tx, key, oldKey) => {
   await tx.photoBin.delete({ where: { key } });
   if (oldKey) await binPhoto(tx, oldKey);
 };
-export const binPhoto = (tx, key) => tx.photoBin.create({ data: { key } });
+// The time is Node's, as in emptyBin: the database's own can be some milliseconds ahead, and then the photo is not due yet.
+export const binPhoto = (tx, key) => tx.photoBin.create({ data: { key, delete_after: new Date() } });
 
 /** Deletes from R2 what is in the bin. If R2 does not answer it stays there, and the next call tries again. */
 export const emptyBin = async () => {

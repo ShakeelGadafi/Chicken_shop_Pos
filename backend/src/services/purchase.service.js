@@ -167,6 +167,7 @@ const toDelivery = (g) => ({
     qty: l.qty,
     cost: l.unit_cost,
     expiryDate: day(l.expiry_date),
+    batchNo: l.batch_no,
     total: l.line_total,
   })),
 });
@@ -266,7 +267,7 @@ export const receive = (req) =>
     });
     for (const l of lines) {
       const expiry_date = l.expiryDate && new Date(l.expiryDate);
-      const line = await tx.grnLine.create({ data: { grn_id: grn.id, item_id: l.itemId, qty: l.qty, unit_cost: l.cost, line_total: paidFor(l), expiry_date } });
+      const line = await tx.grnLine.create({ data: { grn_id: grn.id, item_id: l.itemId, qty: l.qty, unit_cost: l.cost, line_total: paidFor(l), expiry_date, batch_no: l.batchNo } });
       const batch =
         expiry_date &&
         (await tx.batch.create({ data: { item_id: l.itemId, grn_line_id: line.id, expiry_date, qty_in: l.qty, qty_left: 0 } }));

@@ -88,7 +88,7 @@ New staff start with the usual cashier setup: every page except Items, Suppliers
 
 - **A sale is never blocked.** Stock can go below zero.
   - It means a mistake, so it shows on the dashboard.
-- **Expiry dates are kept only for items with Track expiry ticked.**
+- **Every grocery can have an expiry date and a batch number on each purchase line.** With Track expiry ticked, a purchase cannot be saved without the date. The batch number can always be left empty. Chicken has neither.
   - Each delivery line records how many came in and their expiry date.
   - A sale takes from the stock that expires first, automatically.
   - The bell warns 7 days before something expires, and again once it has expired.
@@ -193,7 +193,7 @@ How it works:
 
 **Purchase order (PO).** A PO is only a plan. It can be printed, and it does not change stock or money. Status goes Draft → Sent → Part received → Received.
 
-**Delivery (GRN).** Fill it from a PO or enter it directly. Each line has the item, quantity, cost, and expiry date (for items that track expiry). Saving a GRN:
+**Delivery (GRN).** Fill it from a PO or enter it directly. Each line has the item, quantity, cost, and for groceries the expiry date (required for items that track expiry) and the batch number. Saving a GRN:
 1. Adds the stock.
 2. Updates the item's cost to this latest cost.
 3. Creates a **supplier bill** with a due date (delivery date + credit days). The credit days are the supplier's, and can be changed for one purchase under "Later" on New purchase. The date to pay shows by itself.
@@ -201,7 +201,7 @@ How it works:
 
 Also on the same page:
 - **Photo of the bill.** Two ways: **Upload an image**, or **Scan with a phone**: a QR code opens a small page on the phone, and the photo taken there comes to the computer by itself. The code works for one photo, for 10 minutes, and the phone needs no login and can open nothing else. On the shop PC the phone must be on the same Wi-Fi. The photo is kept with the GRN and opened from it. Only people who may see costs can open it. It can be taken again or deleted, which needs the permission to enter purchases, or the owner PIN. Saving without a photo is allowed, and the list then shows "No bill photo".
-- **The AI reads the bill.** When a photo comes in, it fills in the supplier, bill number, date, items, quantities, costs and expiry dates that it can read. What it cannot read stays empty. Nothing is saved until staff check it and press Save. A line it cannot match waits at the top until staff choose the item, add it as a new one, or leave it out. If the lines do not make the total of the bill, the page says so.
+- **The AI reads the bill.** When a photo comes in, it fills in the supplier, bill number, date, items, quantities, costs, expiry dates and batch numbers that it can read. What it cannot read stays empty. Nothing is saved until staff check it and press Save. A line it cannot match waits at the top until staff choose the item, add it as a new one, or leave it out. If the lines do not make the total of the bill, the page says so.
 - **New supplier** and **new item** can be added without leaving the page.
 - **Selling price** can be changed for items other than chicken. This needs the permission to edit items, or the owner PIN. Cancelling the GRN does not change the selling price back.
 - **Paid now.** "Cash" comes out of the drawer, "Bank" does not. It pays this delivery in full, not the oldest bill. It needs the permission to pay suppliers, or the owner PIN. "Later" leaves the supplier bill open.
@@ -230,7 +230,7 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 - If the supplier bill has been paid, even partly, cancel that payment first.
 - If the item was reconciled or counted after the delivery, that weight was already right. The app asks for the reconcile to be redone (same day) or a stock count of those items (later day).
 - A re-entered delivery keeps its real delivery date, so the due date stays right.
-- **Enter it again** cancels the delivery and fills in a new one from it: items, costs, expiry dates, order, invoice number and photo. The goods are out of stock until the new one is saved.
+- **Enter it again** cancels the delivery and fills in a new one from it: items, costs, expiry dates, batch numbers, order, invoice number and photo. The goods are out of stock until the new one is saved.
 
 **Cancel a payment (customer or supplier)**, for example a typing mistake or a bounced cheque
 - The bills it cleared become unpaid or part paid again.

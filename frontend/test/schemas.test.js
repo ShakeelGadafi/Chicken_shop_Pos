@@ -120,6 +120,7 @@ test('a purchase: an ordered item left empty did not come; one added by hand mus
   assert.deepEqual(buy([{ ...line, trackExpiry: true }]), ['lines.0.expiryDate']);
   assert.deepEqual(buy([{ ...line, trackExpiry: true, expiryDate: day(-1) }]), ['lines.0.expiryDate']);
   assert.deepEqual(buy([{ ...line, trackExpiry: true, expiryDate: day(30) }]), []);
+  assert.deepEqual(buy([{ ...line, expiryDate: day(-1) }]), ['lines.0.expiryDate']); // not asked for, but still a wrong date
   assert.deepEqual(buy([{ ...line, sellPrice: '' }]), ['lines.0.sellPrice']);
   assert.deepEqual(buy([line], { receivedDate: day(1) }), ['receivedDate']);
   for (const creditDays of ['', 'x', '1.5', '366']) assert.deepEqual(buy([line], { creditDays }), ['creditDays'], creditDays);

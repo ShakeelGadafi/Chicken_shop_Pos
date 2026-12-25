@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Camera, Plus, X } from 'lucide-react';
+import { Plus, ScanText, X } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -52,6 +52,8 @@ export function NewDelivery() {
   const fromPo = form.poId !== null;
   const buyable = (items.data ?? []).filter((i) => i.isActive && i.chickenRole !== 'PART');
   const isChicken = (item) => kindOf(item, categories.data ?? []) === 'CHICKEN';
+  /** Groceries take an expiry date and a batch number. The date must be there when the item tracks it. */
+  const isDated = (item) => Boolean(item) && (item.trackExpiry || !isChicken(item));
   /** A heading gets its star only when a box under it must be filled in. */
   const star = (test) => form.lines.some((l) => byId.has(l.itemId) && test(byId.get(l.itemId), l)) && 'star';
   const sellOf = (l) => l.sellPrice ?? byId.get(l.itemId)?.sellPrice;
@@ -66,7 +68,7 @@ export function NewDelivery() {
     creditDays: days,
     lines: form.lines.map((l) => {
       const { name, unit, cartonQty, trackExpiry } = byId.get(l.itemId) ?? {};
-      return { ...l, name, unit, cartonQty, trackExpiry };
+      return { ...l, name, unit, cartonQty, trackExpiry, expiryDate: isDated(byId.get(l.itemId)) ? l.expiryDate : '' };
     }),
   });
   const { save, busy, error, setError } = useSave(async () => {
@@ -88,7 +90,8 @@ export function NewDelivery() {
           cost: centsText(inUnits(l, byId.get(l.itemId))[1]),
           total: l.cartons ? centsText(lineTotal(l)) : undefined,
           sellPrice: l.sellPrice === undefined ? undefined : centsText(cents(l.sellPrice)),
-          expiryDate: (byId.get(l.itemId)?.trackExpiry && l.expiryDate) || null,
+          expiryDate: (isDated(byId.get(l.itemId)) && l.expiryDate) || null,
+          batchNo: isDated(byId.get(l.itemId)) ? l.batchNo : undefined,
         })),
       });
       writeDelivery(emptyDelivery());
@@ -225,7 +228,7 @@ export function NewDelivery() {
                 ))}
               </section>
             )}
-            {!form.lines.length && !unknown.length && <p className="p-4 text-muted">Press the chicken that came, or find another item above. For two expiry dates of one item, add the item twice.</p>}
+            {!form.lines.length && !unknown.length && <p className="p-4 text-muted">Press the chicken that came, or find another item above. For two expiry dates or batches of one item, add the item twice.</p>}
             {form.lines.length > 0 && items.data && (
               <table className="w-full text-left">
                 <thead className="sticky top-0 bg-sunken text-[13px] text-muted">
@@ -236,6 +239,7 @@ export function NewDelivery() {
                     <th className="star px-1.5 py-2 text-right font-medium">Cost (Rs.)</th>
                     <th className={cn('px-1.5 py-2 text-right font-medium', star((item) => !isChicken(item)))}>Sell at (Rs.)</th>
                     <th className={cn('px-1.5 py-2 font-medium', star((item) => item.trackExpiry))}>Expiry date</th>
+                    <th className="px-1.5 py-2 font-medium">Batch no</th>
                     <th className="px-1.5 py-2 text-right font-medium">Total</th>
                     <th />
                   </tr>
@@ -279,9 +283,12 @@ export function NewDelivery() {
                           )}
                         </td>
                         <td className="px-1.5 py-2">
-                          {item?.trackExpiry && (
-                            <Input type="date" aria-label={`Expiry date of ${item.name}`} aria-invalid={wrong('expiryDate')} required min={form.receivedDate} value={l.expiryDate} onChange={(e) => changeLine(l.key, { expiryDate: e.target.value })} className="h-9 w-34 px-2" />
+                          {isDated(item) && (
+                            <Input type="date" aria-label={`Expiry date of ${item.name}`} aria-invalid={wrong('expiryDate')} required={item.trackExpiry} min={form.receivedDate} value={l.expiryDate} onChange={(e) => changeLine(l.key, { expiryDate: e.target.value })} className="h-9 w-34 px-2" />
                           )}
+                        </td>
+                        <td className="px-1.5 py-2">
+                          {isDated(item) && <Input aria-label={`Batch number of ${item.name}`} maxLength={40} autoComplete="off" value={l.batchNo ?? ''} onChange={(e) => changeLine(l.key, { batchNo: e.target.value })} className="h-9 min-w-20 px-2" />}
                         </td>
                         <td className="px-1.5 py-2 text-right font-semibold tabular-nums">{amount(lineTotal(l))}</td>
                         <td className="pr-2">
@@ -314,9 +321,12 @@ export function NewDelivery() {
                 <FormError>{readError}</FormError>
               </div>
             ) : (
-              <Button variant="outline" size="lg" className="w-full" disabled={!items.data} onClick={() => setOpen('photo')}>
-                <Camera size={18} aria-hidden /> Photo of the bill
-              </Button>
+              <div className="space-y-2">
+                <Button size="lg" className="w-full" disabled={!items.data} onClick={() => setOpen('photo')}>
+                  <ScanText size={18} aria-hidden /> Read a bill with AI
+                </Button>
+                <p className="text-[13px] text-muted">Upload a photo of the bill, or take it with a phone. The AI fills in this page.</p>
+              </div>
             )}
             <h3 className="font-bold">Check before saving</h3>
             {form.bill && <p className="rounded-lg bg-primary-tint p-3 text-[13px]">The AI filled this in from the photo. Check each line against the bill.</p>}

@@ -31,6 +31,6 @@ After a restart of the PC, run `npm run db` before `npm run dev`. Demo PINs are 
 
 **Photos** are kept in Cloudflare R2 (the `R2_...` settings in `backend/.env`); the database has only their names. A photo that is deleted or replaced in the app is deleted in R2 too. Each database has its own `R2_FOLDER`; when you move a database, keep the folder it had, or its photos are not found. The backup file does not contain the photos.
 
-**Reading bills with AI:** set `ANTHROPIC_API_KEY` in `backend/.env`. The photo of a bill, and the names of the shop's items and suppliers, are then sent to Anthropic (Claude Opus 5.6). No prices of the shop are sent. Without the key, bills are typed in.
+**Reading bills with AI:** set `ANTHROPIC_API_KEY` in `backend/.env`. The photo of a bill, and the names of the shop's items and suppliers, are then sent to Anthropic (Claude Haiku 5.5). No prices of the shop are sent. Without the key, bills are typed in.
 
 **Hosting:** frontend on Vercel (root folder `frontend`, set `VITE_API_URL`), backend on Render (`render.yaml`), database on Neon, photos in Cloudflare R2. To add the first users to a hosted database, run `npm run seed` in `backend` with `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SEED_OWNER_PIN`, `SEED_CASHIER1_PIN` and `SEED_CASHIER2_PIN` set.

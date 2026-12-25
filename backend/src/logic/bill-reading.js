@@ -16,6 +16,7 @@ export const billReading = z.object({
       inCartons: z.boolean().describe('true when qty counts cartons, cases or sacks'),
       lineTotal: z.number().nullable().describe('The amount of this whole line after its discount'),
       expiryDate: z.string().nullable().describe('YYYY-MM-DD, only when it is printed on the bill'),
+      batchNo: z.string().describe('The batch or lot number of the goods, only when it is printed on the bill, or ""'),
     }),
   ),
 });
@@ -43,5 +44,6 @@ export const cleanReading = (reading, { supplierIds, itemIds, today }) => ({
       inCartons: l.inCartons,
       lineTotal: positive(l.lineTotal, 2),
       expiryDate: isDate(l.expiryDate) ? l.expiryDate : null,
+      batchNo: l.batchNo.trim().slice(0, 40),
     })),
 });

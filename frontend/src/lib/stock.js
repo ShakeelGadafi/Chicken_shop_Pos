@@ -20,7 +20,7 @@ export const expiryWarning = (date) => {
 
 /** What is left of each date, soonest first, then what has no date. In thousandths, like all quantities on screen. */
 export const stockByDate = (item, batches = []) => {
-  const dated = batches.filter((b) => b.itemId === item.id).map((b) => ({ expiryDate: b.expiryDate, qty: grams(b.qty) }));
+  const dated = batches.filter((b) => b.itemId === item.id).map((b) => ({ expiryDate: b.expiryDate, qty: grams(b.qty), batchNos: b.batchNos }));
   const undated = grams(item.stockQty) - dated.reduce((sum, b) => sum + b.qty, 0);
   return undated > 0 ? [...dated, { expiryDate: null, qty: undated }] : dated;
 };

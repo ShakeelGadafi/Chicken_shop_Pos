@@ -309,7 +309,7 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
         </div>
         <div className="flex flex-wrap gap-x-8 gap-y-3">
           <Checkbox {...form.tick('dailyPrice')} label="Price changes every day" hint="Shows it on the Daily prices page" />
-          {grocery && <Checkbox {...form.tick('trackExpiry')} label="Track expiry dates" hint="Asks for a date on each purchase" />}
+          {grocery && <Checkbox {...form.tick('trackExpiry')} label="Track expiry dates" hint="A purchase cannot be saved without the date" />}
           {item && !isWhole && <Checkbox {...form.tick('isActive')} label="Sold in the shop" hint="Untick to hide it from billing" />}
         </div>
 

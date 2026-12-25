@@ -205,10 +205,10 @@ export const deliverySchema = z.object({
   payNow: z.enum(['CASH', 'BANK']).nullable().default(null),
   // How long this purchase may wait. Left out: as long as the supplier usually gives.
   creditDays: creditDays.optional(),
-  // An item may be here twice, once for each expiry date.
+  // An item may be here twice, once for each expiry date or batch.
   lines: z
     // `total` is what was paid, sent for cartons, whose price may not divide into whole cents.
-    .array(z.object({ itemId: id, qty: soldQuantity, cost: price, total: price.optional(), sellPrice: price.optional(), expiryDate: expiryDate.nullable() }))
+    .array(z.object({ itemId: id, qty: soldQuantity, cost: price, total: price.optional(), sellPrice: price.optional(), expiryDate: expiryDate.nullable(), batchNo: optionalText(40) }))
     .min(1, 'Add an item first')
     .max(200),
 });

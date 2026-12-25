@@ -58,7 +58,7 @@ export const emptyDelivery = () => ({
   creditDays: undefined, // days to pay, only once changed: otherwise what the supplier usually gives
   photo: null, // of the supplier's bill, as a data URL
   bill: null, // what the AI read on the photo and is still to be settled: { total, supplierName (when it is not the supplier chosen), unknown }
-  lines: [], // { key, itemId, qty, cost, cartons (qty and cost are per carton), expiryDate, sellPrice (only once changed), ordered (thousandths, only from an order), fromBill }
+  lines: [], // { key, itemId, qty, cost, cartons (qty and cost are per carton), expiryDate, batchNo, sellPrice (only once changed), ordered (thousandths, only from an order), fromBill }
 });
 export const readDelivery = () => {
   try {
@@ -84,6 +84,7 @@ const fillLine = (line, read, item) => {
     ...(qty && { qty: plainQty(Math.round(qty * 1000), cartons ? 'EACH' : item.unit), cartons }),
     ...(qty && read.lineTotal && { cost: centsText(Math.round((read.lineTotal * 100) / qty)) }),
     ...(read.expiryDate && { expiryDate: read.expiryDate }),
+    ...(read.batchNo && { batchNo: read.batchNo }),
   };
 };
 const newLine = (read, item) => fillLine({ key: crypto.randomUUID(), itemId: item.id, qty: '', cost: '', cartons: false, expiryDate: '', fromBill: true }, read, item);
@@ -154,6 +155,7 @@ export const fromPurchase = (purchase, items, order, photo) => {
         cost: centsText(cartons ? Math.round((total * 1000 * cartonQty) / qty) : cost),
         cartons,
         expiryDate: l.expiryDate ?? '',
+        batchNo: l.batchNo,
         ordered: orderedOf(l.itemId),
       };
     }),

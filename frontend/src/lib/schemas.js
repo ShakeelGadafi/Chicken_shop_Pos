@@ -200,7 +200,7 @@ export const purchaseForm = z
         else if (!(cost > 0)) wrong(['lines', i, 'cost'], `Check the carton cost of ${l.name}.`);
         if (l.sellPrice !== undefined && !isPrice(l.sellPrice)) wrong(['lines', i, 'sellPrice'], `Enter the selling price of ${l.name}.`);
         if (l.trackExpiry && !l.expiryDate) wrong(['lines', i, 'expiryDate'], `Enter the expiry date of ${l.name}.`);
-        else if (l.trackExpiry && l.expiryDate < v.receivedDate) wrong(['lines', i, 'expiryDate'], `${l.name} expires before the purchase date. Check the date.`);
+        else if (l.expiryDate && l.expiryDate < v.receivedDate) wrong(['lines', i, 'expiryDate'], `${l.name} expires before the purchase date. Check the date.`);
       });
     }),
   );

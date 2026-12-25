@@ -61,6 +61,19 @@ test('order status and oldest-first payment', () => {
   assert.deepEqual(plain('150.50'), [[1, '100'], [2, '50.5']]);
 });
 
+it('a line keeps its batch number, and stock shows it with the expiry date', async () => {
+  // Rice does not track expiry: a date may be given, but need not be.
+  const lines = [breadLine('10', { batchNo: ' LOT-7 ' }), breadLine('4', { batchNo: 'LOT-8' }), breadLine('3', { batchNo: 'LOT-8', expiryDate: LATER }), riceLine('5', { batchNo: 'R1' }), riceLine('2', { expiryDate: LATER })];
+  const { status, body } = await receive({ lines });
+  assert.equal(status, 200);
+  assert.deepEqual(body.lines.map((l) => [l.batchNo, l.expiryDate]), [['LOT-7', SOON], ['LOT-8', SOON], ['LOT-8', LATER], ['R1', null], ['', LATER]]);
+  const left = async () => (await call('GET', '/stock/batches', { token })).body.map((b) => [b.itemId, b.expiryDate, b.qty, b.batchNos]);
+  assert.deepEqual(await left(), [[bread.id, SOON, '14', ['LOT-7', 'LOT-8']], [bread.id, LATER, '3', ['LOT-8']], [rice.id, LATER, '2', []]]);
+  await sell(bread, '10'); // all of LOT-7
+  assert.deepEqual((await left())[0], [bread.id, SOON, '4', ['LOT-8']]);
+  assert.equal((await receive({ lines: [breadLine('1', { batchNo: 'x'.repeat(41) })] })).status, 400);
+});
+
 test('a purchase number has at least four digits', () => {
   assert.deepEqual([1, 42, 12345].map(purchaseNo), ['Pu 0001', 'Pu 0042', 'Pu 12345']);
 });

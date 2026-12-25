@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
 
 // A small R2 of our own. These win over backend/.env, so the real one is never touched.
 const kept = new Map();
@@ -21,7 +21,7 @@ Object.assign(process.env, {
   R2_ENDPOINT: `http://127.0.0.1:${server.address().port}`,
   R2_ACCOUNT_ID: 'test', R2_ACCESS_KEY_ID: 'test-key', R2_SECRET_ACCESS_KEY: 'test-secret', R2_BUCKET: 'shared', R2_FOLDER: 'ChickenPOS',
 });
-const { emptyBin, files, keepPhoto, putPhoto } = await import('../src/services/photo.service.js');
+const { binPhoto, emptyBin, files, keepPhoto, putPhoto } = await import('../src/services/photo.service.js');
 const { prisma } = await import('../src/config/prisma.js');
 
 before(() => prisma.photoBin.deleteMany());
@@ -70,4 +70,17 @@ test('when R2 does not answer, the person gets a message they understand', async
   broken = true;
   await assert.rejects(files.put('bills/b.jpg', Buffer.from([1])), { status: 502, code: 'PHOTO_STORE' });
   broken = false;
+});
+
+test('a deleted photo goes at once, also when the clock of Node is behind that of the database', async () => {
+  const key = await putPhoto('bills', Buffer.from([9]));
+  await keepPhoto(prisma, key);
+  mock.timers.enable({ apis: ['Date'], now: Date.now() - 1000 });
+  try {
+    await binPhoto(prisma, key);
+    await emptyBin();
+  } finally {
+    mock.timers.reset();
+  }
+  assert.equal(await files.get(key), null);
 });
