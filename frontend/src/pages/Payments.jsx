@@ -50,7 +50,7 @@ export function Payments({ kind }) {
 
   const byDrawer = (p) => p.intoDrawer ?? p.fromDrawer;
   const how = (p) => {
-    if (p.method === 'CHEQUE') return `No ${p.chequeNo}, ${formatDate(p.chequeDate)}`;
+    if (p.method === 'CHEQUE') return [`No ${p.chequeNo}`, p.chequeBank, formatDate(p.chequeDate), p.chequePassedAt && 'paid by the bank'].filter(Boolean).join(', ');
     return p.method === 'CASH' ? k.drawer[byDrawer(p) ? 0 : 1] : '';
   };
   const all = payments.data ?? [];

@@ -1,7 +1,41 @@
+import { Prisma } from '@prisma/client';
+import { CHICKEN } from './item.service.js';
 import { prisma } from '../config/prisma.js';
 import { RETAIL } from '../logic/till.js';
 
 const day = (date) => date.toISOString().slice(0, 10);
+
+/** Everything about the money of some days on one page. Kept to the same rules as the other reports. */
+export const summary = async ({ from, to }, till) => {
+  const business_date = { gte: new Date(from), lte: new Date(to) };
+  const inRange = { day: { till, business_date } };
+  const shop = till === RETAIL; // purchases and suppliers belong to the shop
+  // A cheque can come back while no day is open, so it goes by the clock.
+  const returned_at = { gte: new Date(`${from}T00:00:00+05:30`), lte: new Date(`${to}T23:59:59.999+05:30`) };
+  const byMethod = (rows) => Object.fromEntries(rows.map((r) => [r.method, r._sum.amount]));
+  const [{ sales, wastage }, purchases, chicken, toSuppliers, fromCustomers, returned, moves, closed] = await Promise.all([
+    report({ from, to }, till),
+    prisma.grn.aggregate({ where: { status: 'ACTIVE', received_date: business_date }, _sum: { total: true }, _count: true }),
+    prisma.grnLine.aggregate({ where: { grn: { status: 'ACTIVE', received_date: business_date }, item: CHICKEN }, _sum: { line_total: true } }),
+    prisma.supplierPayment.groupBy({ by: ['method'], where: { status: 'ACTIVE', ...inRange }, _sum: { amount: true } }),
+    prisma.customerPayment.groupBy({ by: ['method'], where: { status: 'ACTIVE', ...inRange }, _sum: { amount: true } }),
+    prisma.cheque.aggregate({ where: { till, status: 'RETURNED', returned_at }, _sum: { amount: true } }),
+    prisma.cashMove.groupBy({ by: ['direction', 'reason'], where: inRange, _sum: { amount: true } }),
+    prisma.day.aggregate({ where: { till, status: 'CLOSED', business_date }, _sum: { difference: true } }),
+  ]);
+  const add = (rows, key) => rows.reduce((sum, r) => sum.add(r[key] ?? 0), new Prisma.Decimal(0));
+  return {
+    bills: sales.reduce((n, s) => n + s.bills, 0),
+    sales: Object.fromEntries(['cash', 'card', 'cheque', 'credit', 'total', 'discount', 'cost'].map((k) => [k, add(sales, k)])),
+    wastage: add(wastage, 'cost'),
+    purchases: shop ? { count: purchases._count, total: purchases._sum.total ?? 0, chicken: chicken._sum.line_total ?? 0 } : null,
+    toSuppliers: shop ? byMethod(toSuppliers) : null,
+    fromCustomers: byMethod(fromCustomers),
+    returnedCheques: returned._sum.amount ?? 0,
+    cashMoves: moves.map((m) => ({ direction: m.direction, reason: m.reason, amount: m._sum.amount })),
+    cashDifference: closed._sum.difference ?? 0,
+  };
+};
 
 /** Dates are business dates: a sale after midnight still belongs to the day that was open. */
 export const report = async ({ from, to }, till) => {

@@ -81,6 +81,7 @@ export const links = [
     tabs: [
       ['/suppliers', 'All suppliers'],
       ['/suppliers/bills', 'Bills to pay'],
+      ['/suppliers/calendar', 'Calendar'],
       ['/suppliers/payments', 'Payments'],
     ],
   },
@@ -110,6 +111,8 @@ export const links = [
     icon: ChartColumn,
     to: '/reports',
     tabs: [
+      ['/reports/day', 'Daily'],
+      ['/reports/month', 'Monthly'],
       ['/reports', 'Sales'],
       ['/reports/items', 'Items'],
       ['/reports/losses', 'Wastage'],

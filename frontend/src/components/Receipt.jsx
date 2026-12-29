@@ -16,6 +16,8 @@ export const printStatement = (statement) => show({ statement });
 export const printOrder = (order) => show({ order });
 /** Finished card bills, to check against the card machine. */
 export const printCards = (cards) => show({ cards });
+/** A daily or monthly report: { title, name, bills, groups: [title, [{ label, value (cents), strong }]] } */
+export const printPeriod = (period) => show({ period });
 export const printReport = (report, { copy = false } = {}) => show({ report, copy });
 
 const Line = ({ label, value, strong }) => (
@@ -153,6 +155,22 @@ const ReportLines = ({ report, copy }) => (
   </>
 );
 
+const PeriodLines = ({ period: { title, name, bills, groups } }) => (
+  <>
+    <Line strong label={title} />
+    <Line label={name} value={`${bills} ${bills === 1 ? 'bill' : 'bills'}`} />
+    {groups.map(([group, rows]) => (
+      <div key={group}>
+        <hr />
+        <p className="font-bold">{group}</p>
+        {rows.filter((r) => r.strong || r.value).map((r) => (
+          <Line key={r.label} label={r.label} value={amount(r.value)} strong={r.strong} />
+        ))}
+      </div>
+    ))}
+  </>
+);
+
 /** Sits outside the app and is only visible on paper (see "print" in index.css). */
 export function ReceiptPrinter() {
   const settings = useSettings();
@@ -168,7 +186,7 @@ export function ReceiptPrinter() {
   }, [job]);
 
   if (!job || !settings.data) return null;
-  const { bill, copy, order, payment, statement, report, cards } = job;
+  const { bill, copy, order, payment, statement, report, period, cards } = job;
   const shop = settings.data;
   const byId = new Map(items.data?.map((i) => [i.id, i]));
 
@@ -185,9 +203,10 @@ export function ReceiptPrinter() {
       {statement && <StatementLines statement={statement} />}
       {cards && <CardLines cards={cards} />}
       {report && <ReportLines report={report} copy={copy} />}
+      {period && <PeriodLines period={period} />}
       {bill && <BillLines bill={bill} copy={copy} items={byId} />}
       <hr />
-      {!order && !report && !cards && <p className="text-center">{shop.receiptFooter}</p>}
+      {!order && !report && !period && !cards && <p className="text-center">{shop.receiptFooter}</p>}
     </div>,
     document.body,
   );

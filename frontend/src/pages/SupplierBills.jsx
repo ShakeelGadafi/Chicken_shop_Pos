@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
+import { checkCheque, ChequeDetails } from '@/components/ChequeFields';
 import { FormError } from '@/components/LoginCard';
 import { OldestFirst } from '@/components/OldestFirst';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Chips, Field, NumberInput, SearchBox, Segmented } from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { billName, dueBadge } from '@/lib/buying';
@@ -18,7 +18,7 @@ const sumLeft = (bills) => bills.reduce((sum, b) => sum + cents(b.left), 0);
 
 function PaymentForm({ supplier, bills }) {
   const refresh = useBuyingRefresh();
-  const empty = () => ({ requestId: crypto.randomUUID(), amount: '', method: 'CASH', fromDrawer: true, chequeNo: '', chequeDate: '' });
+  const empty = () => ({ requestId: crypto.randomUUID(), amount: '', method: 'CASH', fromDrawer: true, chequeNo: '', chequeBank: '', chequeDate: '' });
   const form = useForm(empty());
   const { values } = form;
   const owed = sumLeft(bills);
@@ -28,7 +28,7 @@ function PaymentForm({ supplier, bills }) {
   const { save, busy, error, setError } = useSave(async () => {
     if (!(paying > 0)) throw problem('Enter the amount.');
     if (paying > owed) throw problem(`You have to pay ${supplier.name} only ${rs(owed)}.`);
-    if (values.method === 'CHEQUE' && !(values.chequeNo.trim() && values.chequeDate)) throw problem('Enter the cheque number and date.');
+    if (values.method === 'CHEQUE') checkCheque(values);
     try {
       await api.post('/supplier-payments', {
         requestId: values.requestId,
@@ -37,6 +37,7 @@ function PaymentForm({ supplier, bills }) {
         method: values.method,
         fromDrawer: values.method === 'CASH' && values.fromDrawer,
         chequeNo: values.method === 'CHEQUE' ? values.chequeNo : '',
+        chequeBank: values.method === 'CHEQUE' ? values.chequeBank : '',
         chequeDate: values.method === 'CHEQUE' ? values.chequeDate : null,
       });
     } catch (err) {
@@ -94,16 +95,7 @@ function PaymentForm({ supplier, bills }) {
           ]}
         />
         {values.method === 'CASH' && <Checkbox {...form.tick('fromDrawer')} label="Taken from the shop drawer today" hint="Untick if it came from somewhere else, or was already counted on an earlier day" />}
-        {values.method === 'CHEQUE' && (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Cheque no">
-              <Input {...form.text('chequeNo')} maxLength={40} autoComplete="off" />
-            </Field>
-            <Field label="Cheque date">
-              <Input {...form.text('chequeDate')} type="date" />
-            </Field>
-          </div>
-        )}
+        {values.method === 'CHEQUE' && <ChequeDetails text={form.text} className="space-y-3" />}
         <OldestFirst bills={bills} paying={paying} owed={owed} />
       </div>
       <footer className="border-t border-line p-4">

@@ -27,7 +27,7 @@ const RULES = [
   ['*', /^\/stock\//i, ['stock']],
   ['*', /^\/(purchase-orders|deliveries)\b/i, ['buying']],
   ['GET', /^\/supplier-bills\b/i, ['suppliers', 'buying', 'reports']],
-  ['*', /^\/supplier-payments\b/i, ['suppliers']],
+  ['*', /^\/(supplier-payments|money-calendar)\b/i, ['suppliers']],
   ['POST', /^\/cash-moves\/?$/i, ['billing', 'day-end']],
   ['*', /^\/(reconcile|cash-moves|day\/(end|count|close))\b/i, ['day-end']],
   ['GET', /^\/reports\b/i, ['reports']],

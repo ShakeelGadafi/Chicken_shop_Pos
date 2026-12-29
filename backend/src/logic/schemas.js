@@ -210,15 +210,16 @@ export const deliverySchema = z.object({
   poId: id.nullable(),
   invoiceNo: optionalText(60),
   receivedDate: date('purchase date'),
-  // The whole delivery is paid while the driver waits: cash from the drawer, or bank. Null is pay later.
-  payNow: z.enum(['CASH', 'BANK']).nullable().default(null),
+  // The whole delivery is paid while the driver waits: cash from the drawer, bank, or our cheque. Null is pay later.
+  payNow: z.enum(['CASH', 'BANK', 'CHEQUE']).nullable().default(null),
+  cheque: z.object({ chequeNo: text('cheque number', 40), chequeBank: text('bank of the cheque', 60), chequeDate: date('cheque date') }).nullish(),
   // An item may be here twice, once for each expiry date.
   lines: z
     // `total` is what was paid, sent for cartons, whose price may not divide into whole cents.
     .array(z.object({ itemId: id, qty: soldQuantity, cost: price, total: price.optional(), sellPrice: price.optional(), expiryDate: expiryDate.nullable() }))
     .min(1, 'Add an item first')
     .max(200),
-});
+}).refine((d) => (d.payNow === 'CHEQUE') === Boolean(d.cheque), 'Enter the details of the cheque');
 export const supplierPaymentSchema = z
   .object({
     requestId: z.uuid(),
@@ -227,12 +228,15 @@ export const supplierPaymentSchema = z
     method: z.enum(['CASH', 'BANK', 'CHEQUE']),
     fromDrawer: z.boolean(),
     chequeNo: optionalText(40),
+    chequeBank: optionalText(60),
     chequeDate: date('cheque date').nullable(),
   })
   .refine((p) => p.method !== 'CHEQUE' || (p.chequeNo && p.chequeDate), 'Enter the cheque number and date')
   .refine((p) => p.method === 'CASH' || !p.fromDrawer, 'Only cash can come out of the drawer');
 // cashMoved: only asked for a drawer payment of an earlier day
 export const cancelPaymentSchema = z.object({ reason, cashMoved: z.boolean().optional() });
+
+export const passedSchema = z.object({ passed: z.boolean() });
 
 export const customerPaymentSchema = z
   .object({

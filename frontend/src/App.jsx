@@ -34,8 +34,10 @@ import { Count } from '@/pages/stock/Count';
 import { Movements } from '@/pages/stock/Movements';
 import { StockOnHand } from '@/pages/stock/StockOnHand';
 import { Wastage } from '@/pages/stock/Wastage';
+import { MoneyCalendar } from '@/pages/MoneyCalendar';
 import { OpeningBalances } from '@/pages/OpeningBalances';
 import { Payments } from '@/pages/Payments';
+import { PeriodReport } from '@/pages/PeriodReport';
 import { SupplierBills } from '@/pages/SupplierBills';
 import { Suppliers } from '@/pages/Suppliers';
 import { Unlock } from '@/pages/Unlock';
@@ -68,6 +70,7 @@ function Shop() {
         <Route path="buying/orders" element={<Orders />} />
         <Route path="suppliers" element={<Suppliers />} />
         <Route path="suppliers/bills" element={<SupplierBills />} />
+        <Route path="suppliers/calendar" element={<MoneyCalendar />} />
         <Route path="suppliers/payments" element={<Payments kind="supplier" />} />
         <Route path="suppliers/opening" element={<OpeningBalances type="supplier" />} />
         <Route path="customers/payments" element={<Payments kind="customer" />} />
@@ -79,6 +82,8 @@ function Shop() {
         <Route path="day-end/close" element={<CloseDay />} />
         <Route path="day-end/past" element={<PastDays />} />
         <Route path="reports" element={<Reports view="sales" />} />
+        <Route path="reports/day" element={<PeriodReport key="day" />} />
+        <Route path="reports/month" element={<PeriodReport key="month" monthly />} />
         <Route path="reports/items" element={<Reports view="items" />} />
         <Route path="reports/losses" element={<Reports view="losses" />} />
         <Route path="reports/stock" element={<StockAndDebts />} />

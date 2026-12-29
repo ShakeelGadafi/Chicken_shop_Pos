@@ -7,6 +7,7 @@ import { sendBillPhoto, TakePhoto } from '@/components/BillPhoto';
 import { ItemDialog, kindOf } from '@/components/ItemDialog';
 import { ItemPhoto } from '@/components/ItemPhoto';
 import { ItemPicker } from '@/components/ItemPicker';
+import { checkCheque, ChequeDetails } from '@/components/ChequeFields';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
 import { Field, NumberInput, Segmented, Select } from '@/components/ui/form';
@@ -48,6 +49,9 @@ export function NewDelivery() {
   const fromPo = form.poId !== null;
   const buyable = (items.data ?? []).filter((i) => i.isActive && i.chickenRole !== 'PART');
   const isChicken = (item) => kindOf(item, categories.data ?? []) === 'CHICKEN';
+  // Chicken is not paid by cheque, so choosing Cheque and then adding chicken goes back to Later.
+  const hasChicken = form.lines.some((l) => (l.qty.trim() || l.ordered === undefined) && byId.has(l.itemId) && isChicken(byId.get(l.itemId)));
+  const payNow = hasChicken && form.payNow === 'CHEQUE' ? '' : (form.payNow ?? '');
   const sellOf = (l) => l.sellPrice ?? byId.get(l.itemId)?.sellPrice;
   const lineTotal = (l) => lineCents(cents(l.cost) ?? 0, grams(l.qty) ?? 0);
   const total = form.lines.reduce((sum, l) => sum + lineTotal(l), 0);
@@ -66,6 +70,10 @@ export function NewDelivery() {
       if (item?.trackExpiry && !l.expiryDate) throw problem(`Enter the expiry date of ${item.name}.`);
       if (l.sellPrice !== undefined && !(cents(l.sellPrice) > 0)) throw problem(`Enter the selling price of ${item?.name}.`);
     }
+    // A purchase kept in the tab from before our cheques were asked for does not have them.
+    const { chequeNo = '', chequeBank = '', chequeDate = '' } = form;
+    const byCheque = payNow === 'CHEQUE';
+    if (byCheque) checkCheque({ chequeNo, chequeBank, chequeDate });
     try {
       const { data } = await api.post('/deliveries', {
         requestId: form.requestId,
@@ -73,7 +81,8 @@ export function NewDelivery() {
         poId: form.poId,
         invoiceNo: form.invoiceNo,
         receivedDate: form.receivedDate,
-        payNow: form.payNow || null,
+        payNow: payNow || null,
+        cheque: byCheque ? { chequeNo, chequeBank, chequeDate } : null,
         lines: lines.map((l) => ({
           itemId: l.itemId,
           qty: gramsText(inUnits(l, byId.get(l.itemId))[0]),
@@ -282,8 +291,8 @@ export function NewDelivery() {
               <div>
                 <Fact label="To pay before" value={rs(owed)} />
                 <Fact label="This purchase" value={rs(total)} />
-                <Fact strong label="To pay after" value={rs(owed + (form.payNow ? 0 : total))} />
-                {form.receivedDate && !form.payNow && <Fact label="Pay by" value={formatDate(payBy(form.receivedDate, supplier.creditDays))} />}
+                <Fact strong label="To pay after" value={rs(owed + (payNow ? 0 : total))} />
+                {form.receivedDate && !payNow && <Fact label="Pay by" value={formatDate(payBy(form.receivedDate, supplier.creditDays))} />}
               </div>
             )}
           </div>
@@ -294,15 +303,18 @@ export function NewDelivery() {
             <p className="text-[13px] font-medium">Pay the supplier</p>
             <Segmented
               label="How the supplier is paid"
-              value={form.payNow ?? ''}
+              value={payNow}
               onChange={(payNow) => change({ payNow })}
               options={[
                 ['', 'Later'],
                 ['CASH', 'Cash'],
                 ['BANK', 'Bank'],
+                ...(hasChicken ? [] : [['CHEQUE', 'Cheque']]),
               ]}
             />
-            {form.payNow === 'CASH' && <p className="text-xs text-muted">Take {rs(total)} from the drawer.</p>}
+            {hasChicken && form.payNow === 'CHEQUE' && <p className="text-xs text-muted">Chicken is not paid by cheque.</p>}
+            {payNow === 'CHEQUE' && <ChequeDetails text={(name) => ({ value: form[name] ?? '', onChange: (e) => change({ [name]: e.target.value }) })} className="grid grid-cols-2 gap-2 *:last:col-span-2" />}
+            {payNow === 'CASH' && <p className="text-xs text-muted">Take {rs(total)} from the drawer.</p>}
             <FormError>{error}</FormError>
             <Button type="submit" size="lg" className="w-full" disabled={busy || !form.lines.length || !items.data}>
               Save, add to stock

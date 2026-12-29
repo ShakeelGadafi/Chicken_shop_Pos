@@ -54,7 +54,10 @@ export const emptyDelivery = () => ({
   poNo: null,
   invoiceNo: '',
   receivedDate: todayText(),
-  payNow: '', // CASH, BANK, or empty for later
+  payNow: '', // CASH, BANK, CHEQUE, or empty for later
+  chequeNo: '',
+  chequeBank: '',
+  chequeDate: '',
   photo: null, // of the supplier's bill, as a data URL
   lines: [], // { key, itemId, qty, cost, cartons (qty and cost are per carton), expiryDate, sellPrice (only once changed), ordered (thousandths, only from an order) }
 });

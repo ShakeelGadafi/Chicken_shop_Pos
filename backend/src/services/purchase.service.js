@@ -9,9 +9,9 @@ import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity, logEdit } from './activity.service.js';
 import { lockOpenDay } from './day.service.js';
-import { checkPhoto, checkPrinted, describePrices, setPrice } from './item.service.js';
+import { CHICKEN, checkPhoto, checkPrinted, describePrices, setPrice } from './item.service.js';
 import { bringIn, checkOwnStock, checkWhole, takeBack } from './stock.service.js';
-import { METHOD } from './supplier-bill.service.js';
+import { METHOD, ourCheque } from './supplier-bill.service.js';
 
 const { Decimal } = Prisma;
 const TX = { timeout: 30_000, maxWait: 10_000 };
@@ -182,7 +182,7 @@ const paidFor = ({ qty, cost, total }) => {
 
 export const receive = (req) =>
   prisma.$transaction(async (tx) => {
-    const { requestId, supplierId, poId, invoiceNo, receivedDate, lines, payNow } = req.body;
+    const { requestId, supplierId, poId, invoiceNo, receivedDate, lines, payNow, cheque } = req.body;
     const openDay = await lockOpenDay(tx);
     const total = lines.reduce((sum, l) => sum.add(paidFor(l)), new Decimal(0));
     const done = await tx.grn.findUnique({ where: { request_id: requestId }, include: deliveryInclude });
@@ -196,6 +196,9 @@ export const receive = (req) =>
 
     const supplier = await findSupplier(tx, supplierId);
     const items = await findItems(tx, lines);
+    if (cheque && (await tx.item.count({ where: { id: { in: [...items.keys()] }, ...CHICKEN } }))) {
+      throw new AppError(400, 'NO_CHEQUE', 'Chicken is not paid by cheque here. Choose Later, Cash or Bank.');
+    }
     if (receivedDate > businessDate()) throw new AppError(400, 'FUTURE', 'The purchase date is in the future.');
     for (const { itemId, expiryDate } of lines) {
       const item = items.get(itemId);
@@ -278,6 +281,7 @@ export const receive = (req) =>
           amount: total,
           method: payNow,
           from_drawer: payNow === 'CASH',
+          ...(cheque && (await ourCheque(tx, cheque))),
           day_id: openDay.id,
           user_id: req.user.id,
           allocs: { create: { bill_id: grn.bill.id, amount: total } },

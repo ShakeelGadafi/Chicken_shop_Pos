@@ -10,14 +10,14 @@ import { currentDay } from './day.service.js';
 import { listCustomers } from './party.service.js';
 import { dayWeights, weighingState } from './reconcile.service.js';
 import { listBatches } from './stock.service.js';
-import { listOpenBills } from './supplier-bill.service.js';
+import { listOpenBills, OUR_CHEQUES } from './supplier-bill.service.js';
 
 const { Decimal } = Prisma;
 const EXPIRY_WARN_DAYS = 7;
 const DUE_WARN_DAYS = 3;
 
 const can = (user, ...wanted) => user.role === 'OWNER' || user.permissions.some((p) => wanted.some((w) => p.startsWith(w)));
-const seesCustomers = (user) => mayOpen(user, 'customers') && can(user, 'money.customer_payment', 'billing.credit');
+export const seesCustomers = (user) => mayOpen(user, 'customers') && can(user, 'money.customer_payment', 'billing.credit');
 const seesSuppliers = (user) => mayOpen(user, 'suppliers') && can(user, 'money.supplier_payment');
 
 /** Whole days from today in the shop until this date. Below zero has passed. */
@@ -96,6 +96,22 @@ const supplierNotices = async () => {
   });
 };
 
+/** The money for our own cheques must be in the bank before their date. */
+const ourChequeNotices = async () => {
+  const cheques = (await prisma.supplierPayment.findMany({ where: { ...OUR_CHEQUES, cheque_passed_at: null }, orderBy: { cheque_date: 'asc' } })).map((c) => ({
+    ...c,
+    days: daysLeft(c.cheque_date),
+  }));
+  const notice = (id, tone, list, title, detail) => list.length && { id, tone, title: title(rs(list.reduce((sum, c) => sum.add(c.amount), new Decimal(0)))), detail, to: '/suppliers/calendar' };
+  const many = (list) => `${list.length} ${list.length === 1 ? 'cheque' : 'cheques'}`;
+  const coming = cheques.filter((c) => c.days >= 0 && c.days <= DUE_WARN_DAYS);
+  const gone = cheques.filter((c) => c.days < 0);
+  return [
+    notice('our-cheques', coming[0]?.days <= 1 ? 'red' : 'amber', coming, (sum) => `Keep ${sum} in the bank`, `For ${many(coming)} to suppliers, ${inDays(coming[0]?.days)}`),
+    notice('our-cheques-gone', 'amber', gone, (sum) => `Did ${sum} leave the bank?`, `The date of ${many(gone)} has passed. Mark it on the calendar`),
+  ].filter(Boolean);
+};
+
 const stockNotices = async () => {
   const all = await prisma.item.findMany({ where: { OR: [{ is_active: true }, { stock_qty: { not: 0 } }] }, orderBy: { name: 'asc' } });
   const byId = new Map(all.map((i) => [i.id, i]));
@@ -134,6 +150,7 @@ export const listNotifications = async (user, till) => {
     user.role === 'OWNER' ? backupNotices() : [],
     seesCustomers(user) ? customerNotices(till) : [],
     seesCustomers(user) ? chequeNotices(till) : [],
+    seesSuppliers(user) ? ourChequeNotices() : [],
     seesSuppliers(user) ? supplierNotices() : [],
     can(user, 'stock.') ? stockNotices() : [],
   ]);

@@ -7,6 +7,13 @@ import { logActivity, logEdit } from './activity.service.js';
 
 export const canSeeCost = (user) => user.role === 'OWNER' || user.permissions.includes('reports.view');
 
+/** Chicken by the kg, as `kindOf` in ItemDialog.jsx decides it. Sausages and other packets are not. */
+export const CHICKEN = {
+  OR: [
+    { chicken_role: { not: null } },
+    { unit: 'KG', category: { name: { contains: 'chicken', mode: 'insensitive' } }, barcode: null, brand: '', carton_qty: null, printed_price: null, track_expiry: false },
+  ],
+};
 export const mainChicken = (db) => db.item.findFirst({ where: { chicken_role: 'WHOLE' } });
 /** A part has no stock of its own: its stock and its cost are those of the main chicken it is cut from. */
 export const cutFrom = (item, main) =>

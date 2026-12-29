@@ -1,7 +1,8 @@
 import express, { Router } from 'express';
-import { cancelPaymentSchema, deliverySchema, orderSchema, reasonSchema, supplierPaymentSchema } from '../logic/schemas.js';
+import { cancelPaymentSchema, deliverySchema, orderSchema, passedSchema, reasonSchema, reportRangeSchema, supplierPaymentSchema } from '../logic/schemas.js';
 import { AppError } from '../middleware/error.js';
 import { validate } from '../middleware/validate.js';
+import { moneyCalendar } from '../services/calendar.service.js';
 import * as purchases from '../services/purchase.service.js';
 import * as bills from '../services/supplier-bill.service.js';
 
@@ -46,6 +47,8 @@ buying.post('/deliveries/:id/cancel', validate(reasonSchema), async (req, res) =
 buying.get('/supplier-bills', seesCosts, async (req, res) => res.json(await bills.listOpenBills()));
 buying.get('/supplier-payments', seesCosts, async (req, res) => res.json(await bills.listPayments()));
 buying.post('/supplier-payments', validate(supplierPaymentSchema), async (req, res) => res.json(await bills.paySupplier(req)));
+buying.post('/supplier-payments/:id/passed', validate(passedSchema), async (req, res) => res.json(await bills.setChequePassed(req, Number(req.params.id))));
+buying.get('/money-calendar', seesCosts, async (req, res) => res.json(await moneyCalendar(reportRangeSchema.parse(req.query), req.user)));
 buying.post('/supplier-payments/:id/cancel', validate(cancelPaymentSchema), async (req, res) => {
   await bills.cancelPayment(req, Number(req.params.id));
   res.sendStatus(204);

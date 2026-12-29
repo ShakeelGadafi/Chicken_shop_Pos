@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/utils';
@@ -30,6 +30,10 @@ export const useStaff = list('staff', '/users');
 export const useBackup = list('backup', '/backup');
 export const useReport = (from, to) =>
   useQuery({ queryKey: ['report', from, to], queryFn: async () => (await api.get('/reports', { params: { from, to } })).data });
+export const useSummary = (from, to) =>
+  useQuery({ queryKey: ['report-summary', from, to], queryFn: async () => (await api.get('/reports/summary', { params: { from, to } })).data });
+export const useMoneyCalendar = (from, to) =>
+  useQuery({ queryKey: ['money-calendar', from, to], queryFn: async () => (await api.get('/money-calendar', { params: { from, to } })).data, placeholderData: keepPreviousData });
 export const useStatement = (customerId) =>
   useQuery({ queryKey: ['statement', customerId], queryFn: async () => (await api.get(`/customers/${customerId}/statement`)).data });
 
@@ -48,7 +52,7 @@ export const useStockRefresh = () => useRefresh(STOCK);
 /** After the chicken was weighed. */
 export const useReconcileRefresh = () => useRefresh([...STOCK, 'reconcile']);
 /** After an order, a delivery or a supplier payment was saved or cancelled. */
-export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'bill-photo', 'supplier-bills', 'supplier-payments']);
+export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'bill-photo', 'supplier-bills', 'supplier-payments', 'money-calendar']);
 /** After a payment or an opening balance was saved or cancelled. */
 export const useBalancesRefresh = () =>
   useRefresh(['customers', 'customer-payments', 'cheques', 'statement', 'opening-balances', 'deliveries', 'supplier-bills', 'supplier-payments']);

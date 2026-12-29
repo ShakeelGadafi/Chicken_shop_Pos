@@ -216,14 +216,21 @@ Also on the same page:
 - **Photo of the bill.** Taken with the computer's camera, or chosen as a picture. It is kept with the GRN and opened from it. Only people who may see costs can open it. Saving without a photo is allowed, and the list then shows "No bill photo".
 - **New supplier** and **new item** can be added without leaving the page.
 - **Selling price** can be changed for items other than chicken. This needs the permission to edit items, or the owner PIN. Cancelling the GRN does not change the selling price back.
-- **Paid now.** "Cash" comes out of the drawer, "Bank" does not. It pays this delivery in full, not the oldest bill. It needs the permission to pay suppliers, or the owner PIN. "Later" leaves the supplier bill open.
+- **Paid now.** "Cash" comes out of the drawer, "Bank" and "Cheque" (number, bank, date) do not. "Cheque" is only for other items: a purchase with any chicken in it is paid later, by cash or by bank. It pays this delivery in full, not the oldest bill. It needs the permission to pay suppliers, or the owner PIN. "Later" leaves the supplier bill open.
 
 **Paying a supplier**
-- Enter the amount and the method: cash, bank, or cheque (with cheque number and date).
+- Enter the amount and the method: cash, bank, or cheque (with cheque number, bank and date). One cheque number of one bank can pay only once.
 - Payments clear the oldest bills first.
 - If the cash is taken **out of the drawer**, it reduces the expected cash at day end.
 
 The bell warns when a supplier bill is due in 3 days, due today, or overdue.
+
+**Calendar (Suppliers > Calendar, as in CrediFlow)**
+- Each day shows the supplier bills to pay, our cheques, and the cheques from customers. The owner also sees the wholesale cheques, because both go to the same bank.
+- **Chicken is not in it** (owner's rule, 29 Dec 2026). A purchase with any chicken in it is left out of the calendar and of the bank reminder, whoever the supplier is. The bell still tells when its bill is due. One cheque that pays chicken and other bills together is shown in full.
+- On top: late to pay, to pay in 7 days, money to **keep in the bank** for our cheques (for each bank), and money coming in.
+- The bell says how much to keep in the bank from 3 days before the date of our cheque. After its date, the cheque is marked **Money left the bank**. Until then the bell keeps asking.
+- Our cheque that was returned is cancelled in Payments (reason "Cheque bounced"). Its bills are then open again.
 
 ## 8a. Cancelling a delivery or a payment
 
@@ -266,6 +273,8 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 Only one day can be open at a time.
 
 **Backup.** Closing the day saves a copy of all data to a USB drive and keeps the last 30 copies. If the copy fails, the day still closes and the bell warns until a backup works. The owner can also press "Back up now".
+
+**Daily and monthly report (Reports).** One day beside the day before, or one month beside the month before: sales by payment type, profit, wastage, purchases (chicken and other items apart), payments to suppliers and from customers, returned cheques, cash in and out, cash short or extra, and the items sold most. A month that is not over is compared with the same days of the month before. Rent and wages are not kept in this system, so they are not in the profit.
 
 ## 9a. Wholesale (owner only)
 

@@ -2,10 +2,12 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { rs } from '../logic/billing.js';
 import { allocate, paidStatus } from '../logic/buying.js';
+import { businessDate } from '../logic/dates.js';
 import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
-import { lockOpenDay } from './day.service.js';
+import { lockDay, lockOpenDay } from './day.service.js';
+import { CHICKEN } from './item.service.js';
 
 const { Decimal } = Prisma;
 const TX = { timeout: 20_000, maxWait: 10_000 };
@@ -46,7 +48,9 @@ const toPayment = (p) => ({
   amount: p.amount,
   method: p.method,
   chequeNo: p.cheque_no,
+  chequeBank: p.cheque_bank,
   chequeDate: day(p.cheque_date),
+  chequePassedAt: p.cheque_passed_at,
   fromDrawer: p.from_drawer,
   at: p.created_at,
   dayId: p.day_id,
@@ -63,9 +67,21 @@ export const METHOD = { CASH: 'in cash', BANK: 'by bank transfer', CHEQUE: 'by c
 const setPaid = (tx, bill, paid) =>
   tx.supplierBill.update({ where: { id: bill.id }, data: { paid_amount: paid, status: paidStatus(bill.amount, paid) } });
 
+/** Bills the calendar and the bank reminder follow. A purchase with any chicken in it is not one of them. */
+export const OTHER_ITEMS = { OR: [{ grn_id: null }, { grn: { lines: { none: { item: CHICKEN } } } }] };
+export const OUR_CHEQUES = { method: 'CHEQUE', status: 'ACTIVE', allocs: { some: { bill: OTHER_ITEMS } } };
+
+/** The cheque of a payment, as columns. One number of one bank can pay only once. */
+export const ourCheque = async (tx, { chequeNo, chequeBank, chequeDate }) => {
+  const same = { method: 'CHEQUE', status: 'ACTIVE', cheque_no: chequeNo, cheque_bank: { equals: chequeBank, mode: 'insensitive' } };
+  const used = chequeBank && (await tx.supplierPayment.findFirst({ where: same, include }));
+  if (used) throw new AppError(409, 'CHEQUE_USED', `Cheque ${chequeNo} of ${chequeBank} was already given to ${used.supplier.name}. Check the number.`);
+  return { cheque_no: chequeNo, cheque_bank: chequeBank || null, cheque_date: new Date(chequeDate) };
+};
+
 export const paySupplier = (req) =>
   prisma.$transaction(async (tx) => {
-    const { requestId, supplierId, amount, method, fromDrawer, chequeNo, chequeDate } = req.body;
+    const { requestId, supplierId, amount, method, fromDrawer } = req.body;
     const openDay = await lockOpenDay(tx); // also keeps two payments from clearing the same bill
     const done = await tx.supplierPayment.findUnique({ where: { request_id: requestId }, include });
     if (done) {
@@ -84,7 +100,7 @@ export const paySupplier = (req) =>
     const parts = allocate(bills.map((b) => ({ id: b.id, left: b.amount.sub(b.paid_amount) })), amount);
     const byId = new Map(bills.map((b) => [b.id, b]));
     for (const p of parts) await setPaid(tx, byId.get(p.id), byId.get(p.id).paid_amount.add(p.amount));
-    const cheque = method === 'CHEQUE' && { cheque_no: chequeNo, cheque_date: new Date(chequeDate) };
+    const cheque = method === 'CHEQUE' && (await ourCheque(tx, req.body));
     const summary = `Paid ${supplier.name} ${rs(amount)} ${METHOD[method]}`;
     await logActivity({ userId: req.user.id, action: 'supplier_payment', summary, allowedBy }, tx);
     return toPayment(
@@ -103,6 +119,20 @@ export const paySupplier = (req) =>
         include,
       }),
     );
+  }, TX);
+
+/** Marks that the money of our cheque left the bank, or takes the mark away. */
+export const setChequePassed = (req, id) =>
+  prisma.$transaction(async (tx) => {
+    const { passed } = req.body;
+    await lockDay(tx);
+    const p = await tx.supplierPayment.findUnique({ where: { id }, include });
+    if (p?.method !== 'CHEQUE' || p.status !== 'ACTIVE') throw new AppError(409, 'NOT_ACTIVE', 'This cheque was cancelled. Look at the list again.');
+    if (passed && day(p.cheque_date) > businessDate()) throw new AppError(409, 'TOO_EARLY', `The date on this cheque is ${day(p.cheque_date)}. The bank does not pay it before that day.`);
+    const summary = `${passed ? 'Money left the bank for' : 'Money has not left the bank for'} cheque ${p.cheque_no} to ${p.supplier.name}, ${rs(p.amount)}`;
+    const allowedBy = await authorize(req, [{ action: 'money.supplier_payment', summary }], tx);
+    await logActivity({ userId: req.user.id, action: 'supplier_payment', summary, allowedBy }, tx);
+    return toPayment(await tx.supplierPayment.update({ where: { id }, data: { cheque_passed_at: passed ? (p.cheque_passed_at ?? new Date()) : null }, include }));
   }, TX);
 
 export const cancelPayment = (req, id) =>
