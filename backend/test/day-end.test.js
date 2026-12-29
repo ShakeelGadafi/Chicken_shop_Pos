@@ -283,6 +283,69 @@ it('expected cash counts every way money enters and leaves the drawer', async ()
   assert.equal((await count({ 3: 1 })).body.code, 'INVALID');
 });
 
+it('the drawer never goes below zero: the owner puts in what is missing, saved together with the payment', async () => {
+  const state = async () => ok(await call('GET', '/day/end', { token }));
+  const moves = async () => (await prisma.cashMove.findMany({ orderBy: { id: 'asc' } })).map((m) => [m.direction, m.reason, Number(m.amount)]);
+  const own = (cash, as) => ({ token: as, headers: { 'X-Owner-Cash': cash } });
+  ok(await call('POST', '/opening-balances', { token: asOwner, body: { type: 'supplier', partyId: farm.id, amount: '9000', owedFrom: '2026-01-10', note: '' } }));
+  const body = { requestId: randomUUID(), supplierId: farm.id, amount: '1500', method: 'CASH', fromDrawer: true, chequeNo: '', chequeDate: null };
+  const pay = (over, options = { token: asOwner }) => call('POST', '/supplier-payments', { ...options, body: { ...body, ...over } });
+
+  // 1000 in the drawer
+  const refused = await pay();
+  assert.deepEqual([refused.status, refused.body.code, refused.body.inDrawer, refused.body.short], [409, 'NEEDS_OWNER_CASH', '1000', '500']);
+  assert.equal((await pay({}, own('499.99', asOwner))).body.short, '500'); // not enough
+  assert.equal((await pay({}, own('-5', asOwner))).body.code, 'INVALID');
+  assert.deepEqual([await prisma.supplierPayment.count(), await moves()], [0, []]);
+  assert.equal(await prisma.activityLog.count({ where: { action: 'cash_not_enough' } }), 2);
+
+  // A cashier needs the owner PIN for both, asked once. Sent twice, saved once.
+  const paid = await withOwnerPin('POST', '/supplier-payments', { ...own('500', token), body });
+  assert.match(paid.blocked.summary, /Pay Farm.*The owner put Rs\. 500\.00 in the drawer/);
+  assert.equal(paid.status, 200);
+  ok(await pay({}, own('500', asOwner)));
+  assert.deepEqual([await prisma.supplierPayment.count(), await moves()], [1, [['IN', 'OWNER', 500]]]);
+
+  // The drawer is empty now. Everything that takes cash out is stopped; what does not is not.
+  const parts = { requestId: randomUUID(), supplierId: farm.id, cash: '10', fromDrawer: true, bank: '10', cheque: null, chequeIds: [] };
+  assert.equal((await call('POST', '/supplier-payments/parts', { token: asOwner, body: parts })).body.code, 'NEEDS_OWNER_CASH');
+  ok(await call('POST', '/supplier-payments/parts', { token: asOwner, body: { ...parts, fromDrawer: false } }));
+  assert.equal((await moveCash()).body.code, 'NEEDS_OWNER_CASH');
+  ok(await pay({ requestId: randomUUID(), amount: '10', method: 'BANK', fromDrawer: false }));
+  const delivery = { requestId: randomUUID(), supplierId: farm.id, poId: null, invoiceNo: '', receivedDate: businessDate(), payNow: 'CASH', lines: [{ itemId: soap.id, qty: '1', cost: '50', expiryDate: null }] };
+  assert.equal((await call('POST', '/deliveries', { token: asOwner, body: delivery })).body.code, 'NEEDS_OWNER_CASH');
+  ok(await call('POST', '/deliveries', { ...own('50', asOwner), body: delivery }));
+
+  const sold = await sell(soap, '1', 100, CASH);
+  ok(await moveCash({ amount: '100' }));
+  const cancelBill = (options) => call('POST', `/bills/${sold.id}/cancel`, { ...options, body: { reason: 'Mistake' } });
+  assert.equal((await cancelBill({ token: asOwner })).body.short, '100');
+  ok(await cancelBill(own('100', asOwner)));
+  await sell(soap, '1', 100, { method: 'CREDIT', paidNow: '0' }, hotel.id);
+  const received = ok(await customerPayment('100'));
+  ok(await moveCash({ amount: '100' }));
+  assert.equal((await call('POST', `/customer-payments/${received.id}/cancel`, { token: asOwner, body: { reason: 'Mistake' } })).body.code, 'NEEDS_OWNER_CASH');
+
+  // Only the owner can say that the owner gave cash. It is apart from other cash in.
+  assert.equal((await moveCash({ direction: 'IN', reason: 'OWNER' })).body.code, 'NEEDS_OWNER_PIN');
+  ok(await count({ 100: 0 }));
+  const { count: saved, short } = await state();
+  assert.deepEqual([saved.expected, saved.difference, short], ['0', '0', null]);
+});
+
+it('a day that is already below zero is put right before it is closed', async () => {
+  await noChicken();
+  await prisma.cashMove.create({ data: { day_id: dayId, direction: 'OUT', reason: 'OTHER', amount: '1200', user_id: (await prisma.user.findFirst()).id } });
+  ok(await count({ 100: 3 }));
+  assert.equal((await call('GET', '/day/end', { token })).body.short, '200');
+  assert.equal((await close({ cashLeft: '0', reason: 'x' })).body.code, 'CASH_BELOW_ZERO');
+  ok(await call('POST', '/cash-moves', { token: asOwner, body: { requestId: randomUUID(), direction: 'IN', reason: 'OWNER', amount: '500', note: '' } }));
+  assert.equal((await close({ cashLeft: '0' })).body.code, 'COUNT_AGAIN');
+  ok(await count({ 100: 3 }));
+  const report = ok(await close({ cashLeft: '0' }));
+  assert.deepEqual([report.drawer.ownerIn, report.drawer.cashIn, report.drawer.expected, report.difference], ['500', '0', '300', '0']);
+});
+
 it('the cash can be typed as one total', async () => {
   const { count: saved } = ok(await call('POST', '/day/count', { token, body: { total: '2700.50' } }));
   assert.deepEqual([saved.counted, saved.difference, saved.denominations], ['2700.5', '1700.5', {}]);

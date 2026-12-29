@@ -266,6 +266,8 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 - small expenses (ice, transport), entered as "cash out" with a reason
 - refunds for cancelled bills (same day only, so the sale and its refund cancel out)
 
+**The drawer can never go below zero.** Anything that takes cash out (supplier payment, paid-now purchase, cash out, cancelled bill or customer payment) is stopped when the drawer has less than that. The till shows how much is missing and asks for the owner's cash. "Owner put in" saves that cash and the payment together. For staff it needs the owner PIN. Each time this happens it is in the history, because the answer shows what is in the drawer. The owner's cash is on the day report and the monthly report on its own line: it is not a sale. "Owner gave cash" and "Owner took cash" can also be entered in Cash in/out. A day that is already below zero must be put right before it is closed.
+
 **Day end, in order**
 1. Weigh the chicken, or leave it for the morning (section 5).
 2. Check held bills, and anything still below zero.

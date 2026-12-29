@@ -30,7 +30,7 @@ export const currentDay = async (till = RETAIL) => {
 export const lockDay = async (tx, till = RETAIL) => {
   // Both tills sell from the same stock, so this one lock is for both of them.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(4100)`;
-  return (await tx.$queryRaw`SELECT id, business_date FROM "Day" WHERE status = 'OPEN' AND till = ${till}::"Till" FOR UPDATE`)[0];
+  return (await tx.$queryRaw`SELECT id, business_date, opening_cash FROM "Day" WHERE status = 'OPEN' AND till = ${till}::"Till" FOR UPDATE`)[0];
 };
 
 /**

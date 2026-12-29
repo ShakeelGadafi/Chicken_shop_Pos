@@ -17,7 +17,7 @@ beforeEach(async () => {
   hotel = await prisma.customer.create({ data: { name: 'Hotel', credit_limit: '5000', credit_days: 30 } });
   token = (await login(cashier, '1111')).body.token;
   asOwner = (await login(owner, '9876')).body.token;
-  ok(await call('POST', '/day/open', { token, body: { openingCash: '0' } }));
+  ok(await call('POST', '/day/open', { token, body: { openingCash: '5000' } }));
 });
 const ok = ({ status, body }) => {
   assert.ok(status < 300, `${status} ${JSON.stringify(body)}`);
@@ -145,7 +145,7 @@ test('a returned cheque: the customer owes it again with the bank charge, pays b
 
   // Only the cash is in the drawer, and the sales are still what was sold.
   ok(await call('POST', '/day/count', { token, body: { total: '500' } }));
-  assert.equal(ok(await call('GET', '/day/end', { token })).count.expected, '500');
+  assert.equal(ok(await call('GET', '/day/end', { token })).count.expected, '5500');
   assert.equal(ok(await call('GET', `/reports?from=${today}&to=${today}`, { token: asOwner })).sales[0].total, '1200');
 });
 

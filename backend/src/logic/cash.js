@@ -10,4 +10,4 @@ export const countedTotal = (counts) =>
   Object.entries(counts).reduce((sum, [value, pieces]) => sum.add(new Decimal(value).mul(pieces)), new Decimal(0));
 
 export const expectedCash = (c) =>
-  c.opening.add(c.cashBills).add(c.paidNow).add(c.customerPayments).add(c.cashIn).sub(c.cashOut).sub(c.supplierPayments);
+  c.opening.add(c.cashBills).add(c.paidNow).add(c.customerPayments).add(c.cashIn).add(c.ownerIn).sub(c.cashOut).sub(c.ownerOut).sub(c.supplierPayments);

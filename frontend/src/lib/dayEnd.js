@@ -43,7 +43,10 @@ export const reportGroups = (r) => {
         ['Cash sales', rs(d.cashBills)],
         ['Paid now on credit bills', rs(d.paidNow)],
         ['Customer payments', rs(d.customerPayments)],
+        // Only on a day when the owner gave or took cash.
+        ...(cents(d.ownerIn ?? '0') ? [['Owner gave cash', rs(d.ownerIn)]] : []),
         ['Cash in', rs(d.cashIn)],
+        ...(cents(d.ownerOut ?? '0') ? [['Owner took cash', minus(d.ownerOut)]] : []),
         ['Cash out', minus(d.cashOut)],
         ['Paid to suppliers', minus(d.supplierPayments)],
         ['Expected', rs(d.expected), true],

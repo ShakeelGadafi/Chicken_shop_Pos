@@ -146,6 +146,7 @@ enum CashReason {
   ICE
   TRANSPORT
   PAYMENT_CANCELLED
+  OWNER
   OTHER
 }
 

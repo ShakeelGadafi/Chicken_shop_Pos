@@ -22,6 +22,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { NoticeBell } from '@/components/Notices';
+import { OwnerCashDialog } from '@/components/OwnerCashDialog';
 import { OwnerPinDialog } from '@/components/OwnerPinDialog';
 import { Button } from '@/components/ui/button';
 import { canOpen, seesReports } from '@/lib/permissions';
@@ -281,6 +282,7 @@ export function Shell({ current }) {
           {day && <span>Opened by {day.openedBy}</span>}
         </footer>
       </div>
+      <OwnerCashDialog />
       <OwnerPinDialog />
     </div>
   );

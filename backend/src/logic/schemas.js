@@ -278,7 +278,7 @@ export const cashMoveSchema = z
   .object({
     requestId: z.uuid(),
     direction: z.enum(['IN', 'OUT']),
-    reason: z.enum(['CHANGE', 'ICE', 'TRANSPORT', 'OTHER'], 'Choose a reason'),
+    reason: z.enum(['CHANGE', 'ICE', 'TRANSPORT', 'OWNER', 'OTHER'], 'Choose a reason'),
     amount: paidAmount,
     note: optionalText(),
   })

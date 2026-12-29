@@ -92,7 +92,7 @@ it('cancelling a drawer payment of an earlier day asks about the cash', async ()
   await sellOnCredit(3);
   const [kept, given, card] = [(await pay('50')).body, (await pay('60')).body, (await pay('70', { method: 'CARD', intoDrawer: false })).body];
   await prisma.day.update({ where: { id: day.id }, data: { status: 'CLOSED' } });
-  const next = (await call('POST', '/day/open', { token, body: { openingCash: '0' } })).body;
+  const next = (await call('POST', '/day/open', { token, body: { openingCash: '60' } })).body;
   assert.equal((await cancel(kept)).body.code, 'ASK_CASH');
   assert.equal((await cancel(kept, { cashMoved: false })).status, 204);
   assert.equal((await cancel(card)).status, 204);

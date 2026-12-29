@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthContext';
+import { CashMoveDialog } from '@/components/CashMoveDialog';
 import { FormError } from '@/components/LoginCard';
 import { printReport } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
@@ -48,7 +49,9 @@ function TodayFigures({ today: { bills, sales, drawer } }) {
   const line = (label, text, sign = 1) => [label, sign * cents(text)];
   const moves = [
     line('Old debts paid in cash', drawer.customerPayments),
+    line('Owner gave cash', drawer.ownerIn),
     line('Cash in', drawer.cashIn),
+    line('Owner took cash', drawer.ownerOut, -1),
     line('Cash out', drawer.cashOut, -1),
     line('Paid to suppliers', drawer.supplierPayments, -1),
   ].filter(([, value]) => value);
@@ -81,8 +84,9 @@ export function CloseDay() {
   const [cashLeft, setCashLeft] = useState('');
   const [reason, setReason] = useState('');
   const [weighLater, setWeighLater] = useState(false);
+  const [addingCash, setAddingCash] = useState(false);
 
-  const { chickens = [], held, belowZero = [], count, today } = state.data ?? {};
+  const { chickens = [], held, belowZero = [], count, today, short } = state.data ?? {};
   const notWeighed = chickens.filter((c) => !c.done);
   const mayWeighLater = notWeighed.every((c) => c.mayWait);
   const savedCount = Object.fromEntries(Object.entries(count?.denominations ?? {}).map(([value, n]) => [value, String(n)]));
@@ -113,7 +117,7 @@ export function CloseDay() {
     typing(null);
   });
 
-  const counted = count && !count.outOfDate && !typed;
+  const counted = count && !count.outOfDate && !typed && !short;
   const off = count ? cents(count.difference) : 0;
   const needsReason = Math.abs(off) > limit;
   const waiting = (notWeighed.length > 0 && !(mayWeighLater && weighLater)) || held > 0;
@@ -195,7 +199,7 @@ export function CloseDay() {
           </div>
           <FormError>{counting.error}</FormError>
           <Button type="submit" size="lg" className="w-full" variant={counted ? 'outline' : 'primary'} disabled={counting.busy || Boolean(counted)}>
-            {counted ? 'Count saved' : count ? 'Save new count' : 'Save count'}
+            {counted || (short && count && !typed) ? 'Count saved' : count ? 'Save new count' : 'Save count'}
           </Button>
         </form>
 
@@ -237,7 +241,15 @@ export function CloseDay() {
 
           <section>
             <h2 className="mb-1 text-base font-bold">3. Close</h2>
-            {!counted && (
+            {short && (
+              <div className="mb-3 space-y-2 rounded-md bg-danger-tint p-3 text-danger">
+                <p className="font-bold">{rs(cents(short))} more was paid out than the drawer had</p>
+                <p>Who gave this cash? If the owner gave it, write it here: all the cash the owner put in the drawer.</p>
+                <Button onClick={() => setAddingCash(true)}>Write the owner&apos;s cash</Button>
+                <p className="text-[13px]">If a supplier was not paid from the drawer, open Suppliers, Payments. Cancel that payment. Save it again without the tick &quot;Taken from the shop drawer&quot;.</p>
+              </div>
+            )}
+            {!counted && !short && (
               <p className={count?.outOfDate ? 'rounded-md bg-warn-tint p-2.5 text-warn' : 'text-muted'}>
                 {count?.outOfDate && !typed ? 'Cash moved in or out after the count. Count the drawer again.' : 'Save the cash count first.'}
               </p>
@@ -279,6 +291,7 @@ export function CloseDay() {
           </div>
         </form>
       </div>
+      {addingCash && <CashMoveDialog ownerCash onClose={() => setAddingCash(false)} />}
     </ListState>
   );
 }

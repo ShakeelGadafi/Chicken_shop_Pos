@@ -10,7 +10,7 @@ import { addDays, addMonths, monthName, monthRange } from '@/lib/months';
 import { useReport, useSummary } from '@/lib/queries';
 import { cn, formatDate } from '@/lib/utils';
 
-const REASON = { CHANGE: 'Change money', ICE: 'Ice', TRANSPORT: 'Transport', PAYMENT_CANCELLED: 'Payment cancelled', OTHER: 'Other' };
+const REASON = { CHANGE: 'Change money', ICE: 'Ice', TRANSPORT: 'Transport', OWNER: 'Owner took cash', PAYMENT_CANCELLED: 'Payment cancelled', OTHER: 'Other' };
 const METHOD = { CASH: 'Cash', CARD: 'Card', BANK: 'Bank', CHEQUE: 'Cheque', PARTY_CHEQUE: 'Customer cheques given' };
 
 /** The report as groups of [label, cents, { strong, down }]. `down`: less of it is better. */
@@ -57,7 +57,8 @@ const groupsOf = (s) => {
     [
       'Cash in and out of the drawer',
       [
-        ['Cash in', total(moves('IN'))],
+        ['Owner gave cash', total(moves('IN').filter((m) => m.reason === 'OWNER'))],
+        ['Other cash in', total(moves('IN').filter((m) => m.reason !== 'OWNER'))],
         ...Object.keys(REASON).map((r) => [`Out: ${REASON[r]}`, total(moves('OUT').filter((m) => m.reason === r)), { down: true }]),
         ['Cash short or extra at closing', c(s.cashDifference)],
       ],

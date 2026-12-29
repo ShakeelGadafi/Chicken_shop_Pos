@@ -9,10 +9,11 @@ import { api } from '@/lib/api';
 import { cents, centsText, rs } from '@/lib/money';
 import { problem, useForm, useSave } from '@/lib/queries';
 
-export function CashMoveDialog({ onClose, onCloseAutoFocus }) {
+/** `ownerCash` opens it ready for cash the owner put in. */
+export function CashMoveDialog({ ownerCash, onClose, onCloseAutoFocus }) {
   const queryClient = useQueryClient();
   // requestId: the backend uses this to never save one entry twice
-  const form = useForm({ requestId: crypto.randomUUID(), direction: 'OUT', reason: 'ICE', amount: '', note: '' });
+  const form = useForm({ requestId: crypto.randomUUID(), ...(ownerCash ? { direction: 'IN', reason: 'OWNER' } : { direction: 'OUT', reason: 'ICE' }), amount: '', note: '' });
   const { values, set } = form;
   const value = cents(values.amount);
 
@@ -27,6 +28,7 @@ export function CashMoveDialog({ onClose, onCloseAutoFocus }) {
     }
     toast.success(`Cash ${values.direction === 'IN' ? 'in' : 'out'} ${rs(value)} saved`);
     queryClient.invalidateQueries({ queryKey: ['cash-moves'] });
+    queryClient.invalidateQueries({ queryKey: ['day-end'] });
     onClose();
   });
 
@@ -48,10 +50,11 @@ export function CashMoveDialog({ onClose, onCloseAutoFocus }) {
             ['IN', 'Put in'],
           ]}
           value={values.direction}
-          onChange={(direction) => set({ direction, reason: direction === 'IN' ? 'CHANGE' : 'ICE' })}
+          onChange={(direction) => set({ direction, reason: direction === 'IN' ? 'OWNER' : 'ICE' })}
         />
         <Field label="What for">
           <Select {...form.text('reason')}>
+            <option value="OWNER">{values.direction === 'IN' ? 'Owner gave cash' : 'Owner took cash'}</option>
             <option value="CHANGE">Change money</option>
             <option value="ICE">Ice</option>
             <option value="TRANSPORT">Transport</option>

@@ -49,7 +49,7 @@ export const withOwnerPin = async (method, path, options) => {
   const blocked = await call(method, path, options);
   if (blocked.body.code !== 'NEEDS_OWNER_PIN') return { blocked: null, ...blocked };
   const { overrideToken } = (await override(options.token, '9876', blocked.body.actions)).body;
-  return { blocked: blocked.body, ...(await call(method, path, { ...options, headers: { 'X-Override-Token': overrideToken } })) };
+  return { blocked: blocked.body, ...(await call(method, path, { ...options, headers: { ...options.headers, 'X-Override-Token': overrideToken } })) };
 };
 
 // Staff here may open every page; what a page blocks is tested in access.test.js.

@@ -6,7 +6,7 @@ export const AREAS = {
   bills: ['bill_price', 'bill_cancelled', 'held_deleted'],
   stock: ['wastage', 'stock_count', 'reconcile'],
   buying: ['order', 'po_deleted', 'delivery', 'grn_cancelled'],
-  money: ['customer_payment', 'supplier_payment', 'payment_cancelled', 'cheque', 'cash_move', 'cash_count'],
+  money: ['customer_payment', 'supplier_payment', 'payment_cancelled', 'cheque', 'cash_move', 'cash_not_enough', 'cash_count'],
   shop: ['day_opened', 'day_closed', 'settings', 'backup'],
 };
 /** The entries that carry the id of one record. */

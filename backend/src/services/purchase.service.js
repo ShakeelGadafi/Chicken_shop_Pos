@@ -9,6 +9,7 @@ import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity, logEdit } from './activity.service.js';
 import { lockOpenDay } from './day.service.js';
+import { takeCash } from './drawer.service.js';
 import { CHICKEN, checkPhoto, checkPrinted, describePrices, setPrice } from './item.service.js';
 import { bringIn, checkOwnStock, checkWhole, takeBack } from './stock.service.js';
 import { METHOD, ourCheque } from './supplier-bill.service.js';
@@ -226,6 +227,7 @@ export const receive = (req) =>
 
     const needs = [{ action: 'stock.grn', summary: `Receive goods from ${supplier.name}, ${rs(total)}` }];
     if (payNow) needs.push({ action: 'money.supplier_payment', summary: `Pay ${supplier.name} ${rs(total)} ${METHOD[payNow]}` });
+    if (payNow === 'CASH') needs.push(...(await takeCash(req, tx, openDay, total)));
     if (newPrices) needs.push({ action: 'master.items', summary: `Change prices. ${newPrices}` });
     const allowedBy = await authorize(req, needs, tx);
 

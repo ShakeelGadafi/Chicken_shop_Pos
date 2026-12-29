@@ -2,19 +2,20 @@ import { Prisma } from '@prisma/client';
 import { logger } from '../config/logger.js';
 import { prisma } from '../config/prisma.js';
 import { rs } from '../logic/billing.js';
-import { countedTotal, expectedCash } from '../logic/cash.js';
+import { countedTotal } from '../logic/cash.js';
 import { RETAIL, tillLabel } from '../logic/till.js';
 import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
 import { runBackup } from './backup.service.js';
 import { lockOpenDay } from './day.service.js';
+import { drawer, takeCash } from './drawer.service.js';
 import { dayWeights, weighingState } from './reconcile.service.js';
 
 const { Decimal } = Prisma;
 const TX = { timeout: 30_000, maxWait: 10_000 };
 const ZERO = new Decimal(0);
-const REASON = { CHANGE: 'Change money', ICE: 'Ice', TRANSPORT: 'Transport', PAYMENT_CANCELLED: 'Payment cancelled', OTHER: 'Other' };
+const REASON = { CHANGE: 'Change money', ICE: 'Ice', TRANSPORT: 'Transport', OWNER: "Owner's cash", PAYMENT_CANCELLED: 'Payment cancelled', OTHER: 'Other' };
 
 const toMove = (m) => ({
   id: m.id,
@@ -40,7 +41,9 @@ export const moveCash = (req) =>
       throw new AppError(409, 'ALREADY_SAVED', `This was already saved as ${rs(done.amount)}. Check the list.`);
     }
     const summary = `${tillLabel(req.till)}Cash ${direction.toLowerCase()} ${rs(amount)}, ${REASON[reason].toLowerCase()}${note && ` (${note})`}`;
-    const allowedBy = await authorize(req, [{ action: 'money.cash_out', summary }], tx);
+    const more = direction === 'OUT' ? await takeCash(req, tx, openDay, amount) : [];
+    // Only the owner can say that the owner gave or took cash.
+    const allowedBy = await authorize(req, [{ action: 'money.cash_out', summary, overLimit: reason === 'OWNER' }, ...more], tx);
     await logActivity({ userId: req.user.id, action: 'cash_move', summary, allowedBy }, tx);
     return toMove(
       await tx.cashMove.create({
@@ -49,22 +52,6 @@ export const moveCash = (req) =>
       }),
     );
   }, TX);
-
-/** What went in and out of the drawer. Cancelled bills and payments are left out: their cash went back. */
-const drawer = async (tx, day) => {
-  const sum = async (model, field, where) => (await tx[model].aggregate({ where: { day_id: day.id, ...where }, _sum: { [field]: true } }))._sum[field] ?? ZERO;
-  const sale = { kind: 'SALE', status: 'PAID' };
-  const cash = {
-    opening: day.opening_cash,
-    cashBills: await sum('bill', 'cash_amount', { ...sale, method: { not: 'CREDIT' } }),
-    paidNow: await sum('bill', 'cash_amount', { ...sale, method: 'CREDIT' }),
-    customerPayments: await sum('customerPayment', 'amount', { status: 'ACTIVE', into_drawer: true }),
-    cashIn: await sum('cashMove', 'amount', { direction: 'IN' }),
-    cashOut: await sum('cashMove', 'amount', { direction: 'OUT' }),
-    supplierPayments: await sum('supplierPayment', 'amount', { status: 'ACTIVE', from_drawer: true }),
-  };
-  return { ...cash, expected: expectedCash(cash) };
-};
 
 const findOpen = async (tx, till) => tx.day.findUnique({ where: { id: (await lockOpenDay(tx, till)).id }, include: { opener: true } });
 /** The chicken and the stock belong to the shop: wholesale closes with its cash alone. */
@@ -76,8 +63,11 @@ export const dayEndState = (till) =>
   prisma.$transaction(async (tx) => {
     const day = await findOpen(tx, till);
     const below = till !== RETAIL ? [] : await tx.item.findMany({ where: { stock_qty: { lt: 0 } }, orderBy: { name: 'asc' } });
+    const { expected } = await drawer(tx, day);
     return {
       dayId: day.id,
+      // More was paid out than there was. It must be put right before closing.
+      short: expected.isNegative() ? expected.abs() : null,
       chickens: await toWeigh(tx, day),
       held: await heldBills(tx, day),
       ...(till !== RETAIL && { today: await buildReport(tx, day) }),
@@ -87,7 +77,7 @@ export const dayEndState = (till) =>
         counted: day.counted_cash,
         expected: day.expected_cash,
         difference: day.difference,
-        outOfDate: !(await drawer(tx, day)).expected.equals(day.expected_cash),
+        outOfDate: !expected.equals(day.expected_cash),
       },
     };
   }, TX);
@@ -167,6 +157,9 @@ export const closeDay = async (req) => {
     if (held) throw new AppError(409, 'HELD_BILLS', `${held} ${held === 1 ? 'bill is' : 'bills are'} still on hold. Finish or delete ${held === 1 ? 'it' : 'them'} first.`);
     if (day.counted_cash === null) throw new AppError(409, 'NOT_COUNTED', 'Count the cash first.');
     const { expected } = await drawer(tx, day);
+    if (expected.isNegative()) {
+      throw new AppError(409, 'CASH_BELOW_ZERO', `${rs(expected.abs())} more was paid out than the drawer had. Write the cash the owner put in first.`);
+    }
     if (!expected.equals(day.expected_cash)) {
       throw new AppError(409, 'COUNT_AGAIN', 'Cash moved in or out after the count. Count the drawer again.');
     }

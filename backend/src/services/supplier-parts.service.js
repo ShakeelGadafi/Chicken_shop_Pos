@@ -6,6 +6,7 @@ import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
 import { lockOpenDay } from './day.service.js';
+import { takeCash } from './drawer.service.js';
 import { seesCustomers } from './home.service.js';
 import { billsToPay, forReceipt, include, METHOD, ourCheque, payBills } from './supplier-bill.service.js';
 
@@ -50,7 +51,8 @@ export const payInParts = (req) =>
     if (cheque) Object.assign(own.at(-1).data, await ourCheque(tx, cheque));
 
     const how = [...own.map((p) => `${rs(p.amount)} ${METHOD[p.key]}`), ...theirs.map((c) => `${rs(c.amount)} by cheque ${c.cheque_no} of ${c.customer.name}`)].join(', ');
-    const allowedBy = await authorize(req, [{ action: 'money.supplier_payment', summary: `Pay ${supplier.name} ${rs(total)}: ${how}` }], tx);
+    const more = fromDrawer && Number(cash) > 0 ? await takeCash(req, tx, openDay, cash) : [];
+    const allowedBy = await authorize(req, [{ action: 'money.supplier_payment', summary: `Pay ${supplier.name} ${rs(total)}: ${how}` }, ...more], tx);
     const pay = async (key, amount, data) =>
       payBills(tx, await billsToPay(tx, supplier, amount), { ...data, request_id: `${requestId}:${key}`, supplier_id: supplierId, amount, day_id: openDay.id, user_id: req.user.id });
     const payments = [];

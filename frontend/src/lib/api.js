@@ -7,14 +7,16 @@ const REFRESH = 'refreshToken';
 let accessToken = null;
 let refreshing = null;
 let askOwnerPin = null;
+let askOwnerCash = null;
 let onSignedOut = () => {};
 let onDeviceLocked = () => {};
 
 export const api = axios.create({ baseURL: `${import.meta.env.VITE_API_URL.replace(/\/$/, '')}/api` });
 
-/** AuthProvider and OwnerPinDialog plug themselves in here. */
+/** AuthProvider, OwnerPinDialog and OwnerCashDialog plug themselves in here. */
 export const connect = (handlers) => {
   if (handlers.askOwnerPin) askOwnerPin = handlers.askOwnerPin;
+  if (handlers.askOwnerCash) askOwnerCash = handlers.askOwnerCash;
   if (handlers.onSignedOut) onSignedOut = handlers.onSignedOut;
   if (handlers.onDeviceLocked) onDeviceLocked = handlers.onDeviceLocked;
 };
@@ -81,6 +83,15 @@ api.interceptors.response.use(null, async (error) => {
     }
     clearSession();
     onSignedOut();
+  }
+
+  // The drawer has too little cash. The owner puts it in, and the same request goes again with that amount.
+  if (code === 'NEEDS_OWNER_CASH' && askOwnerCash) {
+    const cash = await askOwnerCash(response.data);
+    if (cash) {
+      config.headers['X-Owner-Cash'] = cash;
+      return api.request(config);
+    }
   }
 
   if (code === 'NEEDS_OWNER_PIN' && askOwnerPin && !config.headers['X-Override-Token']) {

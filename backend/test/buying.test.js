@@ -21,7 +21,7 @@ beforeEach(async () => {
   farm = await prisma.supplier.create({ data: { name: 'Farm', credit_days: 30 } });
   token = (await login(cashier, '1111')).body.token;
   asOwner = (await login(owner, '9876')).body.token;
-  day = (await call('POST', '/day/open', { token, body: { openingCash: '0' } })).body;
+  day = (await call('POST', '/day/open', { token, body: { openingCash: '5000' } })).body;
 });
 const it = (name, fn) =>
   test(name, async () => {

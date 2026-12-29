@@ -7,6 +7,7 @@ import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
 import { giveBackCheque, receiveCheque } from './cheque.service.js';
 import { lockOpenDay } from './day.service.js';
+import { takeCash } from './drawer.service.js';
 import { checkPrinted, cutFrom, mainChicken } from './item.service.js';
 import { customerOwes } from './party.service.js';
 import { bringIn, takeOut } from './stock.service.js';
@@ -289,9 +290,10 @@ export const cancel = (req, id) =>
     if (await tx.customerPaymentAlloc.count({ where: { bill_id: id, payment: { status: 'ACTIVE' } } })) {
       throw new AppError(409, 'HAS_PAYMENTS', 'The customer has paid towards this bill. Cancel that payment first.');
     }
+    const more = bill.cash_amount.gt(0) ? await takeCash(req, tx, day, bill.cash_amount) : [];
     const allowedBy = await authorize(
       req,
-      [{ action: 'billing.cancel', summary: `Cancel bill ${billCode(bill)}, ${rs(bill.total)}` }],
+      [{ action: 'billing.cancel', summary: `Cancel bill ${billCode(bill)}, ${rs(bill.total)}` }, ...more],
       tx,
     );
     await giveBackCheque(tx, { bill_id: id });

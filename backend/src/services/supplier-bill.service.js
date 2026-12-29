@@ -7,6 +7,7 @@ import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
 import { lockDay, lockOpenDay } from './day.service.js';
+import { takeCash } from './drawer.service.js';
 import { CHICKEN } from './item.service.js';
 
 const { Decimal } = Prisma;
@@ -133,7 +134,8 @@ export const paySupplier = (req) =>
     if (!supplier) throw new AppError(400, 'NO_SUPPLIER', 'Choose the supplier.');
     const bills = await billsToPay(tx, supplier, amount);
 
-    const allowedBy = await authorize(req, [{ action: 'money.supplier_payment', summary: `Pay ${supplier.name} ${rs(amount)} ${METHOD[method]}` }], tx);
+    const more = fromDrawer ? await takeCash(req, tx, openDay, amount) : [];
+    const allowedBy = await authorize(req, [{ action: 'money.supplier_payment', summary: `Pay ${supplier.name} ${rs(amount)} ${METHOD[method]}` }, ...more], tx);
 
     const cheque = method === 'CHEQUE' && (await ourCheque(tx, req.body));
     const summary = `Paid ${supplier.name} ${rs(amount)} ${METHOD[method]}`;

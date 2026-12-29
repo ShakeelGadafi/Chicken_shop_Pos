@@ -6,6 +6,7 @@ import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
 import { lockOpenDay } from './day.service.js';
+import { takeCash } from './drawer.service.js';
 import { giveBackCheque, receiveCheque } from './cheque.service.js';
 import { customerOwes, debtOf, oldestFirst, openBills } from './party.service.js';
 
@@ -95,7 +96,9 @@ export const cancelPayment = (req, id) =>
       throw new AppError(400, 'ASK_CASH', 'Say whether the cash is being given back from the drawer now.');
     }
     const summary = `Cancel payment ${payment.payment_no} from ${payment.customer.name}, ${rs(payment.amount)}`;
-    const allowedBy = await authorize(req, [{ action: 'money.payment_cancel', summary }], tx);
+    // The cash goes back to the customer.
+    const more = payment.into_drawer && (!earlierCash || cashMoved) ? await takeCash(req, tx, openDay, payment.amount) : [];
+    const allowedBy = await authorize(req, [{ action: 'money.payment_cancel', summary }, ...more], tx);
 
     await giveBackCheque(tx, { payment_id: id });
     for (const a of payment.allocs) await setPaid(tx, a.bill, a.bill.credit_paid.sub(a.amount));
