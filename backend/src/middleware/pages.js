@@ -13,16 +13,14 @@ const RULES = [
   ['POST', /^\/bills\/\d+\/discard\b/i, ['billing', 'bills']],
   ['*', /^\/bills\b/i, ['bills']],
 
-  // A new item, category or supplier can also be added while a delivery is entered.
-  ['POST', /^\/(items|categories)\/?$/i, ['items', 'buying']],
+  // A new item or supplier can also be added while a delivery is entered.
+  ['POST', /^\/items\/?$/i, ['items', 'buying']],
   ['PUT', /^\/items\/\d+\/photo\b/i, ['items', 'buying']],
   ['*', /^\/(items|categories)\b/i, ['items']],
   ['GET', /^\/suppliers\/?$/i, ['items', 'buying', 'suppliers', 'customers', 'reports']],
   ['POST', /^\/suppliers\/?$/i, ['items', 'buying', 'suppliers']],
   ['*', /^\/suppliers\b/i, ['suppliers']],
   ['GET', /^\/customers\/?$/i, ['billing', 'customers', 'suppliers', 'reports']],
-  // A new credit customer can also be added while taking a payment.
-  ['POST', /^\/customers\/?$/i, ['billing', 'customers']],
   ['*', /^\/(customers|customer-payments)\b/i, ['customers']],
   ['*', /^\/opening-balances\b/i, ['customers', 'suppliers']],
 

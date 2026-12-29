@@ -1,44 +1,60 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { FormError, LoginCard } from '@/components/LoginCard';
 import { printReport } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
-import { Field, Form, NumberInput } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
-import { cents, centsText } from '@/lib/money';
 import { seesReports } from '@/lib/permissions';
-import { useCheck, useDays, useForm, useSave } from '@/lib/queries';
-import { openDayForm } from '@/lib/schemas';
-import { formatDate } from '@/lib/utils';
+import { useDays } from '@/lib/queries';
+import { errorMessage, formatDate } from '@/lib/utils';
 
 export function OpenDay({ suggestedOpeningCash, backupError }) {
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const last = useDays().data?.[0];
-  const form = useForm({ openingCash: suggestedOpeningCash ?? '' });
-  const { check, errors } = useCheck(openDayForm, form.values);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const { save, busy, error, setError } = useSave(async () => {
-    check();
+  const submit = async (event) => {
+    event.preventDefault();
+    const openingCash = new FormData(event.target).get('openingCash').replaceAll(',', '');
+    setBusy(true);
+    setError('');
     try {
-      await api.post('/day/open', { openingCash: centsText(cents(form.values.openingCash)) });
+      await api.post('/day/open', { openingCash });
     } catch (err) {
       // Someone else opened it a moment ago: carry on into their day.
-      if (err.response?.data?.code !== 'DAY_ALREADY_OPEN') throw err;
+      if (err.response?.data?.code !== 'DAY_ALREADY_OPEN') {
+        setError(errorMessage(err));
+        return setBusy(false);
+      }
     }
     navigate('/'); // not back to the page where yesterday was closed
     await queryClient.invalidateQueries({ queryKey: ['day'] });
-  });
+    setBusy(false);
+  };
 
   return (
     <LoginCard title="Open the day" subtitle={`${formatDate(new Date())} · ${user.name}`}>
-      <Form onSave={save} setError={setError} className="space-y-3">
-        <Field label="Opening cash in drawer (Rs.)" error={errors.openingCash}>
-          <NumberInput {...form.text('openingCash')} autoFocus required className="text-lg font-semibold" />
-        </Field>
+      <form onSubmit={submit} className="space-y-3">
+        <label className="block space-y-1.5 font-medium">
+          <span>Opening cash in drawer (Rs.)</span>
+          <Input
+            name="openingCash"
+            inputMode="decimal"
+            defaultValue={suggestedOpeningCash ?? ''}
+            onFocus={(event) => event.target.select()}
+            autoComplete="off"
+            autoFocus
+            required
+            className="text-right text-lg font-semibold tabular-nums"
+          />
+        </label>
         {suggestedOpeningCash !== null && (
           <p className="text-[13px] text-muted">This is what was left in the drawer at the last close. Count it and correct it if needed.</p>
         )}
@@ -51,9 +67,9 @@ export function OpenDay({ suggestedOpeningCash, backupError }) {
             Open the day
           </Button>
         </div>
-      </Form>
+      </form>
       {last && (
-        <Button variant="outline" className="mt-4 w-full" onClick={() => printReport(last.report)}>
+        <Button variant="outline" className="mt-4 w-full" onClick={() => printReport(last.report, { copy: true })}>
           <Printer size={16} aria-hidden />
           Print the report of {formatDate(last.report.businessDate)}
         </Button>

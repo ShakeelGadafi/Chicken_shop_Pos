@@ -9,8 +9,7 @@ import { Field, NumberInput, Segmented } from '@/components/ui/form';
 import { Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { amount, cents, centsText, perUnit, roundToRupee } from '@/lib/money';
-import { useCheck, useItems, useNotifications, useSave } from '@/lib/queries';
-import { pricesForm } from '@/lib/schemas';
+import { problem, useItems, useNotifications, useSave } from '@/lib/queries';
 import { cn, formatDate, formatTime } from '@/lib/utils';
 
 const signed = (value) => (value > 0 ? `+ ${amount(value)}` : `- ${amount(-value)}`);
@@ -48,7 +47,7 @@ export function DailyPrices() {
   const [raise, setRaise] = useState('');
   const [raiseBy, setRaiseBy] = useState('rs');
 
-  const active = (items.data ?? []).filter((i) => i.isActive && i.dailyPrice);
+  const active = (items.data ?? []).filter((i) => i.isActive);
   const chicken = active.filter((i) => i.chickenRole);
   const selected = active.find((i) => i.id === selectedId) ?? active[0];
   const showCost = active.some((i) => i.costPrice !== undefined);
@@ -58,9 +57,9 @@ export function DailyPrices() {
   const belowCost = active.filter(isBelowCost);
   const changed = active.filter((i) => typed[i.id] !== undefined && priceOf(i) !== cents(i.sellPrice));
 
-  const { check, errors } = useCheck(pricesForm, { prices: changed.map((i) => ({ name: i.name, price: typed[i.id] })) });
   const { save, busy, error, setError } = useSave(async () => {
-    check();
+    const bad = changed.find((i) => !(priceOf(i) > 0));
+    if (bad) throw problem(`Check the price of ${bad.name}.`);
     await api.put('/items/prices', { prices: changed.map((i) => ({ id: i.id, price: centsText(priceOf(i)) })) });
     toast.success(!changed.length ? "Today's prices are confirmed" : changed.length === 1 ? '1 price saved' : `${changed.length} prices saved`);
     await queryClient.invalidateQueries({ queryKey: ['items'] });
@@ -89,7 +88,7 @@ export function DailyPrices() {
         <div className="flex items-center gap-3 border-b border-line px-4 py-3">
           <p>
             <span className="font-semibold">Prices for today, {formatDate(new Date())}</span>
-            <span className="block text-[13px] text-muted">Only items ticked "Price changes every day" are here. New prices reach the counter as soon as you save.</span>
+            <span className="block text-[13px] text-muted">New prices reach the counter as soon as you save.</span>
           </p>
           <Button variant="outline" className="ml-auto" onClick={copyYesterday} disabled={!Object.keys(yesterday.data ?? {}).length}>
             <RotateCcw size={16} aria-hidden />
@@ -117,13 +116,13 @@ export function DailyPrices() {
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-auto">
-          <ListState query={items} isEmpty={!active.length} empty="Nothing here yet. Open an item on the Items tab and tick 'Price changes every day'.">
+          <ListState query={items} isEmpty={!active.length} empty="No items to price yet. Add them on the Items tab.">
             <Table
               columns={[
                 { label: 'Item' },
                 ...(showCost ? [{ label: 'Cost', right: true }] : []),
                 { label: 'Yesterday', right: true },
-                { label: 'Today', right: true, required: true },
+                { label: 'Today', right: true },
                 { label: 'Change', right: true },
                 ...(showCost ? [{ label: 'Margin', right: true }] : []),
               ]}
@@ -150,8 +149,6 @@ export function DailyPrices() {
                     <Cell right className="w-40">
                       <NumberInput
                         aria-label={`Today's price of ${i.name}`}
-                        aria-invalid={Boolean(errors[`prices.${changed.indexOf(i)}.price`])}
-                        required
                         value={typed[i.id] ?? centsText(cents(i.sellPrice))}
                         onChange={(e) => setTyped({ ...typed, [i.id]: e.target.value })}
                         onFocus={(e) => {

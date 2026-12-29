@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { prisma } from '../src/config/prisma.js';
 import { CASHIER_PAGES, CASHIER_PRESET } from '../src/logic/permissions.js';
-import { call, login, reset, start, stop, stored, url, withOwnerPin } from './helpers.js';
+import { call, login, reset, start, stop, url, withOwnerPin } from './helpers.js';
 
 let owner, cashier, asOwner, asCashier, category;
 before(start);
@@ -15,8 +15,8 @@ beforeEach(async () => {
 });
 
 const item = (over = {}) => ({
-  name: 'Breast', code: '101', categoryId: category.id, unit: 'KG', sellPrice: '1650', costPrice: '1300', barcode: '',
-  lowStockLevel: '2', chickenPart: true, trackExpiry: false, dailyPrice: true, isActive: true, ...over,
+  name: 'Breast', categoryId: category.id, unit: 'KG', sellPrice: '1650', costPrice: '1300', barcode: '',
+  lowStockLevel: '2', chickenPart: true, trackExpiry: false, isActive: true, ...over,
 });
 const addItem = async (over) => (await call('POST', '/items', { token: asOwner, body: item(over) })).body;
 const user = (over = {}) => ({
@@ -37,8 +37,8 @@ test('items: cashiers see prices but not costs, and need the owner PIN to edit',
 
 test('items: a used barcode, a bad price and a part not sold by kg are refused', async () => {
   await addItem({ barcode: '479' });
-  assert.equal((await call('POST', '/items', { token: asOwner, body: item({ code: '102', barcode: '479' }) })).body.code, 'BARCODE_USED');
-  for (const bad of [{ sellPrice: '0' }, { sellPrice: '-1' }, { unit: 'EACH' }, { name: ' ' }, { code: ' ' }, { code: 'a b' }]) {
+  assert.equal((await call('POST', '/items', { token: asOwner, body: item({ barcode: '479' }) })).body.code, 'BARCODE_USED');
+  for (const bad of [{ sellPrice: '0' }, { sellPrice: '-1' }, { unit: 'EACH' }, { name: ' ' }]) {
     assert.equal((await call('POST', '/items', { token: asOwner, body: item(bad) })).status, 400);
   }
 });
@@ -46,26 +46,19 @@ test('items: a used barcode, a bad price and a part not sold by kg are refused',
 test('items: a grocery item keeps its code, brand, supplier, carton and printed price', async () => {
   const farm = await prisma.supplier.create({ data: { name: 'Farm' } });
   const milk = { name: 'Milk powder', unit: 'PACK', chickenPart: false, barcode: '4790001', supplierId: farm.id, cartonQty: 24, printedPrice: '1700' };
-  const made = await addItem({ ...milk, brand: 'Anchor', code: 'mp-400' });
-  assert.deepEqual([made.code, made.brand, made.supplierId, made.cartonQty, made.printedPrice], ['MP-400', 'Anchor', farm.id, 24, '1700']);
-  const next = await addItem({ ...milk, name: 'Butter', code: '102', barcode: '', brand: 'ANCHOR' });
+  const made = await addItem({ ...milk, brand: 'Anchor' });
+  assert.deepEqual([made.code, made.brand, made.supplierId, made.cartonQty, made.printedPrice], ['101', 'Anchor', farm.id, 24, '1700']);
+  const next = await addItem({ ...milk, name: 'Butter', barcode: '', brand: 'ANCHOR' });
   assert.deepEqual([next.code, next.brand], ['102', 'Anchor']);
 
   const post = async (over) => (await call('POST', '/items', { token: asOwner, body: item({ chickenPart: false, ...over }) })).body.code;
-  assert.equal(await post({ code: 'MP-400' }), 'CODE_USED');
+  assert.equal(await post({ code: '101' }), 'CODE_USED');
   assert.equal(await post({ code: '4790001' }), 'CODE_USED'); // another item's barcode
-  assert.equal(await post({ code: '103', barcode: '102' }), 'CODE_USED'); // another item's code
-  assert.equal((await call('POST', '/items', { token: asOwner, body: item({ code: '104', supplierId: 99999 }) })).status, 400);
-  assert.equal((await call('PUT', `/items/${made.id}`, { token: asOwner, body: item({ ...milk, code: '' }) })).status, 400);
-});
+  assert.equal(await post({ barcode: '102' }), 'CODE_USED'); // another item's code
+  assert.equal((await call('POST', '/items', { token: asOwner, body: item({ supplierId: 99999 }) })).status, 400);
 
-test('items: whether the price changes every day is kept, and written in the history', async () => {
-  const made = await addItem({ chickenPart: false, unit: 'PACK', dailyPrice: false });
-  assert.equal(made.dailyPrice, false);
-  const saved = await call('PUT', `/items/${made.id}`, { token: asOwner, body: item({ chickenPart: false, unit: 'PACK', dailyPrice: true }) });
-  assert.equal(saved.body.dailyPrice, true);
-  const [entry] = (await call('GET', `/activity?record=item&recordId=${made.id}`, { token: asOwner })).body.entries;
-  assert.deepEqual(entry.changes, [{ label: 'Price changes every day', from: 'No', to: 'Yes' }]);
+  const kept = await call('PUT', `/items/${made.id}`, { token: asOwner, body: item({ ...milk, brand: 'Anchor', code: '' }) });
+  assert.equal(kept.body.code, '101');
 });
 
 test('prices: nothing can be priced above what is printed on the pack', async () => {
@@ -105,18 +98,6 @@ test('photos: a JPEG is stored and served; other files are refused', async () =>
   assert.equal(photo.headers.get('content-type'), 'image/jpeg');
   assert.match(photo.headers.get('content-security-policy'), /img-src[^;]*blob:/); // the preview before saving
   assert.equal((await photo.arrayBuffer()).byteLength, 6);
-
-  // Another photo: the first one is deleted from R2.
-  const [first] = stored.keys();
-  assert.match(first, /^items\//);
-  const changed = await send([0xff, 0xd8, 0xff, 9]);
-  assert.equal((await (await fetch(url(changed.body.photo))).arrayBuffer()).byteLength, 4);
-  assert.equal(stored.size, 1);
-  assert.ok(!stored.has(first));
-
-  // One from before R2 is still in the database.
-  await prisma.itemPhoto.update({ where: { item_id: made.id }, data: { key: null, data: Buffer.from([0xff, 0xd8, 0xff]) } });
-  assert.equal((await (await fetch(url(changed.body.photo))).arrayBuffer()).byteLength, 3);
 });
 
 test('categories: one with items cannot be deleted', async () => {
@@ -128,7 +109,7 @@ test('categories: one with items cannot be deleted', async () => {
 });
 
 test('customers and suppliers can be added and edited', async () => {
-  const customer = { name: 'Sunil', phone: '0771234567', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
+  const customer = { name: 'Sunil', phone: '077', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
   const made = (await call('POST', '/customers', { token: asOwner, body: customer })).body;
   const edited = await call('PUT', `/customers/${made.id}`, { token: asOwner, body: { ...customer, creditDays: 14 } });
   assert.equal(edited.body.creditDays, 14);
@@ -136,23 +117,6 @@ test('customers and suppliers can be added and edited', async () => {
   const supplier = { name: 'Farm', phone: '', address: '', creditDays: 14, supplies: 'Chicken', isActive: true };
   assert.equal((await call('POST', '/suppliers', { token: asOwner, body: supplier })).status, 201);
   assert.equal((await call('PUT', '/suppliers/99999', { token: asOwner, body: supplier })).status, 404);
-});
-
-test('a new customer needs a Sri Lankan phone number, which is kept in one form', async () => {
-  const customer = { name: 'Sunil', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
-  const send = (phone, method = 'POST', path = '/customers') => call(method, path, { token: asOwner, body: { ...customer, phone } });
-  for (const phone of ['', '077', '077 123 456', '077 123 45678', '1771234567', '0071234567', '+1 555 123 4567', 'call Sunil']) {
-    assert.equal((await send(phone)).status, 400, phone);
-  }
-  for (const phone of ['0771234567', ' 077 123 4567', '077-123-4567', '+94 77 123 4567', '94771234567']) {
-    assert.equal((await send(phone)).body.phone, '0771234567', phone);
-  }
-  assert.equal((await send('011 234 5678')).body.phone, '0112345678');
-
-  // A customer from before this rule has no number, and can still be changed.
-  const old = await prisma.customer.create({ data: { name: 'Old', credit_limit: '1000', credit_days: 30 } });
-  assert.equal((await send('', 'PUT', `/customers/${old.id}`)).status, 200);
-  assert.equal((await send('077', 'PUT', `/customers/${old.id}`)).status, 400);
 });
 
 test('users: the last owner cannot be switched off or made a cashier', async () => {
@@ -173,10 +137,9 @@ test('users: a new PIN works, and ends the old logins', async () => {
 
 test('settings: choosing the whole chicken item moves its role', async () => {
   await prisma.settings.create({ data: { shop_name: 'Shop' } });
-  assert.equal((await call('GET', '/settings', { token: asOwner })).body.printAfterSale, false); // a receipt prints only when asked
   const first = await addItem({ name: 'Whole A', chickenPart: false });
-  const second = await addItem({ name: 'Whole B', code: '102', chickenPart: false });
-  const eggs = await addItem({ name: 'Eggs', code: '103', unit: 'EACH', chickenPart: false });
+  const second = await addItem({ name: 'Whole B', chickenPart: false });
+  const eggs = await addItem({ name: 'Eggs', unit: 'EACH', chickenPart: false });
   const save = (wholeChickenItemId, over) =>
     call('PUT', '/settings', {
       token: asOwner,

@@ -1,17 +1,14 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, FieldError, Form, NumberInput, Segmented, Select } from '@/components/ui/form';
+import { Checkbox, Field, NumberInput, Segmented, Select } from '@/components/ui/form';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { CARDS } from '@/lib/bill';
 import { amount, cents, centsText, gramsText, rs } from '@/lib/money';
-import { problem, useCheck, useSave } from '@/lib/queries';
-import { payForm } from '@/lib/schemas';
+import { problem, useSave } from '@/lib/queries';
 import { cn, daysSince } from '@/lib/utils';
-import { CustomerDialog, owes } from '@/pages/Customers';
+import { owes } from '@/pages/Customers';
 
 /** The next round sums a customer is likely to hand over. */
 const quickCash = (total) =>
@@ -37,7 +34,6 @@ const Fact = ({ label, value, strong }) => (
 
 export function PayDialog({ bill, priced, customers, printByDefault, onCustomer, onPaid, onPricesChanged, onClose, returnFocus }) {
   const { total, lines } = priced;
-  const queryClient = useQueryClient();
   const formRef = useRef(null);
   const last4 = useRef(null);
   const [method, setMethod] = useState('CASH');
@@ -46,7 +42,6 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
   const [cardLast4, setCardLast4] = useState('');
   const [paidNow, setPaidNow] = useState('');
   const [print, setPrint] = useState(printByDefault);
-  const [addingCustomer, setAddingCustomer] = useState(false);
 
   const customer = customers.find((c) => c.id === bill.customerId);
   const cash = cents(received);
@@ -58,13 +53,24 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
   const limit = customer ? cents(customer.creditLimit) : 0;
   const usedPct = limit ? Math.round((after / limit) * 100) : null;
 
-  const { check, errors } = useCheck(payForm, { method, total, received, cardType, cardLast4, customerId: customer?.id, paidNow });
   const { save, busy, error, setError } = useSave(async () => {
-    check();
     const payment = { method };
-    if (method === 'CASH') payment.cashReceived = centsText(cash);
-    if (method === 'CARD') Object.assign(payment, { cardType, cardLast4 });
-    if (method === 'CREDIT') payment.paidNow = centsText(now);
+    if (method === 'CASH') {
+      if (cash === null) throw problem('Enter the cash received.');
+      if (change < 0) throw problem(`That is ${rs(-change)} short.`);
+      payment.cashReceived = centsText(cash);
+    }
+    if (method === 'CARD') {
+      if (!cardType) throw problem('Choose the card type.');
+      if (cardLast4.length !== 4) throw problem('Enter the last 4 numbers of the card.');
+      Object.assign(payment, { cardType, cardLast4 });
+    }
+    if (method === 'CREDIT') {
+      if (!customer) throw problem('Choose the customer.');
+      if (now === null || now < 0) throw problem('Check the amount paid now.');
+      if (onCredit <= 0) throw problem('Nothing is left for credit. Choose Cash instead.');
+      payment.paidNow = centsText(now);
+    }
     try {
       const { data } = await api.post('/bills/pay', {
         ...forBackend(bill, priced),
@@ -84,8 +90,7 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
   const onKeyDown = useEffectEvent((event) => {
     if (event.key !== 'F9') return;
     event.preventDefault();
-    // With the new customer popup on top, F9 must not save the bill under it.
-    if (!event.repeat && !busy && !addingCustomer) formRef.current.requestSubmit();
+    if (!event.repeat && !busy) formRef.current.requestSubmit();
   });
   useEffect(() => {
     const listener = (event) => onKeyDown(event);
@@ -95,7 +100,14 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
 
   return (
     <Modal title="Take payment" description="Choose how the customer pays" busy={busy} onClose={onClose} onCloseAutoFocus={returnFocus}>
-      <Form ref={formRef} onSave={save} setError={setError} className="space-y-3">
+      <form
+        ref={formRef}
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+        className="space-y-3"
+      >
         <div className="flex items-center justify-between rounded-lg bg-sunken p-4">
           <span>
             Amount to pay
@@ -122,8 +134,8 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
 
         {method === 'CASH' && (
           <>
-            <Field label="Cash received" error={errors.received}>
-              <NumberInput value={received} onChange={(e) => setReceived(e.target.value)} autoFocus required className="h-12 text-xl font-bold" />
+            <Field label="Cash received">
+              <NumberInput value={received} onChange={(e) => setReceived(e.target.value)} autoFocus className="h-12 text-xl font-bold" />
             </Field>
             <div className="flex gap-2">
               {[total, ...quickCash(total)].map((value, i) => (
@@ -150,28 +162,23 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
         {method === 'CARD' && (
           <>
             <p>Take the money on the card machine first.</p>
-            <div data-invalid={errors.cardType ? '' : undefined} className="space-y-1.5">
-              <span className="star text-[13px] font-medium">Card type</span>
-              <Segmented
-                label="Card type"
-                value={cardType}
-                disabled={busy}
-                onChange={(next) => {
-                  setCardType(next);
-                  setError('');
-                  last4.current.focus();
-                }}
-                options={Object.entries(CARDS)}
-              />
-              <FieldError>{errors.cardType}</FieldError>
-            </div>
-            <Field label="Last 4 numbers of the card (see the card machine slip)" error={errors.cardLast4}>
+            <Segmented
+              label="Card type"
+              value={cardType}
+              disabled={busy}
+              onChange={(next) => {
+                setCardType(next);
+                setError('');
+                last4.current.focus();
+              }}
+              options={Object.entries(CARDS)}
+            />
+            <Field label="Last 4 numbers of the card (see the card machine slip)">
               <NumberInput
                 ref={last4}
                 inputMode="numeric"
                 value={cardLast4}
                 placeholder="0000"
-                required
                 onChange={(e) => {
                   setCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4));
                   setError('');
@@ -184,24 +191,19 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
 
         {method === 'CREDIT' && (
           <>
-            <div className="flex items-start gap-2">
-              <Field label="Credit customer" className="min-w-0 flex-1" error={errors.customerId}>
-                <Select value={bill.customerId ?? ''} onChange={(e) => onCustomer(Number(e.target.value) || null)} autoFocus required>
-                  <option value="">Choose a customer</option>
-                  {customers
-                    .filter((c) => c.canBuyOnCredit)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.phone ? `${c.name}, ${c.phone}` : c.name}
-                      </option>
-                    ))}
-                </Select>
-              </Field>
-              <Button variant="outline" aria-label="Add a new credit customer" title="Add a new credit customer" className="mt-6.5 shrink-0 px-3" disabled={busy} onClick={() => setAddingCustomer(true)}>
-                <Plus size={16} aria-hidden /> New
-              </Button>
-            </div>
-            <Field label="Paid now (cash)" error={errors.paidNow}>
+            <Field label="Credit customer">
+              <Select value={bill.customerId ?? ''} onChange={(e) => onCustomer(Number(e.target.value) || null)} autoFocus>
+                <option value="">Choose a customer</option>
+                {customers
+                  .filter((c) => c.canBuyOnCredit)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.phone ? `${c.name}, ${c.phone}` : c.name}
+                    </option>
+                  ))}
+              </Select>
+            </Field>
+            <Field label="Paid now (cash)">
               <NumberInput value={paidNow} placeholder="0.00" onChange={(e) => setPaidNow(e.target.value)} />
             </Field>
             {customer && (
@@ -234,19 +236,7 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
             {busy ? 'Saving' : method === 'CREDIT' ? 'Save on credit (F9)' : 'Complete sale (F9)'}
           </Button>
         </div>
-      </Form>
-      {/* Outside the form above, or saving the customer would also save the bill. */}
-      {addingCustomer && (
-        <CustomerDialog
-          onClose={() => setAddingCustomer(false)}
-          onSaved={async (id) => {
-            await queryClient.invalidateQueries({ queryKey: ['customers'] });
-            onCustomer(id);
-            setError('');
-            setAddingCustomer(false);
-          }}
-        />
-      )}
+      </form>
     </Modal>
   );
 }

@@ -2,13 +2,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Field, Form, NumberInput, Segmented, Select } from '@/components/ui/form';
+import { Field, NumberInput, Segmented, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { cents, centsText, rs } from '@/lib/money';
-import { problem, useCheck, useForm, useSave } from '@/lib/queries';
-import { cashMoveForm } from '@/lib/schemas';
+import { problem, useForm, useSave } from '@/lib/queries';
 
 export function CashMoveDialog({ onClose, onCloseAutoFocus }) {
   const queryClient = useQueryClient();
@@ -16,10 +15,10 @@ export function CashMoveDialog({ onClose, onCloseAutoFocus }) {
   const form = useForm({ requestId: crypto.randomUUID(), direction: 'OUT', reason: 'ICE', amount: '', note: '' });
   const { values, set } = form;
   const value = cents(values.amount);
-  const { check, errors } = useCheck(cashMoveForm, values);
 
   const { save, busy, error, setError } = useSave(async () => {
-    check();
+    if (!(value > 0)) throw problem('Enter the amount.');
+    if (values.reason === 'OTHER' && !values.note.trim()) throw problem('Write a note to say what it was for.');
     try {
       await api.post('/cash-moves', { ...values, amount: centsText(value) });
     } catch (err) {
@@ -33,7 +32,15 @@ export function CashMoveDialog({ onClose, onCloseAutoFocus }) {
 
   return (
     <Modal title="Cash in or out" description="Money in or out of the drawer, apart from sales" busy={busy} onClose={onClose} onCloseAutoFocus={onCloseAutoFocus} className="w-[420px]">
-      <Form onSave={save} setError={setError} className="space-y-3">
+      <form
+        noValidate
+        onChange={() => setError('')}
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+        className="space-y-3"
+      >
         <Segmented
           label="In or out"
           options={[
@@ -44,18 +51,18 @@ export function CashMoveDialog({ onClose, onCloseAutoFocus }) {
           onChange={(direction) => set({ direction, reason: direction === 'IN' ? 'CHANGE' : 'ICE' })}
         />
         <Field label="What for">
-          <Select {...form.text('reason')} required>
+          <Select {...form.text('reason')}>
             <option value="CHANGE">Change money</option>
             <option value="ICE">Ice</option>
             <option value="TRANSPORT">Transport</option>
             <option value="OTHER">Other</option>
           </Select>
         </Field>
-        <Field label="Amount (Rs.)" error={errors.amount}>
-          <NumberInput {...form.text('amount')} className="text-lg font-semibold" autoFocus required />
+        <Field label="Amount (Rs.)">
+          <NumberInput {...form.text('amount')} className="text-lg font-semibold" autoFocus />
         </Field>
-        <Field label={values.reason === 'OTHER' ? 'Note' : 'Note (optional)'} error={errors.note}>
-          <Input {...form.text('note')} maxLength={200} autoComplete="off" required={values.reason === 'OTHER'} />
+        <Field label={values.reason === 'OTHER' ? 'Note' : 'Note (optional)'}>
+          <Input {...form.text('note')} maxLength={200} autoComplete="off" />
         </Field>
         <p className="text-xs text-muted">Sales, customer payments and supplier payments are counted by themselves. If you made a mistake, enter the opposite.</p>
         <FormError>{error}</FormError>
@@ -67,7 +74,7 @@ export function CashMoveDialog({ onClose, onCloseAutoFocus }) {
             Save
           </Button>
         </div>
-      </Form>
+      </form>
     </Modal>
   );
 }

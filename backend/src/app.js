@@ -4,10 +4,8 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
-import { idText } from './logic/schemas.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { api } from './routes/index.js';
-import { phone } from './routes/phone.js';
 import { readPhoto } from './services/item.service.js';
 
 export const app = express();
@@ -26,11 +24,10 @@ app.use(express.json({ limit: '100kb' }));
 
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.use('/api', api, notFound);
-app.use('/phone', phone);
 
 // Open to anyone, because an <img> cannot send a login. They are only photos of what the shop sells.
 app.get('/photos/:id', async (req, res) => {
-  const photo = await readPhoto(idText.safeParse(req.params.id).data ?? 0);
+  const photo = await readPhoto(Number(req.params.id) || 0);
   if (!photo) return res.sendStatus(404);
   res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'Cross-Origin-Resource-Policy': 'cross-origin' });
   res.type('jpeg').send(photo);
@@ -44,9 +41,3 @@ if (env.FRONTEND_DIST) {
 }
 app.use(notFound);
 app.use(errorHandler);
-
-/** For PHONE_PORT: the page of the phone, and nothing else of the shop. */
-export const phoneApp = express();
-phoneApp.use('/phone', phone);
-phoneApp.use(notFound);
-phoneApp.use(errorHandler);

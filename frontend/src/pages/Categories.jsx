@@ -4,19 +4,16 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Field, Form } from '@/components/ui/form';
+import { Field } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { useCategories, useCheck, useForm, useSave } from '@/lib/queries';
-import { categoryForm } from '@/lib/schemas';
+import { useCategories, useForm, useSave } from '@/lib/queries';
 
 function CategoryDialog({ category, onSaved, onClose }) {
   const form = useForm({ name: category?.name ?? '' });
-  const { check, errors } = useCheck(categoryForm, form.values);
-  const { save, busy, error, setError } = useSave(async () => {
-    check();
+  const { save, busy, error } = useSave(async () => {
     const { data } = category ? await api.put(`/categories/${category.id}`, form.values) : await api.post('/categories', form.values);
     toast.success(`${data.name} saved`);
     await onSaved();
@@ -29,8 +26,14 @@ function CategoryDialog({ category, onSaved, onClose }) {
       onClose={onClose}
       className="w-[420px]"
     >
-      <Form onSave={save} setError={setError} className="space-y-3">
-        <Field label="Name" error={errors.name}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+        className="space-y-3"
+      >
+        <Field label="Name">
           <Input {...form.text('name')} maxLength={40} autoComplete="off" autoFocus required />
         </Field>
         <FormError>{error}</FormError>
@@ -42,7 +45,7 @@ function CategoryDialog({ category, onSaved, onClose }) {
             Save category
           </Button>
         </div>
-      </Form>
+      </form>
     </Modal>
   );
 }

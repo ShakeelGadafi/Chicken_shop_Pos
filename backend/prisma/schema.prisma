@@ -175,7 +175,7 @@ model Settings {
   address                String    @default("")
   phone                  String    @default("")
   receipt_footer         String    @default("")
-  print_after_sale       Boolean   @default(false)
+  print_after_sale       Boolean   @default(true)
   open_drawer_after_cash Boolean   @default(true)
   whole_chicken_item_id  Int?
   whole_chicken_item     Item?     @relation(fields: [whole_chicken_item_id], references: [id])
@@ -219,8 +219,6 @@ model Item {
   low_stock_level Decimal      @default(0) @db.Decimal(12, 3)
   chicken_role    ChickenRole?
   track_expiry    Boolean      @default(false)
-  // On the daily prices page. A packet keeps its price, so it is not there.
-  daily_price     Boolean      @default(false)
   photo_at        DateTime?    @db.Timestamptz(3)
   is_active       Boolean      @default(true)
   // Cached: always equals the sum of this item's movements, updated in the same transaction.
@@ -240,18 +238,11 @@ model Item {
   price_changes   PriceChange[]
 }
 
-// The pictures are in Cloudflare R2 under `key`. `data` is only for a photo from before that.
+// Kept here, not on disk: a hosted disk is wiped, and this way backups include the photos.
 model ItemPhoto {
-  item_id Int     @id
-  key     String?
-  data    Bytes?
-  item    Item    @relation(fields: [item_id], references: [id])
-}
-
-// Photos that must still be deleted from R2, see photo.service.js.
-model PhotoBin {
-  key          String   @id
-  delete_after DateTime @default(now()) @db.Timestamptz(3)
+  item_id Int   @id
+  data    Bytes
+  item    Item  @relation(fields: [item_id], references: [id])
 }
 
 model PriceChange {
@@ -531,10 +522,9 @@ model Grn {
 
 // The supplier's paper bill. Kept apart, so lists do not load the pictures.
 model GrnPhoto {
-  grn_id Int     @id
-  key    String?
-  data   Bytes?
-  grn    Grn     @relation(fields: [grn_id], references: [id])
+  grn_id Int   @id
+  data   Bytes
+  grn    Grn   @relation(fields: [grn_id], references: [id])
 }
 
 model GrnLine {
@@ -546,8 +536,6 @@ model GrnLine {
   // What was paid. A carton price does not always divide into whole cents, so this is not always qty x unit_cost.
   line_total  Decimal   @db.Decimal(12, 2)
   expiry_date DateTime? @db.Date
-  // As printed on the pack. Empty when it was not entered.
-  batch_no    String    @default("")
   created_at  DateTime  @default(now()) @db.Timestamptz(3)
   grn         Grn       @relation(fields: [grn_id], references: [id])
   item        Item      @relation(fields: [item_id], references: [id])

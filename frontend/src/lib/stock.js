@@ -1,5 +1,5 @@
 import { grams } from '@/lib/money';
-import { formatDate, purchaseNo } from '@/lib/utils';
+import { formatDate } from '@/lib/utils';
 
 export const WASTAGE_REASONS = ['Spoiled', 'Expired', 'Damaged', 'Other'];
 const EXPIRY_WARN_DAYS = 7;
@@ -20,7 +20,7 @@ export const expiryWarning = (date) => {
 
 /** What is left of each date, soonest first, then what has no date. In thousandths, like all quantities on screen. */
 export const stockByDate = (item, batches = []) => {
-  const dated = batches.filter((b) => b.itemId === item.id).map((b) => ({ expiryDate: b.expiryDate, qty: grams(b.qty), batchNos: b.batchNos }));
+  const dated = batches.filter((b) => b.itemId === item.id).map((b) => ({ expiryDate: b.expiryDate, qty: grams(b.qty) }));
   const undated = grams(item.stockQty) - dated.reduce((sum, b) => sum + b.qty, 0);
   return undated > 0 ? [...dated, { expiryDate: null, qty: undated }] : dated;
 };
@@ -35,5 +35,5 @@ const TYPES = {
   ADJUST: 'Stock count',
 };
 export const movementText = (m) =>
-  [TYPES[m.type], m.billNo && `B-${m.billNo}`, m.grnNo && purchaseNo(m.grnNo), m.reason !== TYPES[m.type] && m.reason, m.note].filter(Boolean).join(', ');
+  [TYPES[m.type], m.billNo && `B-${m.billNo}`, m.grnNo && `Purchase ${m.grnNo}`, m.reason !== TYPES[m.type] && m.reason, m.note].filter(Boolean).join(', ');
 export const dateText = (date) => (date ? formatDate(date) : 'No date');

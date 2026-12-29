@@ -110,7 +110,7 @@ export const links = [
       ['/reports/items', 'Items'],
       ['/reports/losses', 'Wastage'],
       ['/reports/stock', 'Stock and debts'],
-      ['/reports/days', 'Day reports'],
+      ['/reports/days', 'Days'],
     ],
   },
 ];

@@ -63,12 +63,11 @@ test('a mini business: five days, every figure checked against separate books', 
   // ---- Setting up the shop, as the owner does on the Items, Suppliers, Customers and Settings pages
   const chicken = await post('/categories', { name: 'Chicken' }, owner);
   const grocery = await post('/categories', { name: 'Grocery' }, owner);
-  let codes = 100;
   const addItem = async (name, price, over = {}) => {
     const { category = grocery, ...rest } = over;
     const body = {
-      name, code: String(++codes), categoryId: category.id, unit: 'EACH', sellPrice: rs(price), costPrice: '0', barcode: '', lowStockLevel: '0',
-      chickenPart: false, trackExpiry: false, dailyPrice: false, isActive: true, ...rest,
+      name, categoryId: category.id, unit: 'EACH', sellPrice: rs(price), costPrice: '0', barcode: '', lowStockLevel: '0',
+      chickenPart: false, trackExpiry: false, isActive: true, ...rest,
     };
     return { id: (await post('/items', body, owner)).id, name, price, unit: body.unit };
   };
@@ -90,7 +89,7 @@ test('a mini business: five days, every figure checked against separate books', 
   const person = { phone: '', address: '', isActive: true };
   const farm = { ...(await post('/suppliers', { ...person, name: 'Farm', creditDays: 2, supplies: 'Chicken' }, owner)), bills: [] };
   const store = { ...(await post('/suppliers', { ...person, name: 'Wholesale', creditDays: 14, supplies: '' }, owner)), bills: [] };
-  const customer = (name, creditLimit, creditDays) => post('/customers', { ...person, name, phone: '0771234567', creditLimit, creditDays, canBuyOnCredit: true }, owner);
+  const customer = (name, creditLimit, creditDays) => post('/customers', { ...person, name, creditLimit, creditDays, canBuyOnCredit: true }, owner);
   const hotel = { ...(await customer('Hotel', '60000', 1)), limit: 6000000, bills: [] };
   const cafe = { ...(await customer('Cafe', '8000', 30)), limit: 800000, bills: [] };
   const credits = [hotel, cafe];

@@ -375,7 +375,7 @@ export function Billing() {
           bill={bill}
           priced={priced}
           customers={customers.data ?? []}
-          printByDefault={settings.data?.printAfterSale ?? false}
+          printByDefault={settings.data?.printAfterSale ?? true}
           onCustomer={(customerId) => change({ customerId })}
           onPaid={onPaid}
           onPricesChanged={(message) => {

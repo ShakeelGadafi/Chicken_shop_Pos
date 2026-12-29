@@ -1,7 +1,3 @@
-export const sameText = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-/** The names that have what was typed somewhere in them. */
-export const similar = (names, typed) => names.filter((n) => n.toLowerCase().includes(typed.trim().toLowerCase()));
-
 /** The item with exactly this barcode or product code. */
 export const findExact = (items, typed) => {
   const text = typed.trim().toLowerCase();

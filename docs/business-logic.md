@@ -17,10 +17,10 @@ Rules we picked ourselves (not said by the shop) are listed at the end under **A
 
 | Master | What it holds |
 |---|---|
-| **Items** | Name, photo, product code (required), category, brand, sold by (kg or unit), selling price, cost price (required for chicken from a supplier), price printed on the pack (optional; it may not be sold for more), barcode (optional), low-stock level. Ticks: **Chicken part** (cut from the main chicken), **Track expiry** (groceries) and **Price changes every day** (shows it on the Daily prices page; packets keep their price). A new brand or category can be typed and added right there |
+| **Items** | Name, photo, category, sold by (kg or unit), selling price, cost price, barcode (optional), low-stock level. Two ticks: **Chicken part** (cut from the main chicken) and **Track expiry** (groceries) |
 | **Categories** | Chicken, Frozen, Grocery. The owner can add more |
 | **Suppliers** | Name, phone, address, credit days (e.g. 30) |
-| **Credit customers** | Name, phone, address, credit limit, credit days. A new customer must have a Sri Lankan phone number (mobile or land line) |
+| **Credit customers** | Name, phone, address, credit limit, credit days |
 | **Users** | Name, PIN, active or not, and what they are allowed to do (section 3) |
 | **Shop settings** | Shop name, address, phone, receipt footer, printer, opening cash amount, normal cutting loss %, cash difference limit, backup folder |
 
@@ -88,7 +88,7 @@ New staff start with the usual cashier setup: every page except Items, Suppliers
 
 - **A sale is never blocked.** Stock can go below zero.
   - It means a mistake, so it shows on the dashboard.
-- **Every grocery can have an expiry date and a batch number on each purchase line.** With Track expiry ticked, a purchase cannot be saved without the date. The batch number can always be left empty. Chicken has neither.
+- **Expiry dates are kept only for items with Track expiry ticked.**
   - Each delivery line records how many came in and their expiry date.
   - A sale takes from the stock that expires first, automatically.
   - The bell warns 7 days before something expires, and again once it has expired.
@@ -100,7 +100,6 @@ The screens use plain words. This document keeps the older names where they are 
 | In this document | On the screen |
 |---|---|
 | GRN, delivery | Purchase |
-| GRN number | Pu ID, like Pu 0001 |
 | PO | Order |
 | Billing | Sell |
 | Buying | Buy |
@@ -152,7 +151,7 @@ Wastage % = wastage / (sold since the last weighing + wastage)
 |---|---|
 | Cash | Money received is entered, the change is shown, the drawer opens |
 | Card | Choose Visa, Master, Amex or Other and enter the last 4 numbers. They are kept with the bill and printed. The full card number is never kept. **Bills > Card** finds card bills by type or number and prints the list, to check against the card machine |
-| Credit | Pick a customer, or press **New** to add one. Adding needs the permission to edit customers, or the owner PIN, because it sets the credit limit. A **Paid now** box allows part now and the rest on credit (e.g. "Rs. 2,000 now, rest on credit") |
+| Credit | Pick a customer. A **Paid now** box allows part now and the rest on credit (e.g. "Rs. 2,000 now, rest on credit") |
 
 - **Credit limit.** A warning shows at 80% of the customer's credit limit. Going over the limit needs permission or the owner PIN.
 - **Hold a bill** to serve another customer, then bring it back. Deleting a held bill needs a reason and goes into the activity log.
@@ -162,13 +161,12 @@ Wastage % = wastage / (sold since the last weighing + wastage)
   - reduces what a credit customer owes
 - A credit bill that already has payments against it cannot be cancelled until those payments are cancelled (section 8a).
 - Bill numbers run in order. Receipts print on 80mm paper.
-- **Nothing prints by itself.** A receipt, order or day report prints only when somebody presses Print or ticks "Print receipt". The owner can turn on "Print a receipt after every sale" in Shop settings.
 
 ## 7. Credit customers (as in CrediFlow)
 
 - Each credit bill has the amount, how much is paid, how much is left, and a due date (bill date + credit days).
 - Status is Unpaid, Part paid or Paid.
-- When a customer pays, the money **clears the oldest bills first**. A receipt and a statement can be printed.
+- When a customer pays, the money **clears the oldest bills first**. A receipt prints, and a statement can be printed.
 - A bill is overdue when its due date has passed and something is still owed. Overdue bills show in the bell and on the dashboard.
 
 ## 7a. Opening balances (optional)
@@ -191,27 +189,19 @@ How it works:
 
 ## 8. Suppliers and buying
 
-**Purchase order (PO).** A PO is only a plan. It can be printed, and it does not change stock or money. Status goes Draft → Sent → Part received → Received.
+**Purchase order (PO).** A PO is only a plan. It is printed and does not change stock or money. Status goes Draft → Sent → Part received → Received.
 
-**Delivery (GRN).** Fill it from a PO or enter it directly. Each line has the item, quantity, cost, and for groceries the expiry date (required for items that track expiry) and the batch number. Saving a GRN:
+**Delivery (GRN).** Fill it from a PO or enter it directly. Each line has the item, quantity, cost, and expiry date (for items that track expiry). Saving a GRN:
 1. Adds the stock.
 2. Updates the item's cost to this latest cost.
-3. Creates a **supplier bill** with a due date (delivery date + credit days). The credit days are the supplier's, and can be changed for one purchase under "Later" on New purchase. The date to pay shows by itself.
+3. Creates a **supplier bill** with a due date (delivery date + credit days).
 4. Shows a warning if anything came short against the PO.
 
 Also on the same page:
-- **Photo of the bill.** Two ways: **Upload an image**, or **Scan with a phone**: a QR code opens a small page on the phone, and the photo taken there comes to the computer by itself. The code works for one photo, for 10 minutes, and the phone needs no login and can open nothing else. On the shop PC the phone must be on the same Wi-Fi. The photo is kept with the GRN and opened from it. Only people who may see costs can open it. It can be taken again or deleted, which needs the permission to enter purchases, or the owner PIN. Saving without a photo is allowed, and the list then shows "No bill photo".
-- **The AI reads the bill.** When a photo comes in, it fills in the supplier, bill number, date, items, quantities, costs, expiry dates and batch numbers that it can read. What it cannot read stays empty. Nothing is saved until staff check it and press Save. A line it cannot match waits at the top until staff choose the item, add it as a new one, or leave it out. If the lines do not make the total of the bill, the page says so.
+- **Photo of the bill.** Taken with the computer's camera, or chosen as a picture. It is kept with the GRN and opened from it. Only people who may see costs can open it. Saving without a photo is allowed, and the list then shows "No bill photo".
 - **New supplier** and **new item** can be added without leaving the page.
 - **Selling price** can be changed for items other than chicken. This needs the permission to edit items, or the owner PIN. Cancelling the GRN does not change the selling price back.
 - **Paid now.** "Cash" comes out of the drawer, "Bank" does not. It pays this delivery in full, not the oldest bill. It needs the permission to pay suppliers, or the owner PIN. "Later" leaves the supplier bill open.
-
-**The list of purchases** has five tabs. It opens on Overdue when something is late, otherwise on Pending.
-- **All:** every purchase with its status, newest first. Its total leaves out the cancelled ones.
-- **Overdue:** not fully paid, and the due date has passed. **Pending:** not fully paid, but not late. The earliest due date comes first.
-- **Completed:** fully paid. **Cancelled.** The latest one comes first.
-- **From and To** cut all tabs to purchases of those dates. Empty means all dates, so an old unpaid purchase is never hidden without someone choosing it. Unpaid purchases are always all there; of the paid and cancelled ones the latest 500, and dates find the older ones.
-- The search and "No bill photo" work on all tabs too, and the number on each tab counts what matches.
 
 **Paying a supplier**
 - Enter the amount and the method: cash, bank, or cheque (with cheque number and date).
@@ -230,7 +220,6 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 - If the supplier bill has been paid, even partly, cancel that payment first.
 - If the item was reconciled or counted after the delivery, that weight was already right. The app asks for the reconcile to be redone (same day) or a stock count of those items (later day).
 - A re-entered delivery keeps its real delivery date, so the due date stays right.
-- **Enter it again** cancels the delivery and fills in a new one from it: items, costs, expiry dates, batch numbers, order, invoice number and photo. The goods are out of stock until the new one is saved.
 
 **Cancel a payment (customer or supplier)**, for example a typing mistake or a bounced cheque
 - The bills it cleared become unpaid or part paid again.
@@ -257,11 +246,11 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 3. Count the cash by notes and coins. **The expected cash stays hidden until the count is entered.** A recount is allowed, but the first count is kept in the activity log.
 4. Record any shortage or extra. Every difference is saved. A reason is required only above the cash difference limit (Rs. 50 to start).
 5. Enter how much cash stays in the drawer for tomorrow.
-6. **Close the day.** This needs permission or the owner PIN. It locks the day. The day report can then be printed.
+6. **Close the day.** This needs permission or the owner PIN. It locks the day and prints the day report.
 
 Only one day can be open at a time.
 
-**Backup.** Closing the day saves a copy of all data to a USB drive and keeps the last 30 copies. Photos are not in it: they are kept in Cloudflare R2. If the copy fails, the day still closes and the bell warns until a backup works. The owner can also press "Back up now".
+**Backup.** Closing the day saves a copy of all data to a USB drive and keeps the last 30 copies. If the copy fails, the day still closes and the bell warns until a backup works. The owner can also press "Back up now".
 
 ## 10. Notifications (bell only)
 
@@ -284,7 +273,7 @@ Each person sees only the notifications for the areas they have permission for.
 - Stock and its value
 - Chicken sold and lost each day, and all wastage
 - What customers owe, and what we owe suppliers
-- Day reports: every closed day (the last 60), with its cash short or over. Press a day to see its full report and print it again.
+- Day-end history, with each day's cash short or over
 
 ## 12. Left out on purpose (can be added later)
 

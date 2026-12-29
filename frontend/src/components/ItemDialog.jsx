@@ -7,15 +7,12 @@ import { HistoryButton } from '@/components/History';
 import { ItemPhoto, shrinkPhoto } from '@/components/ItemPhoto';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Combo } from '@/components/ui/combo';
-import { Checkbox, Field, FieldError, Form, NumberInput, Segmented, Select } from '@/components/ui/form';
+import { Checkbox, Field, NumberInput, Segmented, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
-import { sameText } from '@/lib/items';
 import { cents, centsText, grams, gramsText, perUnit } from '@/lib/money';
-import { problem, useCategories, useCheck, useForm, useItems, useSave, useSuppliers } from '@/lib/queries';
-import { itemForm } from '@/lib/schemas';
+import { problem, useCategories, useForm, useItems, useSave, useSuppliers } from '@/lib/queries';
 import { SupplierDialog } from '@/pages/Suppliers';
 
 const KINDS = [
@@ -42,14 +39,14 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
   const [photo, setPhoto] = useState(null); // { file, preview }
   const [addingSupplier, setAddingSupplier] = useState(false);
   const categoryFor = (chicken) =>
-    (categories.find((c) => (chicken ? isChicken(c) : /grocer/i.test(c.name))) ?? categories.find((c) => isChicken(c) === chicken) ?? categories[0])?.name ?? '';
+    String((categories.find((c) => (chicken ? isChicken(c) : /grocer/i.test(c.name))) ?? categories.find((c) => isChicken(c) === chicken) ?? categories[0])?.id ?? '');
   const form = useForm({
     kind: item ? kindOf(item, categories) : 'GROCERY',
     name: item?.name ?? start?.name ?? '',
     code: item?.code ?? '',
     barcode: item?.barcode ?? start?.barcode ?? '',
     brand: item?.brand ?? '',
-    category: item ? categories.find((c) => c.id === item.categoryId).name : categoryFor(false),
+    categoryId: item ? String(item.categoryId) : categoryFor(false),
     supplierId: String(item?.supplierId ?? start?.supplierId ?? ''),
     unit: item?.unit ?? 'PACK',
     cartonQty: item?.cartonQty ? String(item.cartonQty) : '',
@@ -58,12 +55,10 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
     sellPrice: money(item?.sellPrice),
     lowStockLevel: item ? String(Number(item.lowStockLevel)) : '',
     trackExpiry: item?.trackExpiry ?? false,
-    dailyPrice: item?.dailyPrice ?? false,
     isActive: item?.isActive ?? true,
   });
   const { values } = form;
   const grocery = values.kind === 'GROCERY';
-  const category = categories.find((c) => sameText(c.name, values.category));
   const [sell, cost, printed] = [cents(values.sellPrice), cents(values.costPrice || '0'), cents(values.printedPrice)];
   const abovePrinted = grocery && printed > 0 && sell > printed;
   const sameBarcode = grocery && values.barcode.trim() && items.find((i) => i.id !== item?.id && i.barcode === values.barcode.trim());
@@ -72,27 +67,24 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
   const setKind = (kind) => {
     const chicken = kind !== 'GROCERY';
     // The category follows, unless it already fits.
-    const fits = isChicken(category) === chicken;
-    form.set({ kind, ...(chicken ? { unit: 'KG' } : !item && { unit: 'PACK' }), ...(!item && { dailyPrice: chicken }), ...(!fits && { category: categoryFor(chicken) }) });
+    const fits = isChicken(categories.find((c) => c.id === Number(values.categoryId))) === chicken;
+    form.set({ kind, ...(chicken ? { unit: 'KG' } : !item && { unit: 'PACK' }), ...(!fits && { categoryId: categoryFor(chicken) }) });
   };
 
-  const { save: addCategory, error: categoryError, setError: setCategoryError } = useSave(async (name) => {
-    const { data } = await api.post('/categories', { name });
-    await queryClient.invalidateQueries({ queryKey: ['categories'] });
-    form.set({ category: data.name });
-    toast.success(`Category ${data.name} added`);
-  });
-
-  const { check, errors } = useCheck(itemForm, { ...values, showCost, categoryId: String(category?.id ?? '') });
-  const { save, busy, error, setError } = useSave(async () => {
-    check();
-    if (sameBarcode) throw problem(`${sameBarcode.name} already has this barcode.`);
+  const { save, busy, error } = useSave(async () => {
     const low = grams(values.lowStockLevel || '0');
     const carton = values.cartonQty.trim();
+    if (sameBarcode) throw problem(`${sameBarcode.name} already has this barcode.`);
+    if (!(sell > 0)) throw problem('Enter the selling price.');
+    if (cost === null || cost < 0) throw problem('Check the cost price.');
+    if (low === null || low < 0) throw problem('Check the low-stock level.');
+    if (grocery && carton && !/^[1-9]\d{0,3}$/.test(carton)) throw problem('Check how many come in a carton.');
+    if (grocery && values.printedPrice.trim() && !(printed > 0)) throw problem('Check the printed price.');
+    if (abovePrinted) throw problem('The selling price cannot be more than the price printed on the pack.');
     const body = {
       name: values.name,
       code: values.code,
-      categoryId: category.id,
+      categoryId: Number(values.categoryId),
       unit: values.unit,
       sellPrice: centsText(sell),
       costPrice: showCost && values.kind !== 'PART' ? centsText(cost) : undefined,
@@ -105,7 +97,6 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
       cartonQty: grocery && carton ? Number(carton) : null,
       printedPrice: grocery && printed > 0 ? centsText(printed) : null,
       trackExpiry: grocery && values.trackExpiry,
-      dailyPrice: values.dailyPrice,
     };
     busyRef.current = true;
     try {
@@ -129,23 +120,6 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
     }
   });
 
-  const categoryField = (
-    <Field label="Category" error={categoryError || errors.categoryId}>
-      <Combo
-        label="Category"
-        value={values.category}
-        options={categories.map((c) => c.name)}
-        onChange={(name) => {
-          form.set({ category: name });
-          setCategoryError('');
-        }}
-        onAdd={addCategory}
-        placeholder="Choose or type a new one"
-        maxLength={40}
-        required
-      />
-    </Field>
-  );
   const supplierField = (
     <Field label={grocery ? 'Main supplier' : 'Supplier'}>
       <span className="flex gap-2">
@@ -168,7 +142,13 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
 
   return (
     <>
-      <Form onSave={save} setError={setError} className="space-y-4">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+        className="space-y-4"
+      >
         {!isWhole && (
           <fieldset className="grid grid-cols-3 gap-2">
             <legend className="sr-only">What kind of item</legend>
@@ -193,7 +173,7 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
             {photo ? (
               <img src={photo.preview} alt="" className="h-40 w-full rounded-lg object-cover" />
             ) : (
-              <ItemPhoto item={item ?? { name: values.name, categoryId: category?.id, chickenRole: grocery ? null : 'PART' }} iconSize={40} className="h-40 w-full rounded-lg" />
+              <ItemPhoto item={item ?? { name: values.name, categoryId: Number(values.categoryId), chickenRole: grocery ? null : 'PART' }} iconSize={40} className="h-40 w-full rounded-lg" />
             )}
             <label className="absolute right-2 bottom-2 flex h-9 cursor-pointer items-center gap-2 rounded-md bg-surface px-3 text-[13px] font-semibold shadow-sm hover:bg-sunken has-focus-visible:outline-2 has-focus-visible:outline-primary">
               <ImageUp size={16} aria-hidden />
@@ -211,13 +191,14 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
           </div>
           <div className="grid grid-cols-2 content-start gap-3">
             {grocery && (
-              <Field label="Barcode" error={sameBarcode && `${sameBarcode.name} already has this barcode`}>
+              <Field label="Barcode">
                 <Input
                   {...form.text('barcode')}
                   placeholder="Scan the pack"
                   maxLength={50}
                   autoComplete="off"
                   autoFocus={!item && !start?.barcode}
+                  aria-invalid={Boolean(sameBarcode)}
                   // A scanner ends with Enter, which would save a half-filled form.
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter') return;
@@ -225,13 +206,18 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
                     nameInput.current.focus();
                   }}
                 />
+                {sameBarcode && <span className="block text-xs font-medium text-danger">{sameBarcode.name} already has this barcode</span>}
               </Field>
             )}
-            <Field label="Product code" error={errors.code}>
-              <Input {...form.text('code')} placeholder="Short, like 205" maxLength={10} autoComplete="off" required />
+            <Field label="Product code">
+              <Input {...form.text('code')} placeholder="Given by itself" maxLength={10} autoComplete="off" />
             </Field>
-            {!grocery && categoryField}
-            <Field label="Item name" className="col-span-2" error={errors.name}>
+            {!grocery && (
+              <Field label="Category">
+                <CategorySelect form={form} categories={categories} />
+              </Field>
+            )}
+            <Field label="Item name" className="col-span-2">
               <Input
                 {...form.text('name')}
                 ref={nameInput}
@@ -248,17 +234,23 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
         {grocery && (
           <div className="grid grid-cols-3 gap-3">
             <Field label="Brand">
-              {/* A new brand is saved with the item. */}
-              <Combo label="Brand" value={values.brand} options={brands} onChange={(brand) => form.set({ brand })} onAdd={(brand) => form.set({ brand })} placeholder="Choose or type a new one" maxLength={60} />
+              <Input {...form.text('brand')} list="brands" placeholder="Choose or type a new one" maxLength={60} autoComplete="off" />
+              <datalist id="brands">
+                {brands.map((b) => (
+                  <option key={b} value={b} />
+                ))}
+              </datalist>
             </Field>
-            {categoryField}
+            <Field label="Category">
+              <CategorySelect form={form} categories={categories} />
+            </Field>
             {supplierField}
             <div className="col-span-2 space-y-1.5">
-              <span className="star block text-[13px] font-medium">Sold by</span>
+              <span className="block text-[13px] font-medium">Sold by</span>
               <Segmented
                 label="Sold by"
                 value={values.unit}
-                onChange={(unit) => form.set({ unit, ...(!item && { dailyPrice: unit === 'KG' }) })}
+                onChange={(unit) => form.set({ unit })}
                 options={[
                   ['PACK', 'Pack'],
                   ['EACH', 'Each'],
@@ -267,7 +259,7 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
                 ]}
               />
             </div>
-            <Field label={values.unit === 'KG' ? 'Kg in one sack' : 'How many in a carton'} error={errors.cartonQty}>
+            <Field label={values.unit === 'KG' ? 'Kg in one sack' : 'How many in a carton'}>
               <NumberInput {...form.text('cartonQty')} inputMode="numeric" placeholder="If bought that way" />
             </Field>
           </div>
@@ -288,28 +280,31 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
 
         <div className="grid grid-cols-4 gap-3">
           {showCost && values.kind !== 'PART' && (
-            <Field label={`Cost (Rs. ${perUnit(values.unit)})`} error={errors.costPrice}>
-              <NumberInput {...form.text('costPrice')} placeholder="0.00" required={values.kind === 'CHICKEN'} />
+            <Field label={`Cost (Rs. ${perUnit(values.unit)})`}>
+              <NumberInput {...form.text('costPrice')} placeholder="0.00" />
             </Field>
           )}
           {grocery && (
-            <Field label="Price printed on pack" hint="The most you may charge" error={errors.printedPrice}>
+            <Field label="Price printed on pack">
               <NumberInput {...form.text('printedPrice')} placeholder="None" />
             </Field>
           )}
-          <Field label={`Selling price (Rs. ${perUnit(values.unit)})`} error={abovePrinted ? 'More than the printed price' : errors.sellPrice}>
-            <NumberInput {...form.text('sellPrice')} placeholder="0.00" required />
-            <FieldError>{!abovePrinted && showCost && values.kind !== 'PART' && sell > 0 && sell < cost && 'Below the cost price'}</FieldError>
+          <Field label={`Selling price (Rs. ${perUnit(values.unit)})`}>
+            <NumberInput {...form.text('sellPrice')} placeholder="0.00" aria-invalid={abovePrinted} required />
+            {abovePrinted ? (
+              <span className="block text-xs font-medium text-danger">More than the printed price</span>
+            ) : (
+              showCost && values.kind !== 'PART' && sell > 0 && sell < cost && <span className="block text-xs font-medium text-danger">Below the cost price</span>
+            )}
           </Field>
           {values.kind !== 'PART' && (
-            <Field label="Warn when stock is" error={errors.lowStockLevel}>
+            <Field label="Warn when stock is">
               <NumberInput {...form.text('lowStockLevel')} placeholder="No warning" />
             </Field>
           )}
         </div>
         <div className="flex flex-wrap gap-x-8 gap-y-3">
-          <Checkbox {...form.tick('dailyPrice')} label="Price changes every day" hint="Shows it on the Daily prices page" />
-          {grocery && <Checkbox {...form.tick('trackExpiry')} label="Track expiry dates" hint="A purchase cannot be saved without the date" />}
+          {grocery && <Checkbox {...form.tick('trackExpiry')} label="Track expiry dates" hint="Asks for a date on each purchase" />}
           {item && !isWhole && <Checkbox {...form.tick('isActive')} label="Sold in the shop" hint="Untick to hide it from billing" />}
         </div>
 
@@ -323,7 +318,7 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
             Save item
           </Button>
         </div>
-      </Form>
+      </form>
       {addingSupplier && (
         <SupplierDialog
           onClose={() => setAddingSupplier(false)}
@@ -337,6 +332,16 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
     </>
   );
 }
+
+const CategorySelect = ({ form, categories }) => (
+  <Select {...form.text('categoryId')} required>
+    {categories.map((c) => (
+      <option key={c.id} value={c.id}>
+        {c.name}
+      </option>
+    ))}
+  </Select>
+);
 
 /** Adds an item, or edits `item`. `start` fills a new one: { name, barcode, supplierId }. */
 export function ItemDialog({ item, start, onSaved, onClose }) {

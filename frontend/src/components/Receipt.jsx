@@ -15,7 +15,7 @@ export const printStatement = (statement) => show({ statement });
 export const printOrder = (order) => show({ order });
 /** Finished card bills, to check against the card machine. */
 export const printCards = (cards) => show({ cards });
-export const printReport = (report) => show({ report });
+export const printReport = (report, { copy = false } = {}) => show({ report, copy });
 
 const Line = ({ label, value, strong }) => (
   <p className={strong ? 'mt-1 flex justify-between text-[16px] font-bold' : 'flex justify-between'}>
@@ -135,9 +135,9 @@ const CardLines = ({ cards: { title, bills } }) => (
   </>
 );
 
-const ReportLines = ({ report }) => (
+const ReportLines = ({ report, copy }) => (
   <>
-    <Line strong label="Day report" />
+    <Line strong label={`Day report${copy ? ' (copy)' : ''}`} />
     <Line label={formatDate(report.businessDate)} />
     {reportGroups(report).map(([title, rows]) => (
       <div key={title}>
@@ -182,7 +182,7 @@ export function ReceiptPrinter() {
       {payment && <PaymentLines payment={payment} copy={copy} />}
       {statement && <StatementLines statement={statement} />}
       {cards && <CardLines cards={cards} />}
-      {report && <ReportLines report={report} />}
+      {report && <ReportLines report={report} copy={copy} />}
       {bill && <BillLines bill={bill} copy={copy} items={byId} />}
       <hr />
       {!order && !report && !cards && <p className="text-center">{shop.receiptFooter}</p>}

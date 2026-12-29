@@ -4,14 +4,13 @@ import { toast } from 'sonner';
 import { FormError } from '@/components/LoginCard';
 import { OldestFirst } from '@/components/OldestFirst';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Chips, Field, Form, NumberInput, SearchBox, Segmented } from '@/components/ui/form';
+import { Checkbox, Chips, Field, NumberInput, SearchBox, Segmented } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { billName, dueBadge } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
-import { problem, useBuyingRefresh, useCheck, useForm, useSave, useSupplierBills, useSuppliers } from '@/lib/queries';
-import { supplierPaymentForm } from '@/lib/schemas';
+import { problem, useBuyingRefresh, useForm, useSave, useSupplierBills, useSuppliers } from '@/lib/queries';
 import { daysLeft } from '@/lib/stock';
 import { formatDate } from '@/lib/utils';
 
@@ -25,10 +24,11 @@ function PaymentForm({ supplier, bills }) {
   const owed = sumLeft(bills);
   const late = sumLeft(bills.filter((b) => daysLeft(b.dueDate) < 0));
   const paying = cents(values.amount);
-  const { check, errors } = useCheck(supplierPaymentForm, { ...values, owed });
 
   const { save, busy, error, setError } = useSave(async () => {
-    check();
+    if (!(paying > 0)) throw problem('Enter the amount.');
+    if (paying > owed) throw problem(`You have to pay ${supplier.name} only ${rs(owed)}.`);
+    if (values.method === 'CHEQUE' && !(values.chequeNo.trim() && values.chequeDate)) throw problem('Enter the cheque number and date.');
     try {
       await api.post('/supplier-payments', {
         requestId: values.requestId,
@@ -49,7 +49,13 @@ function PaymentForm({ supplier, bills }) {
   });
 
   return (
-    <Form onSave={save} setError={setError} className="flex w-[340px] shrink-0 flex-col border-l border-line">
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        save();
+      }}
+      className="flex w-[340px] shrink-0 flex-col border-l border-line"
+    >
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         <div>
           <h2 className="text-base font-bold">{supplier.name}</h2>
@@ -64,8 +70,15 @@ function PaymentForm({ supplier, bills }) {
           </p>
         </div>
         <h3 className="font-bold">Record a payment</h3>
-        <Field label="Amount (Rs.)" error={errors.amount}>
-          <NumberInput {...form.text('amount')} className="text-lg font-bold" required />
+        <Field label="Amount (Rs.)">
+          <NumberInput
+            value={values.amount}
+            onChange={(e) => {
+              form.set({ amount: e.target.value });
+              setError('');
+            }}
+            className="text-lg font-bold"
+          />
         </Field>
         <button type="button" onClick={() => form.set({ amount: centsText(owed) })} className="text-[13px] font-medium text-primary underline">
           Pay everything owed
@@ -83,11 +96,11 @@ function PaymentForm({ supplier, bills }) {
         {values.method === 'CASH' && <Checkbox {...form.tick('fromDrawer')} label="Taken from the shop drawer today" hint="Untick if it came from somewhere else, or was already counted on an earlier day" />}
         {values.method === 'CHEQUE' && (
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Cheque no" error={errors.chequeNo}>
-              <Input {...form.text('chequeNo')} maxLength={40} autoComplete="off" required />
+            <Field label="Cheque no">
+              <Input {...form.text('chequeNo')} maxLength={40} autoComplete="off" />
             </Field>
-            <Field label="Cheque date" error={errors.chequeDate}>
-              <Input {...form.text('chequeDate')} type="date" required />
+            <Field label="Cheque date">
+              <Input {...form.text('chequeDate')} type="date" />
             </Field>
           </div>
         )}
@@ -99,7 +112,7 @@ function PaymentForm({ supplier, bills }) {
           Save payment
         </Button>
       </footer>
-    </Form>
+    </form>
   );
 }
 
@@ -129,7 +142,7 @@ export function SupplierBills() {
     <div className="flex h-full">
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
-          <SearchBox label="Supplier, Pu ID or invoice no" value={query} onChange={(e) => setQuery(e.target.value)} className="w-64" />
+          <SearchBox label="Supplier, GRN or invoice no" value={query} onChange={(e) => setQuery(e.target.value)} className="w-64" />
           <Chips
             value={filter}
             onChange={setFilter}

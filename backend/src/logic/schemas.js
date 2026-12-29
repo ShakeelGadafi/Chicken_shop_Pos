@@ -5,8 +5,7 @@ import { PAGES, PERMISSIONS } from './permissions.js';
 import { WASTAGE_REASONS } from './stock.js';
 
 const pin = z.string().regex(/^\d{4}$/, 'The PIN is 4 digits');
-// No larger than the database can hold.
-const id = z.int32('Choose from the list').positive('Choose from the list');
+const id = z.number().int().positive();
 const text = (label, max = 120) => z.string().trim().min(1, `Enter the ${label}`).max(max, `The ${label} is too long`);
 const optionalText = (max = 200) => z.string().trim().max(max, `Keep it under ${max} letters`).default('');
 const reason = text('reason', 200);
@@ -49,11 +48,13 @@ export const itemSchema = z
       .trim()
       .max(50, 'The barcode is too long')
       .transform((v) => v || null),
+    // Left empty: the next number is given.
     code: z
       .string()
       .trim()
-      .regex(/^[A-Za-z0-9-]{1,10}$/, 'Enter a product code of up to 10 letters and numbers')
-      .toUpperCase(),
+      .regex(/^[A-Za-z0-9-]{0,10}$/, 'A product code can have up to 10 letters and numbers')
+      .default('')
+      .transform((v) => v.toUpperCase() || null),
     brand: optionalText(60),
     supplierId: id.nullable().default(null),
     cartonQty: z.number().int('Enter a whole number for the carton').min(1).max(10_000).nullable().default(null),
@@ -61,7 +62,6 @@ export const itemSchema = z
     lowStockLevel: quantity,
     chickenPart: z.boolean(),
     trackExpiry: z.boolean(),
-    dailyPrice: z.boolean(),
     isActive: z.boolean(),
   })
   .refine((i) => !i.chickenPart || i.unit === 'KG', 'A chicken part must be sold by kg')
@@ -80,22 +80,14 @@ export const supplierSchema = z.object({
   supplies: optionalText(),
   isActive: z.boolean(),
 });
-/** A Sri Lankan number, mobile or land line. +94 77 123 4567 is kept as 0771234567, so a search finds it. */
-const sriLankanPhone = (pattern) =>
-  z
-    .string()
-    .transform((v) => v.replace(/[\s-]/g, '').replace(/^\+?94(?=\d{9}$)/, '0'))
-    .pipe(z.string().regex(pattern, 'Enter a Sri Lankan phone number like 077 123 4567'));
 export const customerSchema = z.object({
   name: text('customer name'),
-  // Customers from before a number was asked for may have none.
-  phone: sriLankanPhone(/^(0[1-9]\d{8})?$/),
+  phone: optionalText(40),
   address: optionalText(),
   creditLimit: money,
   creditDays,
   canBuyOnCredit: z.boolean(),
 });
-export const newCustomerSchema = customerSchema.extend({ phone: sriLankanPhone(/^0[1-9]\d{8}$/) });
 
 const userFields = {
   name: text('name', 60),
@@ -203,16 +195,13 @@ export const deliverySchema = z.object({
   receivedDate: date('purchase date'),
   // The whole delivery is paid while the driver waits: cash from the drawer, or bank. Null is pay later.
   payNow: z.enum(['CASH', 'BANK']).nullable().default(null),
-  // How long this purchase may wait. Left out: as long as the supplier usually gives.
-  creditDays: creditDays.optional(),
-  // An item may be here twice, once for each expiry date or batch.
+  // An item may be here twice, once for each expiry date.
   lines: z
     // `total` is what was paid, sent for cartons, whose price may not divide into whole cents.
-    .array(z.object({ itemId: id, qty: soldQuantity, cost: price, total: price.optional(), sellPrice: price.optional(), expiryDate: expiryDate.nullable(), batchNo: optionalText(40) }))
+    .array(z.object({ itemId: id, qty: soldQuantity, cost: price, total: price.optional(), sellPrice: price.optional(), expiryDate: expiryDate.nullable() }))
     .min(1, 'Add an item first')
     .max(200),
 });
-export const deliveryListSchema = z.object({ from: date('first day').optional(), to: date('last day').optional() });
 export const supplierPaymentSchema = z
   .object({
     requestId: z.uuid(),
@@ -268,8 +257,7 @@ export const reportRangeSchema = z
   .refine((r) => r.from <= r.to, 'The first day must be before the last day')
   .refine((r) => new Date(r.to) - new Date(r.from) <= 366 * 86_400_000, 'Choose one year or less');
 // From the address, so every number arrives as text.
-export const idText = z.coerce.number().pipe(z.int32().positive());
-export const movementListSchema = z.object({ itemId: idText.optional() });
+const idText = z.coerce.number().int().positive();
 export const activitySchema = z
   .object({
     area: z.enum(Object.keys(AREAS)).optional(),

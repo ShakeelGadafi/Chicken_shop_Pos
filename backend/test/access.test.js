@@ -24,8 +24,8 @@ const staff = (over = {}) => ({
   name: 'Nimal', role: 'CASHIER', permissions: ['billing.sell'], pages: ['billing'], discountLimitPct: '2', isActive: true, ...over,
 });
 const item = (over = {}) => ({
-  name: 'Milk', code: '101', categoryId: category.id, unit: 'PACK', sellPrice: '500', costPrice: '400', barcode: '',
-  lowStockLevel: '2', chickenPart: false, trackExpiry: false, dailyPrice: false, isActive: true, ...over,
+  name: 'Milk', categoryId: category.id, unit: 'PACK', sellPrice: '500', costPrice: '400', barcode: '',
+  lowStockLevel: '2', chickenPart: false, trackExpiry: false, isActive: true, ...over,
 });
 
 test('staff reach only the pages the owner ticked', async () => {
@@ -63,18 +63,6 @@ test('a page still gets what it needs from other pages', async () => {
   assert.equal((await get('/suppliers')).body.code, 'PAGE_NOT_ALLOWED');
   await allow(['buying'], [...CASHIER_PRESET, 'master.items']);
   assert.equal((await call('POST', '/items', { token: asCashier, body: item() })).status, 201); // the popup on a new delivery
-  assert.equal((await call('POST', '/categories', { token: asCashier, body: { name: 'Dairy' } })).status, 201); // from that popup
-  assert.equal((await call('PUT', `/categories/${category.id}`, { token: asCashier, body: { name: 'Other' } })).body.code, 'PAGE_NOT_ALLOWED');
-});
-
-test('someone who only sells can add a credit customer while taking a payment, but not change one', async () => {
-  await allow(['billing']);
-  const body = { name: 'Sunil', phone: '0771234567', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
-  const made = await withOwnerPin('POST', '/customers', { token: asCashier, body });
-  assert.equal(made.status, 201, JSON.stringify(made.body));
-  // The popup covers the form, so it must say which limit the owner is allowing.
-  assert.deepEqual([made.blocked.actions, made.blocked.summary], [['master.parties'], 'Add credit customer Sunil with a limit of Rs. 30,000.00']);
-  assert.equal((await call('PUT', `/customers/${made.body.id}`, { token: asCashier, body })).body.code, 'PAGE_NOT_ALLOWED');
 });
 
 test('an address written another way does not get round the page check', async () => {
@@ -146,7 +134,7 @@ test('history: an item shows who changed what, from what, to what, and who allow
 
 test('history: customers, suppliers, settings, orders and deliveries are written too', async () => {
   const token = asOwner;
-  const customer = { name: 'Sunil', phone: '0771234567', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
+  const customer = { name: 'Sunil', phone: '077', address: '', creditLimit: '30000', creditDays: 30, canBuyOnCredit: true };
   const { id } = (await call('POST', '/customers', { token, body: customer })).body;
   await call('PUT', `/customers/${id}`, { token, body: { ...customer, creditLimit: '50000' } });
   assert.deepEqual((await history(`?record=customer&recordId=${id}`))[0].changes, [{ label: 'Credit limit', from: 'Rs. 30,000.00', to: 'Rs. 50,000.00' }]);

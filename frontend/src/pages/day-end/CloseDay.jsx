@@ -5,16 +5,16 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthContext';
 import { FormError } from '@/components/LoginCard';
+import { printReport } from '@/components/Receipt';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, Form, NumberInput } from '@/components/ui/form';
+import { Checkbox, Field, NumberInput } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { ListState } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { DENOMINATIONS, difference, enterMovesOn, keepDraft, readDraft } from '@/lib/dayEnd';
 import { amount, cents, centsText, grams, quantity, rs } from '@/lib/money';
 import { canOpen } from '@/lib/permissions';
-import { problem, useCheck, useDayEnd, useSave, useSettings } from '@/lib/queries';
-import { cashCountForm, closeDayForm } from '@/lib/schemas';
+import { problem, useDayEnd, useSave, useSettings } from '@/lib/queries';
 import { cn, formatDate } from '@/lib/utils';
 
 const KEY = 'cash-count';
@@ -66,14 +66,16 @@ export function CloseDay() {
     setTyped(next);
   };
 
-  const notesCheck = useCheck(cashCountForm, { notes });
   const counting = useSave(async () => {
-    notesCheck.check();
     if (full.trim()) {
+      if (fullCents === null || fullCents < 0) throw problem('Check the total cash.');
       const { data } = await api.post('/day/count', { total: centsText(fullCents) });
       queryClient.setQueryData(['day-end'], data);
       return typing(null);
     }
+    const bad = DENOMINATIONS.find((value) => pieces(notes[value] ?? '') === null);
+    if (bad) throw problem(`Check how many Rs. ${bad} there are.`);
+    if (!DENOMINATIONS.some((value) => notes[value]?.trim())) throw problem('Enter how many of each there are, or type the total. If the drawer is empty, enter 0.');
     const denominations = Object.fromEntries(DENOMINATIONS.filter((v) => notes[v]?.trim()).map((v) => [v, pieces(notes[v])]));
     const { data } = await api.post('/day/count', { denominations });
     queryClient.setQueryData(['day-end'], data);
@@ -86,11 +88,13 @@ export function CloseDay() {
   const waiting = (notWeighed.length > 0 && !(mayWeighLater && weighLater)) || held > 0;
   const left = cents(cashLeft);
 
-  const closeCheck = useCheck(closeDayForm, { needsReason, reason, cashLeft, counted: cents(count?.counted) ?? 0 });
   const closing = useSave(async () => {
-    closeCheck.check();
+    if (needsReason && !reason.trim()) throw problem('Enter the reason for the difference.');
+    if (left === null || left < 0) throw problem('Enter how much cash stays in the drawer.');
+    if (left > cents(count.counted)) throw problem(`Only ${rs(cents(count.counted))} was counted.`);
     try {
       const { data } = await api.post('/day/close', { dayId: day.id, cashLeft: centsText(left), reason: needsReason ? reason : '', weighLater });
+      printReport(data);
       toast.success(`${formatDate(day.businessDate)} is closed. ${rs(cents(data.taken))} was taken out of the drawer.`, { duration: 15_000 });
     } catch (err) {
       if (!err.response) throw problem('No answer from the server. Press Close again: it will not be closed twice.');
@@ -106,7 +110,15 @@ export function CloseDay() {
   return (
     <ListState query={state} isEmpty={false}>
       <div className="grid min-h-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)] divide-x divide-line">
-        <Form onKeyDown={enterMovesOn} onSave={counting.save} setError={counting.setError} className="p-5">
+        <form
+          noValidate
+          onKeyDown={enterMovesOn}
+          onSubmit={(event) => {
+            event.preventDefault();
+            counting.save();
+          }}
+          className="p-5"
+        >
           <h2 className="mb-1 text-base font-bold">1. Count the cash</h2>
           <p className="mb-3 text-[13px] text-muted">How many of each are in the drawer? Or type the total at the bottom. You will see what was expected after saving.</p>
           <div className="space-y-1.5">
@@ -117,7 +129,6 @@ export function CloseDay() {
                   <span className="text-right font-semibold tabular-nums">{value.toLocaleString('en')}</span>
                   <NumberInput
                     aria-label={`How many Rs. ${value}`}
-                    aria-invalid={Boolean(notesCheck.errors[`notes.${value}`])}
                     inputMode="numeric"
                     value={notes[value] ?? ''}
                     onChange={(e) => {
@@ -135,7 +146,6 @@ export function CloseDay() {
             <span>Total</span>
             <NumberInput
               aria-label="Total cash in the drawer"
-              aria-invalid={Boolean(notesCheck.errors['notes.total'])}
               placeholder="Or type the total"
               value={full}
               onChange={(e) => {
@@ -150,9 +160,16 @@ export function CloseDay() {
           <Button type="submit" size="lg" className="w-full" variant={counted ? 'outline' : 'primary'} disabled={counting.busy || Boolean(counted)}>
             {counted ? 'Count saved' : count ? 'Save new count' : 'Save count'}
           </Button>
-        </Form>
+        </form>
 
-        <Form onSave={closing.save} setError={closing.setError} className="space-y-5 p-5">
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            closing.save();
+          }}
+          className="space-y-5 p-5"
+        >
           <section>
             <h2 className="mb-1 text-base font-bold">2. Check</h2>
             <ul>
@@ -196,17 +213,15 @@ export function CloseDay() {
                   <Figure label="Difference" value={off ? `Rs. ${difference(off)}` : 'None'} className={cn('text-base font-bold', off ? (needsReason ? 'text-danger' : 'text-warn') : 'text-good')} />
                 </div>
                 {needsReason && (
-                  <Field label="Reason for the difference" error={closeCheck.errors.reason}>
-                    <Input required value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} autoComplete="off" />
+                  <Field label="Reason for the difference">
+                    <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} autoComplete="off" />
                   </Field>
                 )}
                 <Field
                   label="Cash to leave in the drawer for tomorrow (Rs.)"
-                  error={closeCheck.errors.cashLeft}
                   hint={left !== null && left >= 0 && left <= cents(count.counted) ? `Take out ${rs(cents(count.counted) - left)}` : 'The rest is taken out'}
                 >
                   <NumberInput
-                    required
                     value={cashLeft}
                     onChange={(e) => {
                       setCashLeft(e.target.value);
@@ -223,9 +238,9 @@ export function CloseDay() {
             <Button type="submit" size="lg" className="w-full" disabled={!counted || waiting || closing.busy}>
               Close {formatDate(day.businessDate)}
             </Button>
-            <p className="mt-2 text-xs text-muted">The data is backed up. You can print the day report on the next screen. A closed day cannot be opened again.</p>
+            <p className="mt-2 text-xs text-muted">The day report is printed and the data is backed up. A closed day cannot be opened again.</p>
           </div>
-        </Form>
+        </form>
       </div>
     </ListState>
   );

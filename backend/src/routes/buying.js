@@ -1,16 +1,12 @@
 import express, { Router } from 'express';
-import { cancelPaymentSchema, deliveryListSchema, deliverySchema, orderSchema, reasonSchema, supplierPaymentSchema } from '../logic/schemas.js';
+import { cancelPaymentSchema, deliverySchema, orderSchema, reasonSchema, supplierPaymentSchema } from '../logic/schemas.js';
 import { AppError } from '../middleware/error.js';
-import { limit } from '../middleware/limit.js';
-import { checkId, validate } from '../middleware/validate.js';
-import { readBill } from '../services/bill-reader.service.js';
-import * as phonePhotos from '../services/phone-photo.service.js';
+import { validate } from '../middleware/validate.js';
 import * as purchases from '../services/purchase.service.js';
 import * as bills from '../services/supplier-bill.service.js';
 
 // The owner PIN popup shows the supplier and the amount, so the services check the permissions.
 export const buying = Router();
-buying.param('id', checkId);
 
 /** These lists show cost prices. */
 const seesCosts = (req, res, next) => {
@@ -33,7 +29,7 @@ buying.delete('/purchase-orders/:id', async (req, res) => {
   res.sendStatus(204);
 });
 
-buying.get('/deliveries', seesCosts, async (req, res) => res.json(await purchases.listDeliveries(deliveryListSchema.parse(req.query))));
+buying.get('/deliveries', seesCosts, async (req, res) => res.json(await purchases.listDeliveries()));
 buying.post('/deliveries', validate(deliverySchema), async (req, res) => res.json(await purchases.receive(req)));
 // Not under /photos, which is open to anyone: a supplier's bill shows costs.
 buying.get('/deliveries/:id/photo', seesCosts, async (req, res) => {
@@ -42,23 +38,6 @@ buying.get('/deliveries/:id/photo', seesCosts, async (req, res) => {
 buying.put('/deliveries/:id/photo', seesCosts, express.raw({ type: 'image/jpeg', limit: '2mb' }), async (req, res) => {
   await purchases.saveBillPhoto(req, Number(req.params.id));
   res.sendStatus(204);
-});
-buying.delete('/deliveries/:id/photo', seesCosts, async (req, res) => {
-  await purchases.deleteBillPhoto(req, Number(req.params.id));
-  res.sendStatus(204);
-});
-// Each reading costs money, so not without end.
-buying.post('/deliveries/read-photo', seesCosts, limit(30, 10), express.raw({ type: 'image/jpeg', limit: '2mb' }), async (req, res) => {
-  res.json(await readBill(req.body));
-});
-// A photo taken on a phone, for the screen that shows the QR code. See routes/phone.js for the phone's side.
-buying.post('/deliveries/phone-photo', seesCosts, async (req, res) => {
-  res.status(201).json(await phonePhotos.askForPhoto(req));
-});
-buying.get('/deliveries/phone-photo/:code', seesCosts, (req, res) => {
-  const photo = phonePhotos.takePhoto(req, req.params.code);
-  if (!photo) return res.sendStatus(204);
-  res.type('jpeg').send(photo);
 });
 buying.post('/deliveries/:id/cancel', validate(reasonSchema), async (req, res) => {
   res.json(await purchases.cancelDelivery(req, Number(req.params.id)));

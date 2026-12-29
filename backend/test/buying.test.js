@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { prisma } from '../src/config/prisma.js';
-import { allocate, orderStatus, purchaseNo } from '../src/logic/buying.js';
+import { allocate, orderStatus } from '../src/logic/buying.js';
 import { businessDate } from '../src/logic/dates.js';
-import { call, checkStock, login, reset, start, stop, stored, withOwnerPin } from './helpers.js';
+import { call, checkStock, login, reset, start, stop, withOwnerPin } from './helpers.js';
 
 let token, asOwner, bread, rice, farm, day;
 const today = businessDate();
@@ -36,7 +36,6 @@ const breadLine = (qty = '10', over) => ({ itemId: bread.id, qty, cost: '60', ex
 const riceLine = (qty = '5', over) => ({ itemId: rice.id, qty, cost: '40.50', expiryDate: null, ...over });
 const delivery = (over) => ({ requestId: randomUUID(), supplierId: farm.id, poId: null, invoiceNo: '', receivedDate: today, lines: [breadLine()], ...over });
 const receive = (over, as = token) => call('POST', '/deliveries', { token: as, body: delivery(over) });
-const listed = async (query = '') => (await call('GET', `/deliveries${query}`, { token })).body;
 const cancelDelivery = (d) => call('POST', `/deliveries/${d.id}/cancel`, { token: asOwner, body: { reason: 'Wrong' } });
 const payment = (amount, over) => ({
   requestId: randomUUID(), supplierId: farm.id, amount, method: 'BANK', fromDrawer: false, chequeNo: '', chequeDate: null, ...over,
@@ -61,56 +60,6 @@ test('order status and oldest-first payment', () => {
   assert.deepEqual(plain('150.50'), [[1, '100'], [2, '50.5']]);
 });
 
-it('a line keeps its batch number, and stock shows it with the expiry date', async () => {
-  // Rice does not track expiry: a date may be given, but need not be.
-  const lines = [breadLine('10', { batchNo: ' LOT-7 ' }), breadLine('4', { batchNo: 'LOT-8' }), breadLine('3', { batchNo: 'LOT-8', expiryDate: LATER }), riceLine('5', { batchNo: 'R1' }), riceLine('2', { expiryDate: LATER })];
-  const { status, body } = await receive({ lines });
-  assert.equal(status, 200);
-  assert.deepEqual(body.lines.map((l) => [l.batchNo, l.expiryDate]), [['LOT-7', SOON], ['LOT-8', SOON], ['LOT-8', LATER], ['R1', null], ['', LATER]]);
-  const left = async () => (await call('GET', '/stock/batches', { token })).body.map((b) => [b.itemId, b.expiryDate, b.qty, b.batchNos]);
-  assert.deepEqual(await left(), [[bread.id, SOON, '14', ['LOT-7', 'LOT-8']], [bread.id, LATER, '3', ['LOT-8']], [rice.id, LATER, '2', []]]);
-  await sell(bread, '10'); // all of LOT-7
-  assert.deepEqual((await left())[0], [bread.id, SOON, '4', ['LOT-8']]);
-  assert.equal((await receive({ lines: [breadLine('1', { batchNo: 'x'.repeat(41) })] })).status, 400);
-});
-
-test('a purchase number has at least four digits', () => {
-  assert.deepEqual([1, 42, 12345].map(purchaseNo), ['Pu 0001', 'Pu 0042', 'Pu 12345']);
-});
-
-it('the list can be cut to dates, and past 500 purchases it still has every unpaid one', async () => {
-  const OLD = '2020-01-05';
-  const unpaid = (await receive({ receivedDate: OLD })).body;
-  const cancelled = (await receive({ receivedDate: OLD })).body;
-  assert.equal((await cancelDelivery(cancelled)).status, 200);
-  const now = (await receive()).body;
-  const ids = async (query) => (await listed(query)).map((d) => d.id);
-  assert.deepEqual(await ids(), [now.id, unpaid.id, cancelled.id]);
-  assert.deepEqual(await ids(`?from=${OLD}&to=${OLD}`), [unpaid.id, cancelled.id]);
-  assert.deepEqual([await ids('?from=2020-01-06'), await ids('?to=2020-01-04')], [[now.id], []]);
-  assert.equal((await call('GET', '/deliveries?from=x', { token })).status, 400);
-
-  const { id: user_id } = await prisma.user.findFirst();
-  const dates = { owed_from: new Date(today), due_date: new Date(today) };
-  const row = { supplier_id: farm.id, received_date: new Date(today), day_id: day.id, total: '1', user_id, status: 'CANCELLED' };
-  const many = await prisma.grn.createManyAndReturn({ data: Array(500).fill(row), select: { id: true } });
-  await prisma.supplierBill.createMany({ data: many.map((g) => ({ grn_id: g.id, supplier_id: farm.id, amount: '1', status: 'CANCELLED', ...dates })) });
-  const latest = await ids();
-  assert.deepEqual([latest.length, latest.includes(unpaid.id), latest.includes(cancelled.id)], [502, true, false]);
-  assert.deepEqual(await ids(`?to=${OLD}`), [unpaid.id, cancelled.id]);
-});
-
-it('a purchase shows its order and the payments that still stand', async () => {
-  const { id: poId } = await saveOrder();
-  await receive({ poId });
-  const bounced = (await pay('100')).body;
-  assert.equal((await cancelPayment(bounced)).status, 204);
-  await pay('200', { method: 'CHEQUE', chequeNo: '77', chequeDate: today });
-  const [purchase] = await listed();
-  assert.equal(purchase.poId, poId);
-  assert.deepEqual(purchase.payments.map((p) => [p.amount, p.method, p.chequeNo]), [['200', 'CHEQUE', '77']]);
-});
-
 it('a delivery adds stock with its date, sets the cost, and creates the bill', async () => {
   const { status, body } = await receive({ lines: [breadLine('10'), breadLine('4', { expiryDate: LATER, cost: '62' }), riceLine('2.5')] });
   assert.equal(status, 200, JSON.stringify(body));
@@ -121,21 +70,6 @@ it('a delivery adds stock with its date, sets the cost, and creates the bill', a
   assert.deepEqual((await bills()).map((b) => b.slice(1)), [['949.25', 'UNPAID']]);
   const [move] = (await call('GET', `/stock/movements?itemId=${rice.id}`, { token })).body;
   assert.deepEqual([move.type, move.grnNo], ['GRN', body.grnNo]);
-});
-
-it('a purchase paid later can have its own number of days to pay', async () => {
-  const daysOf = (body) => (new Date(body.dueDate) - new Date(today)) / 86_400_000;
-  for (const creditDays of [0, 7, 365]) {
-    const { status, body } = await receive({ creditDays });
-    assert.deepEqual([status, daysOf(body)], [200, creditDays], JSON.stringify(body));
-  }
-  for (const creditDays of [-1, 366, 1.5, '7']) assert.equal((await receive({ creditDays })).body.code, 'INVALID');
-  // Sent again with other days after a lost answer: the first ones were saved, so say it.
-  const body = delivery({ creditDays: 10 });
-  const send = (over) => call('POST', '/deliveries', { token, body: { ...body, ...over } });
-  assert.equal(daysOf((await send()).body), 10);
-  assert.equal((await send()).status, 200);
-  assert.equal((await send({ creditDays: 20 })).body.code, 'ALREADY_SAVED');
 });
 
 it('the same delivery sent twice at once is saved once', async () => {
@@ -319,46 +253,14 @@ it('a bill photo is kept with its delivery, and only for those who see costs', a
     call('PUT', `/deliveries/${id}/photo`, { token: as, raw: Buffer.from(bytes), headers: { 'Content-Type': 'image/jpeg' } });
   assert.equal((await call('GET', `/deliveries/${id}/photo`, { token })).status, 404);
   assert.equal((await put([1, 2, 3, 4])).body.code, 'BAD_PHOTO');
-  const hasPhoto = async () => (await listed())[0].hasPhoto;
+  const hasPhoto = async () => (await call('GET', '/deliveries', { token })).body[0].hasPhoto;
   assert.equal(await hasPhoto(), false);
   await prisma.user.updateMany({ where: { role: 'CASHIER' }, data: { permissions: ['reports.view'] } });
   assert.equal((await put([0xff, 0xd8, 0xff, 1])).status, 204); // their own delivery
   assert.equal((await put([0xff, 0xd8, 0xff, 2])).body.code, 'NEEDS_OWNER_PIN'); // changing it
-  assert.deepEqual([...stored.values()], [Buffer.from([0xff, 0xd8, 0xff, 1])]);
-  assert.equal((await put([0xff, 0xd8, 0xff, 2], asOwner)).status, 204);
-  assert.deepEqual([...stored.values()], [Buffer.from([0xff, 0xd8, 0xff, 2])]); // the first one is gone from R2
   assert.equal(await hasPhoto(), true);
   assert.equal((await call('GET', `/deliveries/${id}/photo`, { token })).status, 200);
   assert.equal((await call('GET', `/deliveries/${id}/photo`)).status, 401);
   await prisma.user.updateMany({ where: { role: 'CASHIER' }, data: { permissions: ['billing.sell'] } });
   assert.equal((await call('GET', `/deliveries/${id}/photo`, { token })).body.code, 'NOT_ALLOWED');
-});
-
-it('a bill photo can be deleted by those who may enter purchases, or with the owner PIN', async () => {
-  const { id, grnNo } = (await receive()).body;
-  const photo = `/deliveries/${id}/photo`;
-  const add = async () => {
-    const res = await call('PUT', photo, { token: asOwner, raw: Buffer.from([0xff, 0xd8, 0xff, 1]), headers: { 'Content-Type': 'image/jpeg' } });
-    assert.equal(res.status, 204);
-  };
-  await add();
-  assert.equal(stored.size, 1);
-  assert.equal((await call('DELETE', photo, { token })).status, 204);
-  assert.equal(stored.size, 0); // deleted from R2 too
-  assert.equal((await call('GET', photo, { token })).status, 404);
-  const [purchase] = await listed();
-  assert.deepEqual([purchase.id, purchase.status, purchase.hasPhoto], [id, 'ACTIVE', false]); // only the photo is gone
-  assert.equal((await call('DELETE', photo, { token })).body.message, 'There is no bill photo for this purchase.');
-
-  await add();
-  await prisma.user.updateMany({ where: { role: 'CASHIER' }, data: { permissions: ['reports.view'] } });
-  const res = await withOwnerPin('DELETE', photo, { token });
-  assert.deepEqual([res.blocked?.actions, res.status], [['stock.grn'], 204]);
-  const deleted = (await call('GET', '/activity?area=buying', { token: asOwner })).body.entries.filter((e) => e.summary === `Deleted the bill photo of ${purchaseNo(grnNo)}`);
-  assert.deepEqual(deleted.map((e) => [e.user, e.allowedBy]), [['Cashier', 'Owner'], ['Cashier', null]]);
-
-  await add();
-  await prisma.user.updateMany({ where: { role: 'CASHIER' }, data: { permissions: ['billing.sell'] } });
-  assert.equal((await call('DELETE', photo, { token })).body.code, 'NOT_ALLOWED');
-  assert.equal((await call('GET', photo, { token: asOwner })).status, 200);
 });

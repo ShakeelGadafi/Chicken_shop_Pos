@@ -1,6 +1,6 @@
 import { Printer } from 'lucide-react';
 import { useState } from 'react';
-import { useLocation, useOutletContext } from 'react-router-dom';
+import { useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ReasonDialog } from '@/components/ReasonDialog';
 import { printPayment } from '@/components/Receipt';
@@ -13,7 +13,7 @@ import { amount, cents, rs } from '@/lib/money';
 import { useBalancesRefresh, useCustomerPayments, useSupplierPayments } from '@/lib/queries';
 import { formatDate, formatTime } from '@/lib/utils';
 
-export const METHOD = { CASH: 'Cash', CARD: 'Card', BANK: 'Bank', CHEQUE: 'Cheque' };
+const METHOD = { CASH: 'Cash', CARD: 'Card', BANK: 'Bank', CHEQUE: 'Cheque' };
 const KINDS = {
   customer: {
     useList: useCustomerPayments,
@@ -29,7 +29,7 @@ const KINDS = {
   supplier: {
     useList: useSupplierPayments,
     label: 'Supplier',
-    search: 'Supplier, Pu ID or cheque no',
+    search: 'Supplier, GRN or cheque no',
     word: 'to',
     drawer: ['From the drawer', 'Not from the drawer'],
     empty: 'No payments yet. Pay a supplier on the Bills to pay tab.',
@@ -42,10 +42,9 @@ const KINDS = {
 export function Payments({ kind }) {
   const k = KINDS[kind];
   const { day } = useOutletContext();
-  const { state } = useLocation();
   const payments = k.useList();
   const refresh = useBalancesRefresh();
-  const [query, setQuery] = useState(state?.query ?? '');
+  const [query, setQuery] = useState('');
   const [cancelling, setCancelling] = useState(null);
   const [cashMoved, setCashMoved] = useState(false);
 
