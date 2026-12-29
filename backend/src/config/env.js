@@ -9,8 +9,8 @@ const schema = z
     DATABASE_URL: z.string().min(1),
     JWT_SECRET: z.string().min(32),
     PORT: z.coerce.number().default(4000),
-    // 127.0.0.1 means this PC only (shop PC, development). The host sets 0.0.0.0.
-    HOST: z.enum(['127.0.0.1', '0.0.0.0']).default('127.0.0.1'),
+    // 127.0.0.1 means this PC only (shop PC, development). Render, which sets RENDER, reaches the app only on 0.0.0.0.
+    HOST: z.enum(['127.0.0.1', '0.0.0.0']).default(process.env.RENDER ? '0.0.0.0' : '127.0.0.1'),
     FRONTEND_DIST: z.string().default(''),
     CORS_ORIGIN: z.url(),
     SHOP_PASSWORD: z.string().default(''),
