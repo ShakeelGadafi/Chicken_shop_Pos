@@ -19,6 +19,7 @@ const canBank = (c) => c.chequeDate <= todayText();
 const badge = (c) => {
   if (c.status === 'IN_HAND') return canBank(c) ? ['amber', 'Take to the bank'] : ['plain', 'Wait for the date'];
   if (c.status === 'BANKED') return ['blue', 'In the bank'];
+  if (c.status === 'GIVEN') return ['blue', `Given to ${c.given.supplier}`];
   if (c.status === 'PASSED') return ['green', 'Money received'];
   return unpaid(c) ? ['red', 'Returned, not paid'] : ['green', 'Returned, paid later'];
 };
@@ -30,6 +31,7 @@ const story = (c) =>
     [c.received, `Cheque taken for ${c.billNo ? `bill ${billName(c)}` : `payment ${c.paymentNo}`}`, c.amount],
     c.banked && [c.banked, 'Put in the bank'],
     c.passed && [c.passed, 'Money received', c.amount],
+    c.given && [c.given, `Given to ${c.given.supplier}`, c.amount],
     c.returned && [c.returned, `Returned by the bank: ${c.returned.reason}`],
     c.returned && cents(c.returned.charge) > 0 && [c.returned, 'Bank charge added', c.returned.charge],
     ...(c.debt?.payments ?? []).map((p) => [p, `Paid ${p.method === 'CHEQUE' ? `by cheque ${p.chequeNo}` : PAID_BY[p.method]}, payment ${p.paymentNo}`, p.amount]),
@@ -49,6 +51,7 @@ export function Cheques() {
   const tests = {
     hand: (c) => c.status === 'IN_HAND',
     bank: (c) => c.status === 'BANKED',
+    given: (c) => c.status === 'GIVEN',
     returned: unpaid,
     done: (c) => c.status === 'PASSED' || (c.status === 'RETURNED' && !unpaid(c)),
     all: () => true,
@@ -88,6 +91,7 @@ export function Cheques() {
             options={[
               ['hand', 'With us'],
               ['bank', 'In the bank'],
+              ['given', 'Given to supplier'],
               ['returned', 'Returned'],
               ['done', 'Finished'],
               ['all', 'All'],
@@ -158,7 +162,8 @@ export function Cheques() {
                 Money received
               </Button>
             )}
-            {(selected.status === 'BANKED' || selected.status === 'PASSED') && (
+            {selected.status === 'GIVEN' && <p className="rounded-lg bg-sunken p-3">{selected.given.supplier} has this cheque. If it was a mistake, cancel it in the shop: Suppliers, Payments.</p>}
+            {['BANKED', 'PASSED', 'GIVEN'].includes(selected.status) && (
               <Button
                 variant="danger"
                 size="lg"
@@ -206,7 +211,7 @@ export function Cheques() {
       {dialog === 'return' && (
         <ReasonDialog
           title="Did the bank return this cheque?"
-          description={`${selected.customer.name} will have to pay ${rs(cents(selected.amount))} again.`}
+          description={`${selected.customer.name} will have to pay ${rs(cents(selected.amount))} again.${selected.given ? ` You also have to pay ${selected.given.supplier} again.` : ''}`}
           confirm="Yes, returned"
           suggestions={['No money in the account', 'Account closed', 'Wrong signature', 'Payment stopped', 'Wrong date']}
           onConfirm={markReturned}

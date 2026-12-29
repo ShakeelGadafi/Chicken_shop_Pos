@@ -160,8 +160,8 @@ it('payments clear the oldest bill first, and cancelling opens them again', asyn
   const older = (await receive({ receivedDate: '2026-01-05', lines: [breadLine('10')] })).body; // 600
   const newer = (await receive({ lines: [riceLine('10')] })).body; // 405
   assert.equal((await pay('1005.01')).body.code, 'TOO_MUCH');
-  const paid = (await pay('700', { method: 'CHEQUE', chequeNo: '0045', chequeDate: today })).body;
-  assert.deepEqual(paid.paidFor, [{ grnNo: older.grnNo, amount: '600' }, { grnNo: newer.grnNo, amount: '100' }]);
+  const paid = (await pay('700', { method: 'CHEQUE', chequeNo: '0045', chequeDate: today })).body.payments[0];
+  assert.deepEqual(paid.paidFor, [{ grnNo: older.grnNo, invoiceNo: older.invoiceNo, amount: '600' }, { grnNo: newer.grnNo, invoiceNo: newer.invoiceNo, amount: '100' }]);
   assert.deepEqual(await bills(), [[newer.grnNo, '305', 'PARTIAL']]);
   assert.equal((await cancelDelivery(newer)).body.code, 'HAS_PAYMENTS');
   await pay('5');
@@ -176,7 +176,7 @@ it('a payment: owner PIN, sent twice saved once, two at once cannot overpay, che
   const res = await withOwnerPin('POST', '/supplier-payments', { token, body });
   assert.deepEqual([res.blocked.actions, res.status], [['money.supplier_payment'], 200]);
   assert.match(res.blocked.summary, /Pay Farm Rs\. 500\.00 in cash/);
-  assert.equal((await call('POST', '/supplier-payments', { token: asOwner, body })).body.id, res.body.id);
+  assert.equal((await call('POST', '/supplier-payments', { token: asOwner, body })).body.payments[0].id, res.body.payments[0].id);
   assert.equal((await call('POST', '/supplier-payments', { token: asOwner, body: { ...body, amount: '50' } })).body.code, 'ALREADY_SAVED');
   assert.equal((await pay('10', { method: 'CHEQUE' })).body.code, 'INVALID');
   assert.equal((await pay('10', { fromDrawer: true })).body.code, 'INVALID');
@@ -187,9 +187,9 @@ it('a payment: owner PIN, sent twice saved once, two at once cannot overpay, che
 
 it("cancelling an earlier day's cash payment asks if the cash is going back in the drawer", async () => {
   await receive();
-  const first = (await pay('100', { method: 'CASH', fromDrawer: true })).body;
-  const second = (await pay('100', { method: 'CASH', fromDrawer: true })).body;
-  const sameDay = (await pay('100', { method: 'CASH', fromDrawer: true })).body;
+  const first = (await pay('100', { method: 'CASH', fromDrawer: true })).body.payments[0];
+  const second = (await pay('100', { method: 'CASH', fromDrawer: true })).body.payments[0];
+  const sameDay = (await pay('100', { method: 'CASH', fromDrawer: true })).body.payments[0];
   assert.equal((await cancelPayment(sameDay)).status, 204);
   await prisma.day.update({ where: { id: day.id }, data: { status: 'CLOSED' } });
   const next = (await call('POST', '/day/open', { token, body: { openingCash: '0' } })).body;

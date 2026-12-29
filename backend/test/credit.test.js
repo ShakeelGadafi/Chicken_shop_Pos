@@ -134,7 +134,8 @@ for (const [type, party, payIt] of [
     assert.equal((await add({ type, partyId: party().id })).body.code, 'ALREADY_SAVED');
     assert.equal((await add({ type, partyId: party().id, owedFrom: '2999-01-01' })).body.code, 'FUTURE');
     assert.equal((await add({ type, partyId: 0 })).status, 400);
-    const paid = (await payIt('200')).body;
+    const { body } = await payIt('200');
+    const paid = body.payments?.[0] ?? body;
     assert.equal((await edit(b, { amount: '199.99' })).body.code, 'BELOW_PAID');
     assert.equal((await remove(b)).body.code, 'HAS_PAYMENTS');
     assert.equal((await edit(b, { amount: '200', owedFrom: '2026-02-01', note: 'Old book' })).status, 200);

@@ -204,6 +204,7 @@ export const orderSchema = z.object({
     .max(200)
     .refine((lines) => new Set(lines.map((l) => l.itemId)).size === lines.length, 'An item is on the order twice'),
 });
+const ourChequeFields = z.object({ chequeNo: text('cheque number', 40), chequeBank: text('bank of the cheque', 60), chequeDate: date('cheque date') });
 export const deliverySchema = z.object({
   requestId: z.uuid(),
   supplierId: id,
@@ -212,7 +213,7 @@ export const deliverySchema = z.object({
   receivedDate: date('purchase date'),
   // The whole delivery is paid while the driver waits: cash from the drawer, bank, or our cheque. Null is pay later.
   payNow: z.enum(['CASH', 'BANK', 'CHEQUE']).nullable().default(null),
-  cheque: z.object({ chequeNo: text('cheque number', 40), chequeBank: text('bank of the cheque', 60), chequeDate: date('cheque date') }).nullish(),
+  cheque: ourChequeFields.nullish(),
   // An item may be here twice, once for each expiry date.
   lines: z
     // `total` is what was paid, sent for cartons, whose price may not divide into whole cents.
@@ -233,6 +234,19 @@ export const supplierPaymentSchema = z
   })
   .refine((p) => p.method !== 'CHEQUE' || (p.chequeNo && p.chequeDate), 'Enter the cheque number and date')
   .refine((p) => p.method === 'CASH' || !p.fromDrawer, 'Only cash can come out of the drawer');
+/** One payment in parts. A part that is not used is 0, null or an empty list. */
+export const supplierPartsSchema = z
+  .object({
+    requestId: z.uuid(),
+    supplierId: id,
+    cash: money,
+    fromDrawer: z.boolean(),
+    bank: money,
+    cheque: ourChequeFields.extend({ amount: money.refine((v) => Number(v) > 0, 'Enter the amount of the cheque') }).nullable(),
+    // Cheques of customers, given on
+    chequeIds: z.array(id).max(100).refine((ids) => new Set(ids).size === ids.length, 'A cheque is ticked twice'),
+  })
+  .refine((p) => Number(p.cash) > 0 || Number(p.bank) > 0 || p.cheque || p.chequeIds.length, 'Enter the amount');
 // cashMoved: only asked for a drawer payment of an earlier day
 export const cancelPaymentSchema = z.object({ reason, cashMoved: z.boolean().optional() });
 

@@ -2,9 +2,10 @@ import { Copy, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { billText, statementText, whatsAppNumber } from '@/lib/bill';
+import { supplierReceiptText } from '@/lib/buying';
 import { useItems, useSettings } from '@/lib/queries';
 
-/** Sends a text to a customer. WhatsApp opens with the message ready, and the person there presses Send. */
+/** Sends a text to a customer or a supplier. WhatsApp opens with the message ready, and the person there presses Send. */
 function Share({ name, phone, text, ready }) {
   const copy = async () => {
     try {
@@ -31,6 +32,11 @@ export function ShareBill({ bill }) {
   const shop = useSettings().data;
   const items = useItems().data;
   return <Share name="Bill" phone={bill.customer?.phone} text={() => billText(bill, shop, items)} ready={shop && items} />;
+}
+
+export function ShareSupplierPayment({ receipt }) {
+  const shop = useSettings().data;
+  return <Share name="Receipt" phone={receipt.payments[0].supplier.phone} text={() => supplierReceiptText(receipt, shop)} ready={shop} />;
 }
 
 export function ShareStatement({ statement, ready }) {

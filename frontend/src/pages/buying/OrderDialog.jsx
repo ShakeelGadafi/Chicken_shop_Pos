@@ -1,5 +1,5 @@
-import { X } from 'lucide-react';
-import { useState } from 'react';
+import { Plus, X } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ItemPicker } from '@/components/ItemPicker';
 import { FormError } from '@/components/LoginCard';
@@ -24,7 +24,13 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
   );
   const available = items.filter((i) => i.isActive && i.chickenRole !== 'PART' && !lines.some((l) => l.itemId === i.id));
   const fromSupplier = available.filter((i) => supplierId && i.supplierId === Number(supplierId)).sort((a, b) => isLow(b) - isLow(a));
+  // Add item shows every item to press, the supplier's own first.
+  const [showAll, setShowAll] = useState(false);
+  const picker = useRef(null);
+  const sorted = [...available].sort((a, b) => fromSupplier.includes(b) - fromSupplier.includes(a));
+  const choices = showAll ? sorted : fromSupplier;
   const add = (i) => {
+    setShowAll(false);
     setLines([...lines, { itemId: i.id, qty: '', cost: i.costPrice > 0 ? centsText(cents(i.costPrice)) : '' }]);
     setError('');
   };
@@ -76,13 +82,12 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
             <Input type="date" min={todayText()} value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
           </Field>
         </div>
-        <ItemPicker
-          items={[...available].sort((a, b) => fromSupplier.includes(b) - fromSupplier.includes(a))}
-          onPick={add}
-        />
-        {fromSupplier.length > 0 && (
+        <div ref={picker}>
+          <ItemPicker items={sorted} onPick={add} />
+        </div>
+        {choices.length > 0 && (
           <div className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">
-            {fromSupplier.map((i) => (
+            {choices.map((i) => (
               <button
                 key={i.id}
                 type="button"
@@ -142,7 +147,19 @@ export function OrderDialog({ order, items, suppliers, onSaved, onClose }) {
           <Button variant="outline" size="lg" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="outline" size="lg" className="ml-auto" onClick={() => save(false)} disabled={busy}>
+          <Button
+            variant="outline"
+            size="lg"
+            className="ml-auto"
+            disabled={busy || !available.length}
+            onClick={() => {
+              setShowAll(true);
+              picker.current.querySelector('input').focus();
+            }}
+          >
+            <Plus size={16} aria-hidden /> Add item
+          </Button>
+          <Button variant="outline" size="lg" onClick={() => save(false)} disabled={busy}>
             {order?.status === 'SENT' ? 'Save' : 'Save draft'}
           </Button>
           <Button type="submit" size="lg" disabled={busy}>

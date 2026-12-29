@@ -6,6 +6,7 @@ import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
 import { lockDay } from './day.service.js';
+import { cancelPaid, restorePaid } from './supplier-bill.service.js';
 
 const { Decimal } = Prisma;
 const TX = { timeout: 20_000, maxWait: 10_000 };
@@ -20,6 +21,7 @@ const include = {
   banker: name,
   passer: name,
   returner: name,
+  supplier_payment: { include: { supplier: name, user: name } },
   debt: { include: { allocs: { where: { payment: { status: 'ACTIVE' } }, orderBy: { id: 'asc' }, include: { payment: { include: { cheque: true, user: name } } } } } },
 };
 
@@ -37,6 +39,7 @@ const toCheque = (c) => ({
   received: { at: c.created_at, by: c.receiver.name },
   banked: c.banked_at && { at: c.banked_at, by: c.banker.name },
   passed: c.passed_at && { at: c.passed_at, by: c.passer.name },
+  given: c.supplier_payment && { at: c.supplier_payment.created_at, by: c.supplier_payment.user.name, supplier: c.supplier_payment.supplier.name },
   returned: c.returned_at && { at: c.returned_at, by: c.returner.name, reason: c.return_reason, charge: c.bank_charge },
   debt: c.debt && {
     id: c.debt.id,
@@ -85,7 +88,7 @@ export const giveBackCheque = async (tx, from) => {
   const cheque = await tx.cheque.findUnique({ where: from });
   if (!cheque) return;
   if (cheque.status !== 'IN_HAND') {
-    throw new AppError(409, 'CHEQUE_USED', `Cheque ${cheque.cheque_no} was already taken to the bank. See Customers, Cheques.`);
+    throw new AppError(409, 'CHEQUE_USED', `Cheque ${cheque.cheque_no} was already taken to the bank or given to a supplier. See Customers, Cheques.`);
   }
   await tx.cheque.update({ where: { id: cheque.id }, data: { status: 'VOID' } });
 };
@@ -120,14 +123,16 @@ export const passCheque = (req, id) =>
     data: () => ({ status: 'PASSED', passed_by: req.user.id, passed_at: new Date() }),
   }));
 
-/** The bill it paid stays as it was. What the customer owes again is a debt of its own, so nothing of a closed day changes. */
+/** Also for a cheque that was given to a supplier: the supplier is then owed again.
+ * The bill it paid stays as it was. What the customer owes again is a debt of its own, so nothing of a closed day changes. */
 export const returnCheque = (req, id) =>
-  change(req, id, ['BANKED', 'PASSED'], (tx, cheque, label) => {
+  change(req, id, ['BANKED', 'PASSED', 'GIVEN'], (tx, cheque, label) => {
     const { reason, charge } = req.body;
     return {
       permission: 'money.payment_cancel',
       summary: `Returned by the bank: ${label}. ${reason}${Number(charge) ? `. Bank charge ${rs(charge)}` : ''}`,
       data: async () => {
+        if (cheque.supplier_payment_id) await cancelPaid(tx, cheque.supplier_payment_id, `Cheque returned by the bank: ${reason}`, req.user.id);
         const owed = cheque.amount.add(charge);
         const today = new Date(businessDate());
         const debt = await tx.bill.create({
@@ -172,7 +177,9 @@ export const undoCheque = (req, id) =>
             data: { status: 'CANCELLED', cancelled_by: req.user.id, cancelled_at: new Date(), cancel_reason: 'Cheque was not returned' },
           });
         }
-        return UNDO[cheque.status];
+        if (!cheque.supplier_payment_id) return UNDO[cheque.status];
+        await restorePaid(tx, cheque.supplier_payment_id);
+        return { ...UNDO.RETURNED, status: 'GIVEN' };
       },
     };
   });

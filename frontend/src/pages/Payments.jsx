@@ -4,6 +4,7 @@ import { useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ReasonDialog } from '@/components/ReasonDialog';
 import { printPayment } from '@/components/Receipt';
+import { SupplierReceipt } from '@/components/SupplierReceipt';
 import { Button } from '@/components/ui/button';
 import { Checkbox, SearchBox } from '@/components/ui/form';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
@@ -13,7 +14,7 @@ import { amount, cents, rs } from '@/lib/money';
 import { useBalancesRefresh, useCustomerPayments, useSupplierPayments } from '@/lib/queries';
 import { formatDate, formatTime } from '@/lib/utils';
 
-const METHOD = { CASH: 'Cash', CARD: 'Card', BANK: 'Bank', CHEQUE: 'Cheque' };
+const METHOD = { CASH: 'Cash', CARD: 'Card', BANK: 'Bank', CHEQUE: 'Cheque', PARTY_CHEQUE: 'Customer cheque' };
 const KINDS = {
   customer: {
     useList: useCustomerPayments,
@@ -47,17 +48,20 @@ export function Payments({ kind }) {
   const [query, setQuery] = useState('');
   const [cancelling, setCancelling] = useState(null);
   const [cashMoved, setCashMoved] = useState(false);
+  const [receipt, setReceipt] = useState(null);
 
   const byDrawer = (p) => p.intoDrawer ?? p.fromDrawer;
   const how = (p) => {
-    if (p.method === 'CHEQUE') return [`No ${p.chequeNo}`, p.chequeBank, formatDate(p.chequeDate), p.chequePassedAt && 'paid by the bank'].filter(Boolean).join(', ');
+    if (p.chequeNo) return [p.chequeOf, `No ${p.chequeNo}`, p.chequeBank, formatDate(p.chequeDate), p.chequePassedAt && 'paid by the bank'].filter(Boolean).join(', ');
     return p.method === 'CASH' ? k.drawer[byDrawer(p) ? 0 : 1] : '';
   };
   const all = payments.data ?? [];
   const text = query.trim().toLowerCase();
-  const shown = all.filter((p) => `${p[kind].name} ${p.chequeNo ?? ''} ${p.paidFor.map(billName).join(' ')}`.toLowerCase().includes(text));
+  const shown = all.filter((p) => `${p[kind].name} ${p.chequeNo ?? ''} ${p.chequeOf ?? ''} ${p.paidFor.map(billName).join(' ')}`.toLowerCase().includes(text));
   // That day's cash was already counted, so ask if cash is really moving now.
   const asksCash = cancelling && byDrawer(cancelling) && cancelling.dayId !== day.id;
+
+  const partyCheque = cancelling?.method === 'PARTY_CHEQUE';
 
   const cancel = async (reason) => {
     await api.post(`/${kind}-payments/${cancelling.id}/cancel`, { reason, ...(asksCash && { cashMoved }) });
@@ -99,6 +103,15 @@ export function Payments({ kind }) {
                     </>
                   ) : (
                     <div className="flex gap-2">
+                      {kind === 'supplier' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setReceipt({ copy: true, payments: all.filter((x) => x.status === 'ACTIVE' && (x.id === p.id || (p.splitId && x.splitId === p.splitId))).reverse() })}
+                        >
+                          Receipt
+                        </Button>
+                      )}
                       {kind === 'customer' && (
                         <Button variant="outline" size="sm" aria-label="Print the receipt again" onClick={() => printPayment(p, { copy: true })}>
                           <Printer size={14} aria-hidden />
@@ -122,12 +135,13 @@ export function Payments({ kind }) {
           </Table>
         </ListState>
       </div>
+      {receipt && <SupplierReceipt receipt={receipt} onClose={() => setReceipt(null)} />}
       {cancelling && (
         <ReasonDialog
           title="Cancel this payment?"
-          description={`${rs(cents(cancelling.amount))} ${k.word} ${cancelling[kind].name}. The bills it paid become unpaid again.`}
+          description={`${rs(cents(cancelling.amount))} ${k.word} ${cancelling[kind].name}. The bills it paid become unpaid again.${partyCheque ? ' The cheque is with us again. If the bank returned it, do not cancel here: go to Customers, Cheques.' : ''}`}
           confirm="Cancel payment"
-          suggestions={k.reasons}
+          suggestions={partyCheque ? ['Supplier gave the cheque back', 'Wrong cheque', 'Wrong supplier'] : k.reasons}
           onConfirm={cancel}
           onClose={() => setCancelling(null)}
         >

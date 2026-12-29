@@ -21,6 +21,8 @@ export const useSupplierBills = list('supplier-bills', '/supplier-bills');
 export const useSupplierPayments = list('supplier-payments', '/supplier-payments');
 export const useCustomerPayments = list('customer-payments', '/customer-payments');
 export const useCheques = list('cheques', '/cheques');
+/** Customers' cheques that are with us and can be given to a supplier. */
+export const usePartyCheques = list('party-cheques', '/supplier-payments/party-cheques');
 export const useOpeningBalances = list('opening-balances', '/opening-balances');
 export const useReconcile = list('reconcile', '/reconcile');
 export const useCashMoves = list('cash-moves', '/cash-moves');
@@ -52,10 +54,10 @@ export const useStockRefresh = () => useRefresh(STOCK);
 /** After the chicken was weighed. */
 export const useReconcileRefresh = () => useRefresh([...STOCK, 'reconcile']);
 /** After an order, a delivery or a supplier payment was saved or cancelled. */
-export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'bill-photo', 'supplier-bills', 'supplier-payments', 'money-calendar']);
+export const useBuyingRefresh = () => useRefresh([...STOCK, 'orders', 'deliveries', 'bill-photo', 'supplier-bills', 'supplier-payments', 'money-calendar', 'cheques', 'party-cheques']);
 /** After a payment or an opening balance was saved or cancelled. */
 export const useBalancesRefresh = () =>
-  useRefresh(['customers', 'customer-payments', 'cheques', 'statement', 'opening-balances', 'deliveries', 'supplier-bills', 'supplier-payments']);
+  useRefresh(['customers', 'customer-payments', 'cheques', 'statement', 'opening-balances', 'deliveries', 'supplier-bills', 'supplier-payments', 'money-calendar', 'party-cheques']);
 export const useBills = (view) =>
   useQuery({ queryKey: ['bills', view], queryFn: async () => (await api.get('/bills', { params: { view } })).data });
 

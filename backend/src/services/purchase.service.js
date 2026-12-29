@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { lineTotal, rs } from '../logic/billing.js';
 import { orderStatus } from '../logic/buying.js';
-import { businessDate } from '../logic/dates.js';
+import { businessDate, dateTimeNo } from '../logic/dates.js';
 import { changesOf } from '../logic/history.js';
 import { quantityText } from '../logic/stock.js';
 import { AppError } from '../middleware/error.js';
@@ -231,8 +231,12 @@ export const receive = (req) =>
 
     const due = new Date(receivedDate);
     due.setUTCDate(due.getUTCDate() + supplier.credit_days);
+    // The day is locked, so no other purchase takes the same number meanwhile.
+    const no = dateTimeNo();
+    const sameMinute = await tx.grn.count({ where: { grn_no: { startsWith: no } } });
     const grn = await tx.grn.create({
       data: {
+        grn_no: sameMinute ? `${no}-${sameMinute + 1}` : no,
         request_id: requestId,
         supplier_id: supplierId,
         po_id: poId,

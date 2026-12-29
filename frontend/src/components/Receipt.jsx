@@ -3,15 +3,18 @@ import { createPortal } from 'react-dom';
 import { useItems, useSettings } from '@/lib/queries';
 import { reportGroups } from '@/lib/dayEnd';
 import { cardName, CARDS, paymentLines } from '@/lib/bill';
-import { billName, orderTotal } from '@/lib/buying';
+import { billName, orderTotal, supplierReceipt } from '@/lib/buying';
 import { amount, cents, grams, lineCents, lineQuantity, quantity } from '@/lib/money';
 import { billCode } from '@/lib/till';
 import { formatDate, formatTime } from '@/lib/utils';
 
-let show = () => {};
+// Sent through the window: a variable of this file would be a different one after a live update, and Print would do nothing.
+const show = (job) => window.dispatchEvent(new CustomEvent('print-paper', { detail: job }));
 /** Prints a bill. In the shop Chrome sends it straight to the 80mm printer. */
 export const printReceipt = (bill, { copy = false } = {}) => show({ bill, copy });
 export const printPayment = (payment, { copy = false } = {}) => show({ payment, copy });
+/** { payments, owesNow, copy } */
+export const printSupplierPayment = (supplierPayment) => show({ supplierPayment });
 export const printStatement = (statement) => show({ statement });
 export const printOrder = (order) => show({ order });
 /** Finished card bills, to check against the card machine. */
@@ -99,6 +102,22 @@ const PaymentLines = ({ payment, copy }) => (
   </>
 );
 
+const SupplierPaymentLines = ({ receipt }) => (
+  <>
+    <Line strong label="Payment to supplier" />
+    {supplierReceipt(receipt).map((group, i) => (
+      <div key={i}>
+        {i > 0 && <hr />}
+        {group.map(([label, value, strong], n) => (
+          <Line key={n} label={label} value={value} strong={strong} />
+        ))}
+      </div>
+    ))}
+    <hr />
+    <p className="mt-8">Signature of supplier: ....................</p>
+  </>
+);
+
 const StatementLines = ({ statement }) => (
   <>
     <Line strong label="Statement" value={formatDate(new Date())} />
@@ -178,15 +197,16 @@ export function ReceiptPrinter() {
   const [job, setJob] = useState(null);
 
   useEffect(() => {
-    show = setJob;
-    return () => (show = () => {});
+    const print = (event) => setJob(event.detail);
+    window.addEventListener('print-paper', print);
+    return () => window.removeEventListener('print-paper', print);
   }, []);
   useEffect(() => {
     if (job) window.print();
   }, [job]);
 
   if (!job || !settings.data) return null;
-  const { bill, copy, order, payment, statement, report, period, cards } = job;
+  const { bill, copy, order, payment, statement, report, period, cards, supplierPayment } = job;
   const shop = settings.data;
   const byId = new Map(items.data?.map((i) => [i.id, i]));
 
@@ -200,13 +220,14 @@ export function ReceiptPrinter() {
       <hr />
       {order && <OrderLines order={order} items={byId} />}
       {payment && <PaymentLines payment={payment} copy={copy} />}
+      {supplierPayment && <SupplierPaymentLines receipt={supplierPayment} />}
       {statement && <StatementLines statement={statement} />}
       {cards && <CardLines cards={cards} />}
       {report && <ReportLines report={report} copy={copy} />}
       {period && <PeriodLines period={period} />}
       {bill && <BillLines bill={bill} copy={copy} items={byId} />}
       <hr />
-      {!order && !report && !period && !cards && <p className="text-center">{shop.receiptFooter}</p>}
+      {!order && !report && !period && !cards && !supplierPayment && <p className="text-center">{shop.receiptFooter}</p>}
     </div>,
     document.body,
   );

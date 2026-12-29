@@ -36,20 +36,24 @@ export const listOpenBills = async () => {
   }));
 };
 
-const include = {
-  supplier: { select: { id: true, name: true } },
+export const include = {
+  supplier: { select: { id: true, name: true, phone: true } },
   user: { select: { name: true } },
-  allocs: { orderBy: { id: 'asc' }, include: { bill: { select: { grn: { select: { grn_no: true } } } } } },
+  party_cheque: { select: { customer: { select: { name: true } } } },
+  allocs: { orderBy: { id: 'asc' }, include: { bill: { select: { grn: { select: { grn_no: true, invoice_no: true } } } } } },
 };
 const toPayment = (p) => ({
   id: p.id,
   paymentNo: p.payment_no,
+  // The parts of one split payment have the same
+  splitId: p.request_id?.includes(':') ? p.request_id.split(':')[0] : null,
   supplier: p.supplier,
   amount: p.amount,
   method: p.method,
   chequeNo: p.cheque_no,
   chequeBank: p.cheque_bank,
   chequeDate: day(p.cheque_date),
+  chequeOf: p.party_cheque?.customer.name ?? null,
   chequePassedAt: p.cheque_passed_at,
   fromDrawer: p.from_drawer,
   at: p.created_at,
@@ -57,8 +61,13 @@ const toPayment = (p) => ({
   user: p.user.name,
   status: p.status,
   cancelReason: p.cancel_reason,
-  paidFor: p.allocs.map((a) => ({ grnNo: a.bill.grn?.grn_no ?? null, amount: a.amount })),
+  paidFor: p.allocs.map((a) => ({ grnNo: a.bill.grn?.grn_no ?? null, invoiceNo: a.bill.grn?.invoice_no ?? '', amount: a.amount })),
 });
+/** The payments just made, and what is still owed to the supplier, for the receipt. */
+export const forReceipt = async (tx, supplierId, payments) => {
+  const { _sum } = await tx.supplierBill.aggregate({ where: { ...open, supplier_id: supplierId }, _sum: { amount: true, paid_amount: true } });
+  return { payments: payments.map(toPayment), owesNow: (_sum.amount ?? new Decimal(0)).sub(_sum.paid_amount ?? 0) };
+};
 
 export const listPayments = async () =>
   (await prisma.supplierPayment.findMany({ orderBy: { id: 'desc' }, take: 500, include })).map(toPayment);
@@ -66,6 +75,37 @@ export const listPayments = async () =>
 export const METHOD = { CASH: 'in cash', BANK: 'by bank transfer', CHEQUE: 'by cheque' };
 const setPaid = (tx, bill, paid) =>
   tx.supplierBill.update({ where: { id: bill.id }, data: { paid_amount: paid, status: paidStatus(bill.amount, paid) } });
+
+/** The open bills of a supplier, oldest first. Refuses to pay more than is owed. */
+export const billsToPay = async (tx, supplier, amount) => {
+  const bills = await tx.supplierBill.findMany({ where: { ...open, supplier_id: supplier.id }, orderBy: oldestFirst });
+  const owed = bills.reduce((sum, b) => sum.add(b.amount.sub(b.paid_amount)), new Decimal(0));
+  if (owed.lt(amount)) throw new AppError(409, 'TOO_MUCH', `Only ${rs(owed)} is owed to ${supplier.name}.`);
+  return bills;
+};
+/** Saves a payment and what it paid. */
+export const payBills = async (tx, bills, data) => {
+  const parts = allocate(bills.map((b) => ({ id: b.id, left: b.amount.sub(b.paid_amount) })), data.amount);
+  const byId = new Map(bills.map((b) => [b.id, b]));
+  for (const p of parts) await setPaid(tx, byId.get(p.id), byId.get(p.id).paid_amount.add(p.amount));
+  return tx.supplierPayment.create({ data: { ...data, allocs: { create: parts.map((p) => ({ bill_id: p.id, amount: p.amount })) } }, include });
+};
+/** Takes a payment off its bills, which are then open again. */
+export const cancelPaid = async (tx, id, reason, userId) => {
+  const allocs = await tx.supplierPaymentAlloc.findMany({ where: { payment_id: id }, include: { bill: true } });
+  for (const a of allocs) await setPaid(tx, a.bill, a.bill.paid_amount.sub(a.amount));
+  await tx.supplierPayment.update({ where: { id }, data: { status: 'CANCELLED', cancelled_by: userId, cancelled_at: new Date(), cancel_reason: reason } });
+};
+/** Puts a cancelled payment back on its bills, if they were not paid in another way since. */
+export const restorePaid = async (tx, id) => {
+  const allocs = await tx.supplierPaymentAlloc.findMany({ where: { payment_id: id }, include: { bill: true } });
+  for (const a of allocs) {
+    const paid = a.bill.paid_amount.add(a.amount);
+    if (a.bill.status === 'CANCELLED' || paid.gt(a.bill.amount)) throw new AppError(409, 'BILL_PAID', 'The supplier was already paid in another way for this cheque. Cancel that payment first.');
+    await setPaid(tx, a.bill, paid);
+  }
+  await tx.supplierPayment.update({ where: { id }, data: { status: 'ACTIVE', cancelled_by: null, cancelled_at: null, cancel_reason: null } });
+};
 
 /** Bills the calendar and the bank reminder follow. A purchase with any chicken in it is not one of them. */
 export const OTHER_ITEMS = { OR: [{ grn_id: null }, { grn: { lines: { none: { item: CHICKEN } } } }] };
@@ -85,40 +125,31 @@ export const paySupplier = (req) =>
     const openDay = await lockOpenDay(tx); // also keeps two payments from clearing the same bill
     const done = await tx.supplierPayment.findUnique({ where: { request_id: requestId }, include });
     if (done) {
-      if (done.amount.equals(amount) && done.supplier_id === supplierId && done.method === method) return toPayment(done);
+      if (done.amount.equals(amount) && done.supplier_id === supplierId && done.method === method) return forReceipt(tx, supplierId, [done]);
       throw new AppError(409, 'ALREADY_SAVED', `This payment was already saved as ${rs(done.amount)}. See Payments made.`);
     }
 
     const supplier = await tx.supplier.findUnique({ where: { id: supplierId } });
     if (!supplier) throw new AppError(400, 'NO_SUPPLIER', 'Choose the supplier.');
-    const bills = await tx.supplierBill.findMany({ where: { ...open, supplier_id: supplierId }, orderBy: oldestFirst });
-    const owed = bills.reduce((sum, b) => sum.add(b.amount.sub(b.paid_amount)), new Decimal(0));
-    if (owed.lt(amount)) throw new AppError(409, 'TOO_MUCH', `Only ${rs(owed)} is owed to ${supplier.name}.`);
+    const bills = await billsToPay(tx, supplier, amount);
 
     const allowedBy = await authorize(req, [{ action: 'money.supplier_payment', summary: `Pay ${supplier.name} ${rs(amount)} ${METHOD[method]}` }], tx);
 
-    const parts = allocate(bills.map((b) => ({ id: b.id, left: b.amount.sub(b.paid_amount) })), amount);
-    const byId = new Map(bills.map((b) => [b.id, b]));
-    for (const p of parts) await setPaid(tx, byId.get(p.id), byId.get(p.id).paid_amount.add(p.amount));
     const cheque = method === 'CHEQUE' && (await ourCheque(tx, req.body));
     const summary = `Paid ${supplier.name} ${rs(amount)} ${METHOD[method]}`;
     await logActivity({ userId: req.user.id, action: 'supplier_payment', summary, allowedBy }, tx);
-    return toPayment(
-      await tx.supplierPayment.create({
-        data: {
-          request_id: requestId,
-          supplier_id: supplierId,
-          amount,
-          method,
-          ...cheque,
-          from_drawer: fromDrawer,
-          day_id: openDay.id,
-          user_id: req.user.id,
-          allocs: { create: parts.map((p) => ({ bill_id: p.id, amount: p.amount })) },
-        },
-        include,
+    return forReceipt(tx, supplierId, [
+      await payBills(tx, bills, {
+        request_id: requestId,
+        supplier_id: supplierId,
+        amount,
+        method,
+        ...cheque,
+        from_drawer: fromDrawer,
+        day_id: openDay.id,
+        user_id: req.user.id,
       }),
-    );
+    ]);
   }, TX);
 
 /** Marks that the money of our cheque left the bank, or takes the mark away. */
@@ -139,7 +170,7 @@ export const cancelPayment = (req, id) =>
   prisma.$transaction(async (tx) => {
     const { reason, cashMoved } = req.body;
     const openDay = await lockOpenDay(tx);
-    const payment = await tx.supplierPayment.findUnique({ where: { id }, include: { supplier: true, allocs: { include: { bill: true } } } });
+    const payment = await tx.supplierPayment.findUnique({ where: { id }, include: { supplier: true } });
     if (payment?.status !== 'ACTIVE') throw new AppError(409, 'NOT_ACTIVE', 'This payment was already cancelled.');
     // Today's drawer payment simply drops out of today's cash. An earlier day was already counted, so ask.
     const earlierCash = payment.from_drawer && payment.day_id !== openDay.id;
@@ -149,11 +180,9 @@ export const cancelPayment = (req, id) =>
     const summary = `Cancel payment ${payment.payment_no} to ${payment.supplier.name}, ${rs(payment.amount)}`;
     const allowedBy = await authorize(req, [{ action: 'money.payment_cancel', summary }], tx);
 
-    for (const a of payment.allocs) await setPaid(tx, a.bill, a.bill.paid_amount.sub(a.amount));
-    await tx.supplierPayment.update({
-      where: { id },
-      data: { status: 'CANCELLED', cancelled_by: req.user.id, cancelled_at: new Date(), cancel_reason: reason },
-    });
+    await cancelPaid(tx, id, reason, req.user.id);
+    // A customer's cheque is with us again.
+    await tx.cheque.updateMany({ where: { supplier_payment_id: id }, data: { status: 'IN_HAND', supplier_payment_id: null } });
     if (earlierCash && cashMoved) {
       await tx.cashMove.create({
         data: {

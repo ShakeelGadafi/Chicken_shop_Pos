@@ -230,6 +230,10 @@ The bell warns when a supplier bill is due in 3 days, due today, or overdue.
 - **Chicken is not in it** (owner's rule, 29 Dec 2026). A purchase with any chicken in it is left out of the calendar and of the bank reminder, whoever the supplier is. The bell still tells when its bill is due. One cheque that pays chicken and other bills together is shown in full.
 - On top: late to pay, to pay in 7 days, money to **keep in the bank** for our cheques (for each bank), and money coming in.
 - The bell says how much to keep in the bank from 3 days before the date of our cheque. After its date, the cheque is marked **Money left the bank**. Until then the bell keeps asking.
+- **Party cheque.** In Bills to pay, "Party chq" shows the customers' cheques that are with us. Tick the ones given to the supplier; the amount is their total, and may not be more than is owed. Each cheque is a payment of its own. It needs no money in our bank, so it leaves the calendar. Wholesale cheques are shown to the owner only.
+- **Split payment.** One payment to a supplier in parts: cash, bank, our cheque and customers' cheques. All parts are saved together or not at all. Each part is then a payment of its own in Suppliers > Payments, and is cancelled on its own.
+- **Receipt.** After a payment to a supplier the receipt opens: print, WhatsApp or copy text. A split payment has one receipt with all its parts. Suppliers > Payments > Receipt opens it again as a copy.
+- **A party cheque comes back.** Customers > Cheques > "Bank returned it": the customer owes the amount again (with the bank charge), and the supplier's bill is open again for that cheque. If the supplier only hands the cheque back, cancel the payment in Suppliers > Payments: the cheque is with us again.
 - Our cheque that was returned is cancelled in Payments (reason "Cheque bounced"). Its bills are then open again.
 
 ## 8a. Cancelling a delivery or a payment

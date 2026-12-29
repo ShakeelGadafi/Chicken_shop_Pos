@@ -245,12 +245,13 @@ it('cash in and out is saved once, and other reasons need a note', async () => {
 
 const supplierPayment = async () => {
   ok(await call('POST', '/opening-balances', { token: asOwner, body: { type: 'supplier', partyId: farm.id, amount: '500', owedFrom: '2026-01-10', note: '' } }));
-  return ok(
+  const receipt = ok(
     await call('POST', '/supplier-payments', {
       token: asOwner,
       body: { requestId: randomUUID(), supplierId: farm.id, amount: '250', method: 'CASH', fromDrawer: true, chequeNo: '', chequeDate: null },
     }),
   );
+  return receipt.payments[0];
 };
 const customerPayment = (amount) =>
   call('POST', '/customer-payments', { token: asOwner, body: { requestId: randomUUID(), customerId: hotel.id, amount, method: 'CASH', intoDrawer: true } });

@@ -11,7 +11,7 @@ import { useReport, useSummary } from '@/lib/queries';
 import { cn, formatDate } from '@/lib/utils';
 
 const REASON = { CHANGE: 'Change money', ICE: 'Ice', TRANSPORT: 'Transport', PAYMENT_CANCELLED: 'Payment cancelled', OTHER: 'Other' };
-const METHOD = { CASH: 'Cash', CARD: 'Card', BANK: 'Bank', CHEQUE: 'Cheque' };
+const METHOD = { CASH: 'Cash', CARD: 'Card', BANK: 'Bank', CHEQUE: 'Cheque', PARTY_CHEQUE: 'Customer cheques given' };
 
 /** The report as groups of [label, cents, { strong, down }]. `down`: less of it is better. */
 const groupsOf = (s) => {
@@ -43,7 +43,7 @@ const groupsOf = (s) => {
     ...(s.purchases
       ? [
           ['Bought from suppliers', [['Chicken', c(s.purchases.chicken)], ['Other items', c(s.purchases.total) - c(s.purchases.chicken)], ['Total bought', c(s.purchases.total), { strong: true }]]],
-          ['Paid to suppliers', [...methods(s.toSuppliers, ['CASH', 'BANK', 'CHEQUE']), ['Total paid', all(s.toSuppliers), { strong: true }]]],
+          ['Paid to suppliers', [...methods(s.toSuppliers, ['CASH', 'BANK', 'CHEQUE', 'PARTY_CHEQUE']), ['Total paid', all(s.toSuppliers), { strong: true }]]],
         ]
       : []),
     [

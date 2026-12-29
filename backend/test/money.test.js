@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { prisma } from '../src/config/prisma.js';
-import { businessDate } from '../src/logic/dates.js';
+import { businessDate, dateTimeNo } from '../src/logic/dates.js';
 import { call, login, reset, start, stop } from './helpers.js';
 
 let token, asOwner, soap, farm, hotel;
@@ -32,6 +32,15 @@ const buy = (qty, over) =>
 const calendar = async (from = today, to = inDays(30)) => ok(await call('GET', `/money-calendar?from=${from}&to=${to}`, { token: asOwner }));
 const notices = async () => ok(await call('GET', '/notifications', { token: asOwner })).filter((n) => n.id.startsWith('our-cheques')).map((n) => [n.tone, n.title, n.detail]);
 const summary = async (headers) => ok(await call('GET', `/reports/summary?from=${today}&to=${today}`, { token: asOwner, headers }));
+
+test('a purchase is numbered by its date and time, and no number is used twice', async () => {
+  assert.equal(dateTimeNo(new Date('2026-12-29T12:52:00Z')), '20261229-1822');
+  assert.equal(dateTimeNo(new Date('2026-12-28T18:35:00Z')), '20261229-0005');
+  const numbers = [];
+  for (let i = 0; i < 3; i++) numbers.push(ok(await buy('1')).grnNo);
+  assert.equal(new Set(numbers).size, 3);
+  for (const no of numbers) assert.match(no, /^\d{8}-\d{4}(-\d)?$/);
+});
 
 test('a purchase paid by our cheque: the reminder, the calendar, and the money leaving the bank', async () => {
   assert.equal((await buy('10', { payNow: 'CHEQUE' })).body.code, 'INVALID');

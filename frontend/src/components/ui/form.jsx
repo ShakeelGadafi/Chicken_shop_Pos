@@ -38,7 +38,7 @@ export const Segmented = ({ label, options, value, onChange, disabled }) => {
       {options.map(([key, text]) => (
         <label
           key={key}
-          className="flex h-9 flex-1 cursor-pointer items-center justify-center rounded px-2 text-[13px] font-medium text-muted has-checked:bg-surface has-checked:font-semibold has-checked:text-ink has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-primary"
+          className="flex h-9 flex-1 cursor-pointer items-center justify-center rounded px-1 text-[13px] font-medium whitespace-nowrap text-muted has-checked:bg-surface has-checked:font-semibold has-checked:text-ink has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-primary"
         >
           <input type="radio" name={name} className="sr-only" checked={value === key} onChange={() => onChange(key)} />
           {text}

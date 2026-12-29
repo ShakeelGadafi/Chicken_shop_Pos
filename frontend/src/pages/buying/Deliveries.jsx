@@ -59,12 +59,12 @@ export function Deliveries() {
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           <ListState query={deliveries} isEmpty={!shown.length} empty={all.length ? 'No purchase matches.' : 'No purchases yet. Enter one on the New purchase tab.'}>
-            <Table columns={[{ label: 'Purchase' }, { label: 'Date' }, { label: 'Supplier' }, { label: 'Total', right: true }, { label: 'Bill' }]}>
+            <Table columns={[{ label: 'Purchase no' }, { label: 'Date' }, { label: 'Supplier' }, { label: 'Total', right: true }, { label: 'Bill' }]}>
               {shown.map((d) => (
                 <Row key={d.id} selected={d.id === selected?.id} onOpen={() => setSelectedId(d.id)}>
                   <Cell>
                     <button type="button" className="font-mono text-[13px] whitespace-nowrap">
-                      Purchase {d.grnNo}
+                      {d.grnNo}
                     </button>
                   </Cell>
                   <Cell className="whitespace-nowrap">{formatDate(d.receivedDate)}</Cell>

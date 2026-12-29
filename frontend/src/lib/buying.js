@@ -1,6 +1,7 @@
-import { cents, centsText, grams, gramsText, lineCents, roundToRupee } from '@/lib/money';
+import { amount, cents, centsText, grams, gramsText, lineCents, roundToRupee } from '@/lib/money';
 import { daysLeft } from '@/lib/stock';
 import { billCode } from '@/lib/till';
+import { formatDate, formatTime } from '@/lib/utils';
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' });
 export const todayText = () => today.format(new Date());
@@ -34,6 +35,44 @@ export const dueBadge = (bill) => {
 
 /** A supplier's bill, a credit bill, a returned cheque, or money owed from before this system. */
 export const billName = (b) => (b.grnNo ? `Purchase ${b.grnNo}` : b.returnedCheque ? `Returned cheque ${b.returnedCheque}` : b.billNo ? billCode(b.billNo) : 'Old debt');
+
+const PAID_BY = { CASH: 'Cash', BANK: 'Bank transfer', CHEQUE: 'Cheque', PARTY_CHEQUE: 'Customer cheque' };
+/** What a supplier receipt says, as groups of [label, value, strong]. One payment, or all parts of a split one. For the paper and for the text. */
+export const supplierReceipt = ({ payments, owesNow, copy }) => {
+  const [first] = payments;
+  const paidFor = new Map();
+  for (const a of payments.flatMap((p) => p.paidFor)) {
+    const name = [billName(a), a.invoiceNo && `Invoice ${a.invoiceNo}`].filter(Boolean).join(', ');
+    paidFor.set(name, (paidFor.get(name) ?? 0) + cents(a.amount));
+  }
+  return [
+    [
+      [`Payment ${payments.map((p) => p.paymentNo).join(', ')}${copy ? ' (copy)' : ''}`],
+      ['Date', `${formatDate(first.at)} ${formatTime(first.at)}`],
+      ['Supplier', first.supplier.name],
+      ['Paid by', first.user],
+    ],
+    [['PAID Rs.', amount(payments.reduce((sum, p) => sum + cents(p.amount), 0)), true]],
+    payments.flatMap((p) =>
+      [
+        [PAID_BY[p.method], amount(cents(p.amount))],
+        p.chequeNo && ['Cheque no', p.chequeNo],
+        p.chequeBank && ['Bank', p.chequeBank],
+        p.chequeDate && ['Cheque date', formatDate(p.chequeDate)],
+        p.chequeOf && ['Cheque of', p.chequeOf],
+      ].filter(Boolean),
+    ),
+    [['Paid for'], ...[...paidFor].map(([name, value]) => [name, amount(value)])],
+    // Not on a copy: more may have been bought or paid since.
+    owesNow === undefined ? [] : [['Still to pay Rs.', amount(cents(owesNow)), true]],
+  ].filter((group) => group.length);
+};
+export const supplierReceiptText = (receipt, shop) =>
+  [
+    [shop.shopName, shop.address, shop.phone].filter(Boolean).join('\n'),
+    'PAYMENT TO SUPPLIER',
+    ...supplierReceipt(receipt).map((group) => group.map(([label, value]) => (value === undefined ? label : `${label}: ${value}`.replace(' Rs.: ', ': Rs. '))).join('\n')),
+  ].join('\n\n');
 
 /** Oldest bill first, the same as the backend does it. */
 export const splitPayment = (bills, amount) => {

@@ -38,6 +38,79 @@ const pay = (amount, over) =>
 const owes = async () => ok(await call('GET', '/customers', { token }))[0].openBills.map((b) => [b.returnedCheque ?? b.billNo, b.left]);
 const statement = async () => ok(await call('GET', `/customers/${hotel.id}/statement`, { token })).reduce((sum, e) => sum + (e.type === 'PAYMENT' ? -1 : 1) * Number(e.amount), 0);
 
+test('cheques of customers pay a supplier; one comes back, and both sides are owed again', async () => {
+  const farm = await prisma.supplier.create({ data: { name: 'Farm', credit_days: 14 } });
+  for (const cost of ['400', '600']) {
+    ok(await call('POST', '/deliveries', { token: asOwner, body: { requestId: randomUUID(), supplierId: farm.id, poId: null, invoiceNo: '', receivedDate: today, lines: [{ itemId: soap.id, qty: '1', cost, expiryDate: null }] } }));
+  }
+  await byCheque(3, { chequeNo: 'A', chequeDate: TOMORROW });
+  await byCheque(5, { chequeNo: 'B' });
+  await byCheque(4, { chequeNo: 'C' });
+  const by = async (no) => (await list()).find((c) => c.chequeNo === no);
+  const [a, b, c] = [await by('A'), await by('B'), await by('C')];
+  const give = (cheques, { as = asOwner, requestId = randomUUID() } = {}) => call('POST', '/supplier-payments/parts', { token: as, body: { requestId, supplierId: farm.id, cash: '0', fromDrawer: false, bank: '0', cheque: null, chequeIds: cheques.map((x) => x.id) } });
+  const left = async () => (await prisma.supplierBill.findMany({ orderBy: { id: 'asc' } })).map((x) => String(x.amount.sub(x.paid_amount)));
+  const withUs = async (as = asOwner) => ok(await call('GET', '/supplier-payments/party-cheques', { token: as })).map((x) => x.chequeNo);
+
+  assert.deepEqual(await withUs(), ['B', 'C', 'A']);
+  assert.equal((await give([a, b, c])).body.code, 'TOO_MUCH'); // 1,200 for a debt of 1,000
+  assert.equal((await give([a, a])).body.code, 'INVALID');
+  assert.ok((await give([a], { as: token })).status >= 400);
+  const requestId = randomUUID();
+  for (let i = 0; i < 2; i++) ok(await give([a, b], { requestId })); // sent twice, paid once
+  assert.equal((await give([c], { requestId })).body.code, 'ALREADY_SAVED');
+  assert.deepEqual([await left(), await withUs(), (await by('B')).status, (await by('B')).given.supplier], [['0', '200'], ['C'], 'GIVEN', 'Farm']);
+  assert.equal((await give([b])).body.code, 'CHEQUE_CHANGED');
+  assert.equal((await move(b, 'bank')).body.code, 'CHEQUE_CHANGED');
+
+  // The bank returned B (500): Hotel owes it with the charge, and Farm is owed 500 again.
+  ok(await back(b, '50'));
+  assert.deepEqual([await owes(), await left()], [[['B', '550']], ['400', '300']]);
+  ok(await move(b, 'undo'));
+  assert.deepEqual([await owes(), await left(), (await by('B')).status], [[], ['0', '200'], 'GIVEN']);
+  ok(await back(b));
+  ok(await give([c])); // 400 of the 700 is paid with another cheque
+  ok(await call('POST', '/supplier-payments', { token: asOwner, body: { requestId: randomUUID(), supplierId: farm.id, amount: '300', method: 'BANK', fromDrawer: false, chequeNo: '', chequeDate: null } }));
+  assert.equal((await move(b, 'undo')).body.code, 'BILL_PAID');
+  assert.deepEqual([(await by('B')).status, await owes(), await left()], ['RETURNED', [['B', '500']], ['0', '0']]);
+
+  // The supplier hands A back: it is with us again, and the customer owes nothing for it.
+  const payments = ok(await call('GET', '/supplier-payments', { token: asOwner }));
+  const paidA = payments.find((p) => p.chequeNo === 'A');
+  assert.deepEqual([paidA.method, paidA.chequeOf, paidA.amount], ['PARTY_CHEQUE', 'Hotel', '300']);
+  assert.equal((await call('POST', `/supplier-payments/${paidA.id}/cancel`, { token: asOwner, body: { reason: 'Supplier gave the cheque back' } })).status, 204);
+  assert.deepEqual([await withUs(), await owes()], [['A'], [['B', '500']]]);
+  assert.equal((await left()).reduce((sum, x) => sum + Number(x), 0), 300);
+});
+
+test('a supplier is paid in parts: all are saved together, or none', async () => {
+  const farm = await prisma.supplier.create({ data: { name: 'Farm', credit_days: 14 } });
+  ok(await call('POST', '/deliveries', { token: asOwner, body: { requestId: randomUUID(), supplierId: farm.id, poId: null, invoiceNo: '', receivedDate: today, lines: [{ itemId: soap.id, qty: '1', cost: '1000', expiryDate: null }] } }));
+  await byCheque(3, { chequeNo: 'A' });
+  const [a] = await list();
+  const ours = { amount: '250', chequeNo: '700', chequeBank: 'BOC', chequeDate: TOMORROW };
+  const body = { requestId: randomUUID(), supplierId: farm.id, cash: '100', fromDrawer: true, bank: '50.50', cheque: ours, chequeIds: [a.id] };
+  const parts = (over) => call('POST', '/supplier-payments/parts', { token: asOwner, body: { ...body, ...over } });
+  const paid = async () => ok(await call('GET', '/supplier-payments', { token: asOwner })).map((p) => [p.method, p.amount, p.fromDrawer]).reverse();
+
+  assert.equal((await parts({ cash: '0', bank: '0', cheque: null, chequeIds: [] })).body.code, 'INVALID');
+  assert.equal((await parts({ bank: '400' })).body.code, 'TOO_MUCH');
+  assert.equal((await parts({ chequeIds: [a.id, 9999] })).body.code, 'CHEQUE_CHANGED');
+  assert.deepEqual([await paid(), (await list())[0].status], [[], 'IN_HAND']);
+  for (let i = 0; i < 2; i++) {
+    // Sent twice, paid once. Both answers are the whole receipt.
+    const receipt = ok(await parts());
+    assert.deepEqual([receipt.payments.map((p) => [p.method, p.chequeOf]), receipt.owesNow], [[['CASH', null], ['BANK', null], ['CHEQUE', null], ['PARTY_CHEQUE', 'Hotel']], '299.5']);
+    assert.equal(new Set(receipt.payments.map((p) => p.splitId)).size, 1);
+  }
+  assert.equal((await parts({ cash: '90' })).body.code, 'ALREADY_SAVED');
+  assert.deepEqual(await paid(), [['CASH', '100', true], ['BANK', '50.5', false], ['CHEQUE', '250', false], ['PARTY_CHEQUE', '300', false]]);
+  const bill = await prisma.supplierBill.findFirst();
+  assert.deepEqual([String(bill.paid_amount), bill.status], ['700.5', 'PARTIAL']);
+  assert.equal((await parts({ requestId: randomUUID(), cash: '1', bank: '0', chequeIds: [], cheque: { ...ours, amount: '10' } })).body.code, 'CHEQUE_USED');
+  assert.equal((await paid()).length, 4);
+});
+
 test('a returned cheque: the customer owes it again with the bank charge, pays by a second cheque that also comes back, then in cash', async () => {
   const bill = await byCheque(10);
   let [first] = await list();
