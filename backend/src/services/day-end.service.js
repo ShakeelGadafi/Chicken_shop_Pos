@@ -71,7 +71,7 @@ const findOpen = async (tx, till) => tx.day.findUnique({ where: { id: (await loc
 const toWeigh = async (tx, day) => (day.till === RETAIL ? weighingState(tx, day.id) : []);
 const heldBills = (tx, day) => tx.bill.count({ where: { day_id: day.id, status: 'HELD' } });
 
-/** Expected cash is left out until a count is saved. */
+/** Expected cash is left out until a count is saved. Only the owner has wholesale, and sees all its figures at once. */
 export const dayEndState = (till) =>
   prisma.$transaction(async (tx) => {
     const day = await findOpen(tx, till);
@@ -80,6 +80,7 @@ export const dayEndState = (till) =>
       dayId: day.id,
       chickens: await toWeigh(tx, day),
       held: await heldBills(tx, day),
+      ...(till !== RETAIL && { today: await buildReport(tx, day) }),
       belowZero: below.map((i) => ({ id: i.id, name: i.name, unit: i.unit, stockQty: i.stock_qty })),
       count: day.counted_cash && {
         denominations: day.denominations,

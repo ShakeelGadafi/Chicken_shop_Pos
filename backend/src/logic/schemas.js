@@ -137,7 +137,7 @@ const card = {
   // Never the full card number.
   cardLast4: z.string('Enter the last 4 numbers of the card').regex(/^\d{4}$/, 'Enter the last 4 numbers of the card'),
 };
-const cheque = {
+const chequeFields = {
   chequeNo: text('cheque number', 40),
   chequeBank: text('bank of the cheque', 60),
   chequeDate: date('cheque date'),
@@ -152,13 +152,13 @@ export const paySchema = z.object({
     z.object({ method: z.literal('CASH'), cashReceived: money }),
     z.object({ method: z.literal('CARD'), ...card }),
     z.object({ method: z.literal('CREDIT'), paidNow: money }),
-    z.object({ method: z.literal('CHEQUE'), ...cheque }),
+    z.object({ method: z.literal('CHEQUE'), ...chequeFields }),
     // The parts of one bill. The service checks that they add up to the total.
     z.object({
       method: z.literal('SPLIT'),
       cash: money,
       card: z.object({ amount: paidAmount, ...card }).nullable(),
-      cheque: z.object({ amount: paidAmount, ...cheque }).nullable(),
+      cheque: z.object({ amount: paidAmount, ...chequeFields }).nullable(),
       credit: money,
     }),
   ]),
@@ -239,10 +239,16 @@ export const customerPaymentSchema = z
     requestId: z.uuid(),
     customerId: id,
     amount: paidAmount,
-    method: z.enum(['CASH', 'CARD', 'BANK']),
+    method: z.enum(['CASH', 'CARD', 'BANK', 'CHEQUE']),
     intoDrawer: z.boolean(),
+    cheque: z.object(chequeFields).nullish(),
+    // The debt this is for. It is cleared first, and the oldest ones after it.
+    debtId: id.nullish(),
   })
+  .refine((p) => (p.method === 'CHEQUE') === Boolean(p.cheque), 'Enter the details of the cheque')
   .refine((p) => p.method === 'CASH' || !p.intoDrawer, 'Only cash can go into the drawer');
+
+export const returnChequeSchema = z.object({ reason, charge: money });
 
 export const partyTypeSchema = z.enum(['customer', 'supplier']);
 const balance = { amount: paidAmount, owedFrom: date('date it was owed from'), note: optionalText() };

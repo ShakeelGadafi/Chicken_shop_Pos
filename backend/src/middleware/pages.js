@@ -21,7 +21,7 @@ const RULES = [
   ['POST', /^\/suppliers\/?$/i, ['items', 'buying', 'suppliers']],
   ['*', /^\/suppliers\b/i, ['suppliers']],
   ['GET', /^\/customers\/?$/i, ['billing', 'customers', 'suppliers', 'reports']],
-  ['*', /^\/(customers|customer-payments)\b/i, ['customers']],
+  ['*', /^\/(customers|customer-payments|cheques)\b/i, ['customers']],
   ['*', /^\/opening-balances\b/i, ['customers', 'suppliers']],
 
   ['*', /^\/stock\//i, ['stock']],

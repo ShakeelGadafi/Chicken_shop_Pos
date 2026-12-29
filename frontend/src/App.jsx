@@ -15,6 +15,7 @@ import { Deliveries } from '@/pages/buying/Deliveries';
 import { NewDelivery } from '@/pages/buying/NewDelivery';
 import { Orders } from '@/pages/buying/Orders';
 import { Categories } from '@/pages/Categories';
+import { Cheques } from '@/pages/Cheques';
 import { Customers } from '@/pages/Customers';
 import { DailyPrices } from '@/pages/DailyPrices';
 import { CashMoves } from '@/pages/day-end/CashMoves';
@@ -70,6 +71,7 @@ function Shop() {
         <Route path="suppliers/payments" element={<Payments kind="supplier" />} />
         <Route path="suppliers/opening" element={<OpeningBalances type="supplier" />} />
         <Route path="customers/payments" element={<Payments kind="customer" />} />
+        <Route path="customers/cheques" element={<Cheques />} />
         <Route path="customers/opening" element={<OpeningBalances type="customer" />} />
         <Route path="customers" element={<Customers />} />
         <Route path="day-end" element={isWholesale() ? <Navigate to="/day-end/close" replace /> : <WeighChicken />} />

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { ChequeFields, useCheque } from '@/components/ChequeFields';
 import { FormError } from '@/components/LoginCard';
 import { OldestFirst } from '@/components/OldestFirst';
 import { printPayment, printStatement } from '@/components/Receipt';
+import { ShareStatement } from '@/components/ShareBill';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, NumberInput, Segmented } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -13,14 +15,18 @@ import { amount, cents, centsText, rs } from '@/lib/money';
 import { problem, useForm, useSave, useStatement } from '@/lib/queries';
 import { formatDate } from '@/lib/utils';
 
-export function PaymentDialog({ customer, owed, onSaved, onClose }) {
+/** `debtId` is the debt this payment is for. Without it the oldest is paid first. */
+export function PaymentDialog({ customer, owed, debtId, onSaved, onClose }) {
+  const debt = customer.openBills.find((b) => b.id === debtId);
   const [requestId] = useState(() => crypto.randomUUID()); // the backend uses this to never take one payment twice
-  const form = useForm({ amount: '', method: 'CASH', intoDrawer: true });
+  const form = useForm({ amount: debt ? centsText(cents(debt.left)) : '', method: 'CASH', intoDrawer: true });
+  const cheque = useCheque();
   const { values } = form;
   const paying = cents(values.amount);
   const { save, busy, error, setError } = useSave(async (print) => {
     if (!(paying > 0)) throw problem('Enter the amount.');
     if (paying > owed) throw problem(`${customer.name} has to pay only ${rs(owed)}.`);
+    const details = values.method === 'CHEQUE' ? cheque.check() : null;
     let payment;
     try {
       payment = (
@@ -30,6 +36,8 @@ export function PaymentDialog({ customer, owed, onSaved, onClose }) {
           amount: centsText(paying),
           method: values.method,
           intoDrawer: values.method === 'CASH' && values.intoDrawer,
+          cheque: details,
+          debtId,
         })
       ).data;
     } catch (err) {
@@ -42,7 +50,7 @@ export function PaymentDialog({ customer, owed, onSaved, onClose }) {
   });
 
   return (
-    <Modal title="Take payment" description={`${customer.name} has to pay ${rs(owed)}`} busy={busy} onClose={onClose} className="w-[440px]">
+    <Modal title="Take payment" description={`${customer.name} has to pay ${rs(owed)}`} busy={busy} onClose={onClose} className="w-[520px]">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -70,13 +78,15 @@ export function PaymentDialog({ customer, owed, onSaved, onClose }) {
           onChange={(method) => form.set({ method })}
           options={[
             ['CASH', 'Cash'],
+            ['CHEQUE', 'Cheque'],
             ['CARD', 'Card'],
             ['BANK', 'Bank'],
           ]}
         />
+        {values.method === 'CHEQUE' && <ChequeFields cheque={cheque} disabled={busy} />}
         {values.method === 'CASH' && <Checkbox {...form.tick('intoDrawer')} label="Put in the shop drawer today" hint="Untick if it went somewhere else, or was already counted on an earlier day" />}
         <div className="max-h-48 overflow-y-auto">
-          <OldestFirst bills={customer.openBills} paying={paying} owed={owed} />
+          <OldestFirst first={debt} bills={customer.openBills} paying={paying} owed={owed} />
         </div>
         <FormError>{error}</FormError>
         <div className="flex gap-2">
@@ -95,7 +105,7 @@ export function PaymentDialog({ customer, owed, onSaved, onClose }) {
   );
 }
 
-const entryName = (e) => (e.type === 'PAYMENT' ? `Payment ${e.no}` : billName({ billNo: e.no }));
+const entryName = (e) => (e.type === 'PAYMENT' ? `Payment ${e.no}` : billName({ ...e, billNo: e.no }));
 const signed = (e) => (e.type === 'PAYMENT' ? -cents(e.amount) : cents(e.amount));
 
 export function StatementDialog({ customer, onClose }) {
@@ -113,7 +123,7 @@ export function StatementDialog({ customer, onClose }) {
           <Input type="date" max={todayText()} value={from} onChange={(e) => setFrom(e.target.value)} />
         </Field>
         {query.isError && <FormError>The statement could not be loaded. Close it and try again.</FormError>}
-        <ul className="max-h-[45vh] divide-y divide-line overflow-y-auto border-y border-line">
+        <ul className="max-h-[35vh] divide-y divide-line overflow-y-auto border-y border-line">
           <li className="flex justify-between py-2 text-muted">
             Owed before this <span className="tabular-nums">{amount(before)}</span>
           </li>
@@ -130,6 +140,7 @@ export function StatementDialog({ customer, onClose }) {
         <p className="flex justify-between font-bold">
           To pay now <span className="tabular-nums">{rs(statement.owes)}</span>
         </p>
+        <ShareStatement statement={statement} ready={query.data} />
         <div className="flex gap-2">
           <Button variant="outline" size="lg" className="w-28" onClick={onClose}>
             Close

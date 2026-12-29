@@ -15,6 +15,7 @@ import { DENOMINATIONS, difference, enterMovesOn, keepDraft, readDraft } from '@
 import { amount, cents, centsText, grams, quantity, rs } from '@/lib/money';
 import { canOpen } from '@/lib/permissions';
 import { problem, useDayEnd, useSave, useSettings } from '@/lib/queries';
+import { isWholesale } from '@/lib/till';
 import { cn, formatDate } from '@/lib/utils';
 
 const KEY = 'cash-count';
@@ -42,22 +43,51 @@ const Figure = ({ label, value, className }) => (
   </p>
 );
 
+/** All the figures of the open day. Lines about the drawer show only when there is something in them. */
+function TodayFigures({ today: { bills, sales, drawer } }) {
+  const line = (label, text, sign = 1) => [label, sign * cents(text)];
+  const moves = [
+    line('Old debts paid in cash', drawer.customerPayments),
+    line('Cash in', drawer.cashIn),
+    line('Cash out', drawer.cashOut, -1),
+    line('Paid to suppliers', drawer.supplierPayments, -1),
+  ].filter(([, value]) => value);
+  const show = ([label, value]) => <Figure key={label} label={label} value={amount(value)} />;
+  return (
+    <div className="space-y-3">
+      <div className="rounded-lg border border-line px-4 py-2">
+        {[line('Cash sale', sales.cash), line('Credit card', sales.card), line('Cheque', sales.cheque), line('Credit', sales.credit)].map(show)}
+        <Figure label={`Total sale, ${bills} ${bills === 1 ? 'bill' : 'bills'}`} value={rs(cents(sales.total))} className="mt-1 border-t border-line pt-2 text-lg font-bold" />
+      </div>
+      <div className="rounded-lg border border-line px-4 py-2">
+        {[line('Cash at the start', drawer.opening), line('Cash sale', sales.cash), ...moves].map(show)}
+        <Figure label="Cash in hand" value={rs(cents(drawer.expected))} className="mt-1 border-t border-line pt-2 text-lg font-bold" />
+      </div>
+      <p className="text-[13px] text-muted">Count the cash in the drawer and type it here. It should be the same as cash in hand.</p>
+    </div>
+  );
+}
+
 export function CloseDay() {
+  const wholesale = isWholesale();
   const { day } = useOutletContext();
   const queryClient = useQueryClient();
   const state = useDayEnd();
   const limit = cents(useSettings().data?.cashDiffLimit ?? '0');
-  const [typed, setTyped] = useState(() => readDraft(KEY, day.id)); // null: nothing typed since the last saved count
+  const [typed, setTyped] = useState(() => {
+    const draft = readDraft(KEY, day.id);
+    return wholesale && !draft?.total ? null : draft; // wholesale has no boxes for notes
+  }); // null: nothing typed since the last saved count
   const [cashLeft, setCashLeft] = useState('');
   const [reason, setReason] = useState('');
   const [weighLater, setWeighLater] = useState(false);
 
-  const { chickens = [], held, belowZero = [], count } = state.data ?? {};
+  const { chickens = [], held, belowZero = [], count, today } = state.data ?? {};
   const notWeighed = chickens.filter((c) => !c.done);
   const mayWeighLater = notWeighed.every((c) => c.mayWait);
   const savedCount = Object.fromEntries(Object.entries(count?.denominations ?? {}).map(([value, n]) => [value, String(n)]));
   // A count saved as one figure has no notes to show.
-  const notes = typed ?? (Object.keys(savedCount).length || !count ? savedCount : { total: String(Number(count.counted)) });
+  const notes = typed ?? ((Object.keys(savedCount).length && !wholesale) || !count ? savedCount : { total: String(Number(count.counted)) });
   const full = notes.total ?? '';
   const fullCents = full.trim() ? cents(full) : null;
   const total = fullCents ?? DENOMINATIONS.reduce((sum, value) => sum + value * 100 * (pieces(notes[value] ?? '') ?? 0), 0);
@@ -73,6 +103,7 @@ export function CloseDay() {
       queryClient.setQueryData(['day-end'], data);
       return typing(null);
     }
+    if (wholesale) throw problem('Type the cash you counted. If the drawer is empty, enter 0.');
     const bad = DENOMINATIONS.find((value) => pieces(notes[value] ?? '') === null);
     if (bad) throw problem(`Check how many Rs. ${bad} there are.`);
     if (!DENOMINATIONS.some((value) => notes[value]?.trim())) throw problem('Enter how many of each there are, or type the total. If the drawer is empty, enter 0.');
@@ -119,34 +150,40 @@ export function CloseDay() {
           }}
           className="p-5"
         >
-          <h2 className="mb-1 text-base font-bold">1. Count the cash</h2>
-          <p className="mb-3 text-[13px] text-muted">How many of each are in the drawer? Or type the total at the bottom. You will see what was expected after saving.</p>
-          <div className="space-y-1.5">
-            {DENOMINATIONS.map((value) => {
-              const n = pieces(notes[value] ?? '');
-              return (
-                <label key={value} className="grid grid-cols-[72px_96px_1fr] items-center gap-3">
-                  <span className="text-right font-semibold tabular-nums">{value.toLocaleString('en')}</span>
-                  <NumberInput
-                    aria-label={`How many Rs. ${value}`}
-                    inputMode="numeric"
-                    value={notes[value] ?? ''}
-                    onChange={(e) => {
-                      typing({ ...notes, total: undefined, [value]: e.target.value });
-                      counting.setError('');
-                    }}
-                    className="h-9"
-                  />
-                  <span className="text-right text-muted tabular-nums">{n ? amount(value * n * 100) : ''}</span>
-                </label>
-              );
-            })}
-          </div>
+          <h2 className="mb-1 text-base font-bold">{wholesale ? "1. Today's sales and cash" : '1. Count the cash'}</h2>
+          {wholesale ? (
+            today && <TodayFigures today={today} />
+          ) : (
+            <>
+              <p className="mb-3 text-[13px] text-muted">How many of each are in the drawer? Or type the total at the bottom. You will see what was expected after saving.</p>
+              <div className="space-y-1.5">
+                {DENOMINATIONS.map((value) => {
+                  const n = pieces(notes[value] ?? '');
+                  return (
+                    <label key={value} className="grid grid-cols-[72px_96px_1fr] items-center gap-3">
+                      <span className="text-right font-semibold tabular-nums">{value.toLocaleString('en')}</span>
+                      <NumberInput
+                        aria-label={`How many Rs. ${value}`}
+                        inputMode="numeric"
+                        value={notes[value] ?? ''}
+                        onChange={(e) => {
+                          typing({ ...notes, total: undefined, [value]: e.target.value });
+                          counting.setError('');
+                        }}
+                        className="h-9"
+                      />
+                      <span className="text-right text-muted tabular-nums">{n ? amount(value * n * 100) : ''}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </>
+          )}
           <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3 text-lg font-bold">
-            <span>Total</span>
+            <span>{wholesale ? 'Cash counted' : 'Total'}</span>
             <NumberInput
               aria-label="Total cash in the drawer"
-              placeholder="Or type the total"
+              placeholder={wholesale ? '0.00' : 'Or type the total'}
               value={full}
               onChange={(e) => {
                 typing({ total: e.target.value });
@@ -154,7 +191,7 @@ export function CloseDay() {
               }}
               className="h-11 min-w-0 flex-1 text-lg font-bold placeholder:text-sm placeholder:font-normal"
             />
-            <span className="tabular-nums">{rs(total)}</span>
+            {!wholesale && <span className="tabular-nums">{rs(total)}</span>}
           </div>
           <FormError>{counting.error}</FormError>
           <Button type="submit" size="lg" className="w-full" variant={counted ? 'outline' : 'primary'} disabled={counting.busy || Boolean(counted)}>

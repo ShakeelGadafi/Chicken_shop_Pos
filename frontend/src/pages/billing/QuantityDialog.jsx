@@ -6,15 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Field, NumberInput, Segmented } from '@/components/ui/form';
 import { Modal } from '@/components/ui/modal';
 import { amount, cents, centsText, grams, gramsFor, gramsText, lineCents, lineQuantity, perUnit, quantity, rs, weightKeys, weightText } from '@/lib/money';
+import { isLow } from '@/lib/stock';
 import { isWholesale } from '@/lib/till';
-
-const PRESETS = [
-  ['250 g', '0.250'],
-  ['500 g', '0.500'],
-  ['1 kg', '1.000'],
-  ['1.5 kg', '1.500'],
-  ['2 kg', '2.000'],
-];
+import { cn } from '@/lib/utils';
 
 /** Asks for the weight, the amount in rupees, or the number of packs. Also edits a line already on the bill. */
 export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
@@ -27,6 +21,7 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
   const [priceText, setPriceText] = useState(line?.price === undefined ? (wholesale ? centsText(cents(item.sellPrice)) : null) : centsText(line.price)); // null: the item's own price
   const [error, setError] = useState('');
 
+  const stock = grams(item.stockQty);
   const ownPrice = cents(item.sellPrice);
   const price = priceText === null ? ownPrice : cents(priceText);
   const cost = cents(item.costPrice);
@@ -39,11 +34,6 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
     setText((old) => (fresh ? char : old + char));
     setFresh(false);
     setError('');
-  };
-  const choose = (value) => {
-    setText(value);
-    setFresh(true);
-    input.current.focus();
   };
 
   const submit = (event) => {
@@ -61,7 +51,7 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
   return (
     <Modal
       title={item.name}
-      description={`Rs. ${amount(ownPrice)} ${perUnit(item.unit)}, ${quantity(grams(item.stockQty), item.unit)} in stock`}
+      description={`Rs. ${amount(ownPrice)} ${perUnit(item.unit)}`}
       onClose={onClose}
       onCloseAutoFocus={returnFocus}
       className="w-[760px]"
@@ -74,7 +64,9 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
               value={mode}
               onChange={(next) => {
                 setMode(next);
-                choose('');
+                setText('');
+                setFresh(true);
+                input.current.focus();
               }}
               options={[
                 ['qty', 'By weight (kg)'],
@@ -108,15 +100,16 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
               </span>
             </label>
           </div>
-          {mode === 'qty' && byWeight && (
-            <div className="flex gap-2">
-              {PRESETS.map(([label, value]) => (
-                <button key={value} type="button" onClick={() => choose(value)} className="h-9 flex-1 rounded-md border border-line text-[13px] hover:bg-sunken">
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="flex justify-between gap-3 rounded-md bg-sunken px-3 py-2">
+            {item.code && (
+              <span>
+                Item code <b className="tabular-nums">{item.code}</b>
+              </span>
+            )}
+            <span className={cn('ml-auto', stock < 0 ? 'text-danger' : isLow(item) && 'text-warn')}>
+              {stock < 0 ? 'Stock below zero' : 'In stock'} <b className="tabular-nums">{quantity(Math.abs(stock), item.unit)}</b>
+            </span>
+          </div>
           {wholesale ? (
             <div>
               <div className="grid grid-cols-2 gap-3">

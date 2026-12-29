@@ -62,6 +62,15 @@ export const billText = (bill, shop, items) => {
     .trim();
 };
 
+/** The statement as text for a message, with the same facts as the paper one. */
+export const statementText = ({ customer, from, before, rows, owes }, shop) =>
+  [
+    [shop.shopName, shop.address, shop.phone].filter(Boolean).join('\n'),
+    `Statement, ${formatDate(new Date())}\nCustomer: ${customer.name}`,
+    [`To pay before ${formatDate(from)}: ${amount(before)}`, ...rows.map((r) => `${formatDate(r.date)}\n${r.name}: ${amount(r.change)}`)].join('\n\n'),
+    `TO PAY NOW: Rs. ${amount(owes)}`,
+  ].join('\n\n');
+
 /** 077 123 4567 as WhatsApp wants it: 94771234567. Empty when it is not a Sri Lankan number, and WhatsApp then asks who to send to. */
 export const whatsAppNumber = (phone) => {
   const local = (phone ?? '').replace(/\D/g, '').replace(/^(?:0094|94|0)(?=\d{9}$)/, '');

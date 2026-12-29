@@ -32,8 +32,8 @@ export const dueBadge = (bill) => {
   return ['plain', `Due in ${days} days`];
 };
 
-/** A supplier's bill, a credit bill, or money owed from before this system. */
-export const billName = (b) => (b.grnNo ? `Purchase ${b.grnNo}` : b.billNo ? billCode(b.billNo) : 'Old debt');
+/** A supplier's bill, a credit bill, a returned cheque, or money owed from before this system. */
+export const billName = (b) => (b.grnNo ? `Purchase ${b.grnNo}` : b.returnedCheque ? `Returned cheque ${b.returnedCheque}` : b.billNo ? billCode(b.billNo) : 'Old debt');
 
 /** Oldest bill first, the same as the backend does it. */
 export const splitPayment = (bills, amount) => {

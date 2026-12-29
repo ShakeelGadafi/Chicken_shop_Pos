@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { ChequeFields, useCheque } from '@/components/ChequeFields';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, NumberInput, Segmented, Select } from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
-import { BANKS, CARDS } from '@/lib/bill';
+import { CARDS } from '@/lib/bill';
 import { amount, cents, centsText, gramsText, rs } from '@/lib/money';
 import { problem, useSave } from '@/lib/queries';
 import { cn, daysSince } from '@/lib/utils';
@@ -51,11 +51,7 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
   const [received, setReceived] = useState('');
   const [cardType, setCardType] = useState(null);
   const [cardLast4, setCardLast4] = useState('');
-  const [chequeNo, setChequeNo] = useState('');
-  const [chequeBank, setChequeBank] = useState('');
-  const [chequeDate, setChequeDate] = useState('');
-  const [party, setParty] = useState('OWN'); // or OTHER: a cheque from another person
-  const [chequeOwner, setChequeOwner] = useState('');
+  const cheque = useCheque();
   const [parts, setParts] = useState({ CASH: '', CHEQUE: '', CARD: '', CREDIT: '' }); // of a split payment
   const [adding, setAdding] = useState(false); // a new customer
   const [paidNow, setPaidNow] = useState('');
@@ -83,11 +79,7 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
   };
   const chequeDetails = () => {
     if (!customer) throw problem('Choose the customer who gave the cheque.');
-    if (!chequeNo.trim()) throw problem('Enter the cheque number.');
-    if (!chequeBank.trim()) throw problem('Enter the bank of the cheque.');
-    if (!chequeDate) throw problem('Enter the date on the cheque.');
-    if (party === 'OTHER' && !chequeOwner.trim()) throw problem('Enter whose cheque it is.');
-    return { chequeNo, chequeBank, chequeDate, chequeOwner: party === 'OTHER' ? chequeOwner : '' };
+    return cheque.check();
   };
 
   const { save, busy, error, setError } = useSave(async () => {
@@ -294,37 +286,7 @@ export function PayDialog({ bill, priced, customers, printByDefault, onCustomer,
           {uses('CHEQUE') && (
             <>
               {!split && chooseCustomer('Customer who gave the cheque', customers)}
-              <div className="grid grid-cols-3 gap-3">
-                <Field label="Cheque number">
-                  <Input value={chequeNo} onChange={(e) => setChequeNo(e.target.value)} inputMode="numeric" maxLength={40} autoComplete="off" />
-                </Field>
-                <Field label="Bank">
-                  <Input value={chequeBank} onChange={(e) => setChequeBank(e.target.value)} list="banks" maxLength={60} autoComplete="off" />
-                </Field>
-                <datalist id="banks">
-                  {BANKS.map((bank) => (
-                    <option key={bank} value={bank} />
-                  ))}
-                </datalist>
-                <Field label="Date on the cheque">
-                  <Input type="date" value={chequeDate} onChange={(e) => setChequeDate(e.target.value)} />
-                </Field>
-              </div>
-              <Segmented
-                label="Whose cheque is it?"
-                value={party}
-                disabled={busy}
-                onChange={setParty}
-                options={[
-                  ['OWN', "Customer's own cheque"],
-                  ['OTHER', "Another person's cheque"],
-                ]}
-              />
-              {party === 'OTHER' && (
-                <Field label="Name of the cheque owner">
-                  <Input value={chequeOwner} onChange={(e) => setChequeOwner(e.target.value)} maxLength={120} autoComplete="off" autoFocus />
-                </Field>
-              )}
+              <ChequeFields cheque={cheque} disabled={busy} />
             </>
           )}
 

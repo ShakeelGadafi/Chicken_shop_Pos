@@ -69,6 +69,17 @@ const customerNotices = async (till) =>
     ].filter(Boolean);
   });
 
+/** Cheques whose date has come, still in the shop. */
+const chequeNotices = async (till) => {
+  const { _sum, _count } = await prisma.cheque.aggregate({
+    where: { till, status: 'IN_HAND', cheque_date: { lte: new Date(businessDate()) } },
+    _sum: { amount: true },
+    _count: true,
+  });
+  if (!_count) return [];
+  return [{ id: 'cheques', tone: 'amber', title: `Take ${_count} ${_count === 1 ? 'cheque' : 'cheques'} to the bank`, detail: rs(_sum.amount), to: '/customers/cheques' }];
+};
+
 const supplierNotices = async () => {
   const names = new Map((await prisma.supplier.findMany()).map((s) => [s.id, s.name]));
   const due = Map.groupBy((await listOpenBills()).filter((b) => daysLeft(b.dueDate) <= DUE_WARN_DAYS), (b) => b.supplierId);
@@ -116,12 +127,13 @@ const stockNotices = async () => {
 /** What needs attention now, urgent first. Nothing is stored: a notice goes away when its cause does. */
 export const listNotifications = async (user, till) => {
   // Prices, stock, suppliers and the backup are looked after in the shop.
-  if (till === WHOLESALE) return [...(await dayNotices(till)), ...(await customerNotices(till))];
+  if (till === WHOLESALE) return [...(await dayNotices(till)), ...(await customerNotices(till)), ...(await chequeNotices(till))];
   const lists = await Promise.all([
     dayNotices(till),
     can(user, 'master.items') ? priceNotices() : [],
     user.role === 'OWNER' ? backupNotices() : [],
     seesCustomers(user) ? customerNotices(till) : [],
+    seesCustomers(user) ? chequeNotices(till) : [],
     seesSuppliers(user) ? supplierNotices() : [],
     can(user, 'stock.') ? stockNotices() : [],
   ]);

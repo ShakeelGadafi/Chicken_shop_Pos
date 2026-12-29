@@ -71,7 +71,7 @@ const OrderLines = ({ order, items }) => (
   </>
 );
 
-const PAID_BY = { CASH: 'Cash', CARD: 'Card', BANK: 'Bank transfer' };
+const PAID_BY = { CASH: 'Cash', CARD: 'Card', BANK: 'Bank transfer', CHEQUE: 'Cheque' };
 const PaymentLines = ({ payment, copy }) => (
   <>
     <Line label={`Payment ${payment.paymentNo}${copy ? ' (copy)' : ''}`} value={`${formatDate(payment.at)} ${formatTime(payment.at)}`} />
@@ -80,6 +80,14 @@ const PaymentLines = ({ payment, copy }) => (
     <hr />
     <Line strong label="PAID Rs." value={amount(cents(payment.amount))} />
     <Line label="By" value={PAID_BY[payment.method]} />
+    {payment.chequeNo && (
+      <>
+        <Line label="Cheque no" value={payment.chequeNo} />
+        <Line label="Bank" value={payment.chequeBank} />
+        <Line label="Cheque date" value={formatDate(payment.chequeDate)} />
+        {payment.chequeOwner && <Line label="Cheque of" value={payment.chequeOwner} />}
+      </>
+    )}
     <hr />
     {payment.paidFor.map((a, i) => (
       <Line key={i} label={billName(a)} value={amount(cents(a.amount))} />

@@ -97,6 +97,10 @@ it('has its own customers, credit and payments', async () => {
   assert.equal((await wholesale('GET', `/customers/${dealer.id}/statement`)).length, 2);
   assert.equal((await call('POST', `/customer-payments/${paid.id}/cancel`, { token: owner, body: { reason: 'x' } })).status, 409);
   assert.equal((await call('PUT', `/customers/${dealer.id}`, { token: owner, body: customer('Mine') })).status, 404);
+  const { today } = await wholesale('GET', '/day/end'); // seen before counting
+  assert.equal(today.drawer.expected, '4500');
+  assert.equal(Number(today.sales.cash) + Number(today.sales.card) + Number(today.sales.cheque) + Number(today.sales.credit), Number(today.sales.total));
+  assert.equal((await shop('GET', '/day/end')).today, undefined); // the shop counts without knowing
   assert.equal((await wholesale('POST', '/day/count', { total: '4500' })).count.difference, '0'); // 1500 paid now + 3000
 
   const debt = { type: 'customer', partyId: dealer.id, amount: '700', owedFrom: '2026-01-01', note: '' };

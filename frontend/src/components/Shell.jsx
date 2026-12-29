@@ -91,6 +91,7 @@ export const links = [
     tabs: [
       ['/customers', 'All customers'],
       ['/customers/payments', 'Payments'],
+      ['/customers/cheques', 'Cheques'],
     ],
   },
   {

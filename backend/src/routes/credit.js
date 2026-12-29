@@ -5,9 +5,11 @@ import {
   editBalanceSchema,
   openingBalanceSchema,
   partyTypeSchema,
+  returnChequeSchema,
 } from '../logic/schemas.js';
 import { AppError } from '../middleware/error.js';
 import { validate } from '../middleware/validate.js';
+import * as cheques from '../services/cheque.service.js';
 import * as payments from '../services/customer-payment.service.js';
 import * as balances from '../services/opening-balance.service.js';
 
@@ -20,6 +22,14 @@ credit.post('/customer-payments/:id/cancel', validate(cancelPaymentSchema), asyn
   await payments.cancelPayment(req, Number(req.params.id));
   res.sendStatus(204);
 });
+
+credit.get('/cheques', async (req, res) => res.json(await cheques.listCheques(req.till)));
+credit.post('/cheques/:id/bank', async (req, res) => res.json(await cheques.bankCheque(req, Number(req.params.id))));
+credit.post('/cheques/:id/pass', async (req, res) => res.json(await cheques.passCheque(req, Number(req.params.id))));
+credit.post('/cheques/:id/return', validate(returnChequeSchema), async (req, res) => {
+  res.json(await cheques.returnCheque(req, Number(req.params.id)));
+});
+credit.post('/cheques/:id/undo', async (req, res) => res.json(await cheques.undoCheque(req, Number(req.params.id))));
 
 const editsParties = (req, res, next) => {
   if (req.user.role !== 'OWNER' && !req.user.permissions.includes('master.parties')) {

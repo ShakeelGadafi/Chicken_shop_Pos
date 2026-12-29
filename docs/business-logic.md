@@ -169,7 +169,7 @@ Wastage % = wastage / (sold since the last weighing + wastage)
 
 - Each credit bill has the amount, how much is paid, how much is left, and a due date (bill date + credit days).
 - Status is Unpaid, Part paid or Paid.
-- When a customer pays, the money **clears the oldest bills first**. A receipt prints, and a statement can be printed.
+- When a customer pays, the money **clears the oldest bills first**. A receipt prints. A statement can be printed, sent by **WhatsApp**, or copied as text.
 - A bill is overdue when its due date has passed and something is still owed. Overdue bills show in the bell and on the dashboard.
 
 ## 7a. Opening balances (optional)
@@ -189,6 +189,18 @@ How it works:
 - Once part of an opening balance has been paid, its amount cannot be lowered below what was paid, and it cannot be deleted.
 - Every add, edit and delete is written to the activity log.
 - Only users with "edit customers and suppliers" can use the page (the owner by default).
+
+## 7b. Cheques from customers
+
+Every cheque a customer gives, for a bill or for a payment, is on **Customers > Cheques** until the money is there. Each till has its own list.
+- **With us**, then **In the bank**, then **Money received**. A cheque cannot be put in the bank before its date. The bell tells when cheques can be taken to the bank.
+- **Returned by the bank** (also possible after the money was received): needs a reason and the permission to cancel payments, or the owner PIN.
+  - The customer owes the amount again, plus the bank charge if one is entered. It is a debt of its own, due the same day.
+  - The old bill or payment and closed days do not change, and it is not counted as a new sale.
+- **Second payment**: cash, card, bank or another cheque, and it can be in parts. It clears this cheque first, not the oldest bill. A new cheque comes on the same list and can be returned too.
+- A wrong press can be undone one step, unless the customer has already paid for the returned cheque.
+- Cancelling a bill or a payment gives its cheque back to the customer. That works only while the cheque is still with us.
+- A bank charge is only what the customer owes. The shop's own bank account is not kept in this system.
 
 ## 8. Suppliers and buying
 
@@ -263,6 +275,7 @@ The owner has a second till for wholesale, opened with the **Wholesale** button 
 - **Shared:** items, stock, cost prices and suppliers. Both tills take from the same stock, one sale at a time.
 - **Price:** each item asks for the quantity and shows the cost price beside the selling price. The selling price starts at the shop's price and can be changed for this bill only. A price below cost shows a warning but is allowed.
 - **Weighing** is done once, in the shop. "Sold" counts both tills, so closing wholesale does not ask for a weight. Wastage is only in the shop's reports.
+- **Closing** shows all the day's figures at once: cash sale, card, cheque, credit, total sale, and the cash that should be in hand. The owner then types the cash counted as one figure. The shop still counts before seeing the expected cash.
 - Staff cannot use it. The server refuses them too, and an owner PIN does not open it.
 
 ## 10. Notifications (bell only)

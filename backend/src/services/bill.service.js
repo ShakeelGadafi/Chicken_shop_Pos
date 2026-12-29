@@ -5,6 +5,7 @@ import { billCode } from '../logic/till.js';
 import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
+import { giveBackCheque, receiveCheque } from './cheque.service.js';
 import { lockOpenDay } from './day.service.js';
 import { checkPrinted, cutFrom, mainChicken } from './item.service.js';
 import { customerOwes } from './party.service.js';
@@ -237,6 +238,8 @@ export const pay = (req) =>
       },
       rows,
     );
+    const cheque = payment.method === 'CHEQUE' ? payment : payment.cheque;
+    if (cheque) await receiveCheque(tx, { till: req.till, customerId, amount: bill.cheque_amount, cheque, userId: req.user.id, bill_id: bill.id });
     const entry = { type: 'SALE', ref_type: 'BILL', ref_id: bill.id, day_id: day.id, user_id: req.user.id };
     for (const l of bill.lines) {
       const part = partIds.has(l.item_id);
@@ -291,6 +294,7 @@ export const cancel = (req, id) =>
       [{ action: 'billing.cancel', summary: `Cancel bill ${billCode(bill)}, ${rs(bill.total)}` }],
       tx,
     );
+    await giveBackCheque(tx, { bill_id: id });
     // Each part goes back to the expiry batch it was sold from.
     const sold = await tx.stockMovement.findMany({ where: { type: 'SALE', ref_type: 'BILL', ref_id: id }, orderBy: { id: 'asc' } });
     const entry = { type: 'CANCEL', ref_type: 'BILL', ref_id: id, day_id: day.id, user_id: req.user.id };

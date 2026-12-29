@@ -60,6 +60,9 @@ export const customerOwes = async (id, db = prisma) => {
   return (_sum.credit_amount ?? 0) && _sum.credit_amount.sub(_sum.credit_paid);
 };
 
+/** What a debt is called when it is not a sale: money owed again for a returned cheque. */
+export const debtOf = (bill) => bill.kind === 'CHEQUE' && { returnedCheque: bill.cheque_no };
+
 const toCustomer = (c) => ({
   id: c.id,
   name: c.name,
@@ -71,6 +74,7 @@ const toCustomer = (c) => ({
   openBills: (c.bills ?? []).map((b) => ({
     id: b.id,
     billNo: b.bill_no,
+    ...debtOf(b),
     date: b.owed_from,
     dueDate: b.due_date,
     amount: b.credit_amount,

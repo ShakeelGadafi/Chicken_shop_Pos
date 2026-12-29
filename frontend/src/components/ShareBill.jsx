@@ -1,24 +1,20 @@
 import { Copy, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { billText, whatsAppNumber } from '@/lib/bill';
+import { billText, statementText, whatsAppNumber } from '@/lib/bill';
 import { useItems, useSettings } from '@/lib/queries';
 
-/** Sends the bill as text. WhatsApp opens with the message ready, and the person there presses Send. */
-export function ShareBill({ bill }) {
-  const shop = useSettings().data;
-  const items = useItems().data;
-  const text = () => billText(bill, shop, items);
+/** Sends a text to a customer. WhatsApp opens with the message ready, and the person there presses Send. */
+function Share({ name, phone, text, ready }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text());
-      toast.success('Bill copied. Now paste it where you want.');
+      toast.success(`${name} copied. Now paste it where you want.`);
     } catch {
-      toast.error('The bill could not be copied. Try again.');
+      toast.error('It could not be copied. Try again.');
     }
   };
-  const whatsApp = () => window.open(`https://wa.me/${whatsAppNumber(bill.customer?.phone)}?text=${encodeURIComponent(text())}`, '_blank', 'noopener');
-  const ready = shop && items;
+  const whatsApp = () => window.open(`https://wa.me/${whatsAppNumber(phone)}?text=${encodeURIComponent(text())}`, '_blank', 'noopener');
   return (
     <div className="flex gap-2">
       <Button variant="outline" size="lg" className="flex-1 px-2" onClick={whatsApp} disabled={!ready}>
@@ -29,4 +25,15 @@ export function ShareBill({ bill }) {
       </Button>
     </div>
   );
+}
+
+export function ShareBill({ bill }) {
+  const shop = useSettings().data;
+  const items = useItems().data;
+  return <Share name="Bill" phone={bill.customer?.phone} text={() => billText(bill, shop, items)} ready={shop && items} />;
+}
+
+export function ShareStatement({ statement, ready }) {
+  const shop = useSettings().data;
+  return <Share name="Statement" phone={statement.customer.phone} text={() => statementText(statement, shop)} ready={shop && ready} />;
 }
