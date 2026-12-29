@@ -49,7 +49,7 @@ test('sales, items, cutting loss and wastage add up to each other', async () => 
 
   const { sales, items, losses, wastage } = ok(await get());
   assert.deepEqual(sales, [
-    { date: today, bills: 2, total: '3089', cash: '2790', card: '299', credit: '0', discount: '10', rounding: '0.5', cost: '2349.99' },
+    { date: today, bills: 2, total: '3089', cash: '2790', cheque: '0', card: '299', credit: '0', discount: '10', rounding: '0.5', cost: '2349.99' },
   ]);
   assert.deepEqual(items.map((i) => [i.name, i.category, i.qty, i.total, i.cost]), [
     ['Leg', 'Chicken', '1.5', '1800', '1350'],

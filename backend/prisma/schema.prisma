@@ -73,6 +73,9 @@ enum BillMethod {
   CASH
   CARD
   CREDIT
+  CHEQUE
+  // In parts, with nothing on credit. With a part on credit it is CREDIT.
+  SPLIT
 }
 
 enum CreditStatus {
@@ -369,6 +372,15 @@ model Bill {
   card_type     CardType?
   // Only the last 4 digits. The full card number must never be kept.
   card_last4    String?       @db.VarChar(4)
+  cheque_no     String?
+  cheque_date   DateTime?     @db.Date
+  cheque_bank   String?
+  // Null: the customer's own cheque. Otherwise the person it came from.
+  cheque_owner  String?
+  // How it was paid. With credit_amount these add up to the total.
+  cash_amount   Decimal       @default(0) @db.Decimal(12, 2)
+  card_amount   Decimal       @default(0) @db.Decimal(12, 2)
+  cheque_amount Decimal       @default(0) @db.Decimal(12, 2)
   cash_received Decimal?      @db.Decimal(12, 2)
   change_given  Decimal?      @db.Decimal(12, 2)
   paid_now      Decimal       @default(0) @db.Decimal(12, 2)

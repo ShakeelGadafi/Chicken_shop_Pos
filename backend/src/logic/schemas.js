@@ -119,6 +119,7 @@ export const settingsSchema = z
   })
   .refine((s) => Number(s.lossPinPoints) >= Number(s.lossWarnPoints), 'The owner PIN level cannot be below the warning level');
 
+const date = (label) => z.iso.date(`Enter the ${label}`);
 const bill = {
   heldId: id.nullish(),
   customerId: id.nullish(),
@@ -130,19 +131,36 @@ const bill = {
     .max(200, 'A bill can have up to 200 lines'),
 };
 export const holdSchema = z.object(bill);
+const paidAmount = money.refine((v) => Number(v) > 0, 'Enter the amount');
+const card = {
+  cardType: z.enum(['VISA', 'MASTER', 'AMEX', 'OTHER'], 'Choose the card type'),
+  // Never the full card number.
+  cardLast4: z.string('Enter the last 4 numbers of the card').regex(/^\d{4}$/, 'Enter the last 4 numbers of the card'),
+};
+const cheque = {
+  chequeNo: text('cheque number', 40),
+  chequeBank: text('bank of the cheque', 60),
+  chequeDate: date('cheque date'),
+  // Empty: the customer's own cheque
+  chequeOwner: optionalText(120),
+};
 export const paySchema = z.object({
   ...bill,
   requestId: z.uuid(),
   expectedTotal: money,
   payment: z.discriminatedUnion('method', [
     z.object({ method: z.literal('CASH'), cashReceived: money }),
-    z.object({
-      method: z.literal('CARD'),
-      cardType: z.enum(['VISA', 'MASTER', 'AMEX', 'OTHER'], 'Choose the card type'),
-      // Never the full card number.
-      cardLast4: z.string('Enter the last 4 numbers of the card').regex(/^\d{4}$/, 'Enter the last 4 numbers of the card'),
-    }),
+    z.object({ method: z.literal('CARD'), ...card }),
     z.object({ method: z.literal('CREDIT'), paidNow: money }),
+    z.object({ method: z.literal('CHEQUE'), ...cheque }),
+    // The parts of one bill. The service checks that they add up to the total.
+    z.object({
+      method: z.literal('SPLIT'),
+      cash: money,
+      card: z.object({ amount: paidAmount, ...card }).nullable(),
+      cheque: z.object({ amount: paidAmount, ...cheque }).nullable(),
+      credit: money,
+    }),
   ]),
 });
 
@@ -176,7 +194,6 @@ export const countSchema = z.object({
     .refine((items) => new Set(items.map((i) => i.itemId)).size === items.length, 'An item is on the count twice'),
 });
 
-const date = (label) => z.iso.date(`Enter the ${label}`);
 export const orderSchema = z.object({
   supplierId: id,
   expectedDate: date('expected date').nullable(),
@@ -217,7 +234,6 @@ export const supplierPaymentSchema = z
 // cashMoved: only asked for a drawer payment of an earlier day
 export const cancelPaymentSchema = z.object({ reason, cashMoved: z.boolean().optional() });
 
-const paidAmount = money.refine((v) => Number(v) > 0, 'Enter the amount');
 export const customerPaymentSchema = z
   .object({
     requestId: z.uuid(),

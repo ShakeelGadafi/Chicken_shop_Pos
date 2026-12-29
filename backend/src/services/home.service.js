@@ -131,18 +131,16 @@ export const listNotifications = async (user, till) => {
 };
 
 const daySales = async (user, till) => {
-  const rows = await prisma.bill.groupBy({
-    by: ['method'],
+  const { _sum, _count } = await prisma.bill.aggregate({
     where: { day: { till, status: 'OPEN' }, kind: 'SALE', status: 'PAID' },
-    _sum: { total: true },
+    _sum: { total: true, cash_amount: true, card_amount: true, cheque_amount: true, credit_amount: true },
     _count: true,
   });
-  const total = (list) => list.reduce((sum, r) => sum.add(r._sum.total), new Decimal(0));
   return {
-    bills: rows.reduce((sum, r) => sum + r._count, 0),
-    total: total(rows),
+    bills: _count,
+    total: _sum.total ?? 0,
     ...(can(user, 'reports.view') && {
-      split: Object.fromEntries(['CASH', 'CARD', 'CREDIT'].map((m) => [m, total(rows.filter((r) => r.method === m))])),
+      split: { CASH: _sum.cash_amount ?? 0, CHEQUE: _sum.cheque_amount ?? 0, CARD: _sum.card_amount ?? 0, CREDIT: _sum.credit_amount ?? 0 },
     }),
   };
 };

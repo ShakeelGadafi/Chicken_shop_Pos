@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PaymentDialog, StatementDialog } from '@/components/CustomerPayment';
@@ -19,7 +19,7 @@ import { cn, daysSince, formatDate, isPast } from '@/lib/utils';
 
 export const owes = (customer) => customer.openBills.reduce((sum, b) => sum + cents(b.left), 0);
 
-function CustomerDialog({ customer, onSaved, onClose }) {
+export function CustomerDialog({ customer, onSaved, onClose }) {
   const form = useForm({
     name: customer?.name ?? '',
     phone: customer?.phone ?? '',
@@ -29,6 +29,7 @@ function CustomerDialog({ customer, onSaved, onClose }) {
     canBuyOnCredit: customer?.canBuyOnCredit ?? true,
   });
   const { values } = form;
+  const name = useRef(null);
   const limit = cents(values.creditLimit || '0');
   const { save, busy, error } = useSave(async () => {
     if (limit === null || limit < 0) throw problem('Check the credit limit.');
@@ -39,8 +40,14 @@ function CustomerDialog({ customer, onSaved, onClose }) {
     await onSaved(saved.id);
   });
 
+  // Not autoFocus: over the payment screen that one keeps the focus until this is open.
+  const startAtName = (event) => {
+    event.preventDefault();
+    name.current.focus();
+  };
+
   return (
-    <Modal title={customer ? 'Edit customer' : 'Add credit customer'} description="They take goods now and pay later" busy={busy} onClose={onClose}>
+    <Modal title={customer ? 'Edit customer' : 'New customer'} description="Their details, and how much they may buy on credit" busy={busy} onClose={onClose} onOpenAutoFocus={startAtName}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -50,7 +57,7 @@ function CustomerDialog({ customer, onSaved, onClose }) {
       >
         <div className="grid grid-cols-2 gap-3">
           <Field label="Name">
-            <Input {...form.text('name')} maxLength={120} autoFocus required />
+            <Input {...form.text('name')} ref={name} maxLength={120} required />
           </Field>
           <Field label="Phone">
             <Input {...form.text('phone')} maxLength={40} />

@@ -56,8 +56,8 @@ const drawer = async (tx, day) => {
   const sale = { kind: 'SALE', status: 'PAID' };
   const cash = {
     opening: day.opening_cash,
-    cashBills: await sum('bill', 'total', { ...sale, method: 'CASH' }),
-    paidNow: await sum('bill', 'paid_now', { ...sale, method: 'CREDIT' }),
+    cashBills: await sum('bill', 'cash_amount', { ...sale, method: { not: 'CREDIT' } }),
+    paidNow: await sum('bill', 'cash_amount', { ...sale, method: 'CREDIT' }),
     customerPayments: await sum('customerPayment', 'amount', { status: 'ACTIVE', into_drawer: true }),
     cashIn: await sum('cashMove', 'amount', { direction: 'IN' }),
     cashOut: await sum('cashMove', 'amount', { direction: 'OUT' }),
@@ -117,9 +117,9 @@ export const saveCount = (req) =>
 const buildReport = async (tx, day) => {
   const sale = { day_id: day.id, kind: 'SALE' };
   const bills = await tx.bill.groupBy({
-    by: ['status', 'method'],
+    by: ['status'],
     where: { ...sale, status: { in: ['PAID', 'CANCELLED'] } },
-    _sum: { total: true, discount: true, credit_amount: true },
+    _sum: { total: true, discount: true, cash_amount: true, card_amount: true, cheque_amount: true, credit_amount: true },
     _count: true,
   });
   const of = (test, field) => bills.filter(test).reduce((sum, b) => sum.add(field === 'count' ? b._count : (b._sum[field] ?? 0)), ZERO);
@@ -133,9 +133,10 @@ const buildReport = async (tx, day) => {
     openedAt: day.created_at,
     bills: Number(of(paid, 'count')),
     sales: {
-      cash: of((b) => paid(b) && b.method === 'CASH', 'total'),
-      card: of((b) => paid(b) && b.method === 'CARD', 'total'),
-      credit: of((b) => paid(b) && b.method === 'CREDIT', 'total'),
+      cash: of(paid, 'cash_amount'),
+      cheque: of(paid, 'cheque_amount'),
+      card: of(paid, 'card_amount'),
+      credit: of(paid, 'credit_amount'),
       total: of(paid, 'total'),
     },
     discount: of(paid, 'discount'),

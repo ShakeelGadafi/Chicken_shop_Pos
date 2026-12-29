@@ -121,7 +121,7 @@ test('a mini business: five days, every figure checked against separate books', 
 
   for (let n = 0; n < DAYS; n++) {
     if (n) await nextMorning();
-    const d = { n, bills: 0, cash: 0, card: 0, credit: 0, discount: 0, rounding: 0, paidNow: 0, newCredit: 0, intoDrawer: 0, received: 0, in: 0, out: 0, suppliers: 0, cancelled: 0, cancelledTotal: 0, lines: [], waste: 0, sold: 0, lost: 0, weighedOff: 0 };
+    const d = { n, bills: 0, cash: 0, card: 0, cheque: 0, credit: 0, discount: 0, rounding: 0, newCredit: 0, intoDrawer: 0, received: 0, in: 0, out: 0, suppliers: 0, cancelled: 0, cancelledTotal: 0, lines: [], waste: 0, sold: 0, lost: 0, weighedOff: 0 };
     history.push(d);
 
     // ---- Opening
@@ -200,7 +200,7 @@ test('a mini business: five days, every figure checked against separate books', 
     const sell = async (lines, method, { discount = 0, who, paidNow = 0, heldId } = {}) => {
       const subtotal = sum(lines, ([i, qty]) => times(qty, i.price));
       const total = Math.round((subtotal - discount) / 100) * 100;
-      const payment = { CASH: { method, cashReceived: rs(total + pick([0, 5000, 100000])) }, CARD: { method, cardType: 'VISA', cardLast4: '1234' }, CREDIT: { method, paidNow: rs(paidNow) } }[method];
+      const payment = { CASH: { method, cashReceived: rs(total + pick([0, 5000, 100000])) }, CARD: { method, cardType: 'VISA', cardLast4: '1234' }, CREDIT: { method, paidNow: rs(paidNow) }, SPLIT: { method, cash: '50', card: { amount: '60', cardType: 'VISA', cardLast4: '1234' }, cheque: { amount: '40', chequeNo: '1', chequeBank: 'BOC', chequeDate: date(5), chequeOwner: '' }, credit: rs(total - paidNow) } }[method];
       const body = { requestId: randomUUID(), heldId, customerId: who?.id, discount: rs(discount), lines: lines.map(([i, qty]) => ({ itemId: i.id, qty: kg(qty) })), expectedTotal: rs(total), payment };
       const overLimit = who && owes(who) + total - paidNow > who.limit;
       const bill = overLimit ? await postWithPin('/bills/pay', body) : await post('/bills/pay', body);
@@ -218,12 +218,18 @@ test('a mini business: five days, every figure checked against separate books', 
     };
     const book = (s) => {
       d.bills += 1;
-      d[s.method.toLowerCase()] += s.total;
+      if (s.method === 'CASH' || s.method === 'CARD') d[s.method.toLowerCase()] += s.total;
       d.discount += s.discount;
       d.rounding += s.total - (s.subtotal - s.discount);
       for (const [i, qty] of s.lines) d.lines.push({ i, qty, total: times(qty, i.price), unitCost: cost[own(i).id] });
-      if (s.method === 'CREDIT') {
-        d.paidNow += s.paidNow;
+      if (s.method === 'SPLIT') {
+        d.cash += 5000;
+        d.card += 6000;
+        d.cheque += 4000;
+      }
+      if (s.method === 'CREDIT') d.cash += s.paidNow;
+      if (s.who) {
+        d.credit += s.total - s.paidNow;
         d.newCredit += s.total - s.paidNow;
         s.who.bills.push({ day: n, no: s.bill.billNo, left: s.total - s.paidNow, due: n + s.who.creditDays });
       }
@@ -249,6 +255,8 @@ test('a mini business: five days, every figure checked against separate books', 
       }
     };
     await sellSome(BILLS_A_DAY);
+    // Part cash, part card, part cheque, the rest on credit
+    book(await sell([[breast, 500]], 'SPLIT', { who: hotel, paidNow: 15000 }));
 
     // A bill put on hold and paid later, and one that nobody came back for
     const later = [[breast, 755], [soap, 1000]];
@@ -328,7 +336,7 @@ test('a mini business: five days, every figure checked against separate books', 
     d.waste += times(d.lost, cost[whole.id]);
 
     // ---- Closing
-    const expected = d.opening + d.cash + d.paidNow + d.intoDrawer + d.in - d.out - d.suppliers;
+    const expected = d.opening + d.cash + d.intoDrawer + d.in - d.out - d.suppliers;
     const difference = { 1: -3000, 3: -12000 }[n] ?? 0;
     const off = expected % 100; // coins below one rupee are not counted
     const rupees = (expected - off) / 100 + difference / 100;
@@ -343,15 +351,15 @@ test('a mini business: five days, every figure checked against separate books', 
     }
     const report = await postWithPin('/day/close', closing);
     drawerLeft = 300000;
-    const sales = d.cash + d.card + d.credit;
+    const sales = d.cash + d.card + d.cheque + d.credit;
     assert.deepEqual(
       {
-        bills: report.bills, cash: c(report.sales.cash), card: c(report.sales.card), credit: c(report.sales.credit), total: c(report.sales.total),
+        bills: report.bills, cash: c(report.sales.cash), card: c(report.sales.card), cheque: c(report.sales.cheque), credit: c(report.sales.credit), total: c(report.sales.total),
         discount: c(report.discount), newCredit: c(report.creditGiven), cancelled: report.cancelledBills, cancelledTotal: c(report.cancelledTotal),
         received: c(report.customerPayments), difference: c(report.difference), taken: c(report.taken),
       },
       {
-        bills: d.bills, cash: d.cash, card: d.card, credit: d.credit, total: sales,
+        bills: d.bills, cash: d.cash, card: d.card, cheque: d.cheque, credit: d.credit, total: sales,
         discount: d.discount, newCredit: d.newCredit, cancelled: d.cancelled, cancelledTotal: d.cancelledTotal,
         received: d.received, difference: difference - off, taken: expected - off + difference - 300000,
       },
@@ -382,8 +390,8 @@ test('a mini business: five days, every figure checked against separate books', 
   const lines = history.flatMap((d) => d.lines);
   const costOf = (list) => sum(list, (l) => times(l.qty, l.unitCost));
   assert.deepEqual(
-    sales.map((s) => [s.date, s.bills, c(s.total), c(s.cash), c(s.card), c(s.credit), c(s.discount), c(s.rounding), c(s.cost)]).sort(),
-    history.map((d) => [date(d.n - DAYS + 1), d.bills, d.cash + d.card + d.credit, d.cash, d.card, d.credit, d.discount, d.rounding, costOf(d.lines)]),
+    sales.map((s) => [s.date, s.bills, c(s.total), c(s.cash), c(s.card), c(s.cheque), c(s.credit), c(s.discount), c(s.rounding), c(s.cost)]).sort(),
+    history.map((d) => [date(d.n - DAYS + 1), d.bills, d.cash + d.card + d.cheque + d.credit, d.cash, d.card, d.cheque, d.credit, d.discount, d.rounding, costOf(d.lines)]),
   );
   for (const i of items) {
     const mine = lines.filter((l) => l.i === i);
@@ -405,6 +413,6 @@ test('a mini business: five days, every figure checked against separate books', 
   assert.equal((await get('/days')).length, DAYS);
   const all = await prisma.bill.findMany({ where: { kind: 'SALE' }, orderBy: { bill_no: 'asc' } });
   assert.deepEqual(all.map((b) => b.bill_no), all.map((_, i) => i + 1), 'bill numbers have no gaps');
-  const profit = sum(history, (d) => d.cash + d.card + d.credit - costOf(d.lines) - d.waste);
-  console.log(`${all.length} bills, sales Rs. ${rs(sum(history, (d) => d.cash + d.card + d.credit))}, profit Rs. ${rs(profit)}`);
+  const profit = sum(history, (d) => d.cash + d.card + d.cheque + d.credit - costOf(d.lines) - d.waste);
+  console.log(`${all.length} bills, sales Rs. ${rs(sum(history, (d) => d.cash + d.card + d.cheque + d.credit))}, profit Rs. ${rs(profit)}`);
 });

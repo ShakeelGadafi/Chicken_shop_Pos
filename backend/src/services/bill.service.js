@@ -32,9 +32,15 @@ const toBill = (b) => ({
   method: b.method,
   cardType: b.card_type,
   cardLast4: b.card_last4,
+  chequeNo: b.cheque_no,
+  chequeDate: b.cheque_date,
+  chequeBank: b.cheque_bank,
+  chequeOwner: b.cheque_owner,
+  cashAmount: b.cash_amount,
+  cardAmount: b.card_amount,
+  chequeAmount: b.cheque_amount,
   cashReceived: b.cash_received,
   changeGiven: b.change_given,
-  paidNow: b.paid_now,
   creditAmount: b.credit_amount,
   dueDate: b.due_date,
   cancelReason: b.cancel_reason,
@@ -102,7 +108,7 @@ const saveBill = async (tx, heldId, data, rows) => {
   return tx.bill.create({ data: { ...data, bill_no: await nextBillNo(tx, data.till), lines: { create: rows } }, include });
 };
 
-const creditTerms = async (tx, { customerId, payment, total, day }) => {
+const creditTerms = async (tx, { customerId, credit, total, day }) => {
   // Locked, so two bills cannot both slip under the same limit.
   if (customerId) await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${customerId} FOR UPDATE`;
   const customer = customerId && (await tx.customer.findUnique({ where: { id: customerId } }));
@@ -110,7 +116,6 @@ const creditTerms = async (tx, { customerId, payment, total, day }) => {
   if (!customer.can_buy_on_credit) {
     throw new AppError(409, 'NO_CREDIT', `${customer.name} is not allowed to buy on credit.`);
   }
-  const credit = total.sub(payment.paidNow);
   if (!credit.isPositive() || credit.isZero()) {
     throw new AppError(400, 'NOTHING_ON_CREDIT', 'Nothing is left for credit. Choose Cash instead.');
   }
@@ -118,7 +123,7 @@ const creditTerms = async (tx, { customerId, payment, total, day }) => {
   const due = new Date(day.business_date);
   due.setUTCDate(due.getUTCDate() + customer.credit_days);
   return {
-    data: { paid_now: payment.paidNow, credit_amount: credit, credit_status: 'UNPAID', owed_from: day.business_date, due_date: due },
+    data: { method: 'CREDIT', paid_now: total.sub(credit), credit_amount: credit, credit_status: 'UNPAID', owed_from: day.business_date, due_date: due },
     needs: [
       { action: 'billing.credit', summary: `Sell on credit to ${customer.name}` },
       ...(owes.gt(customer.credit_limit)
@@ -136,7 +141,41 @@ const creditTerms = async (tx, { customerId, payment, total, day }) => {
 const cashTerms = (total, payment) => {
   const change = new Prisma.Decimal(payment.cashReceived).sub(total);
   if (change.isNegative()) throw new AppError(400, 'SHORT', 'The cash received is less than the total.');
-  return { data: { cash_received: payment.cashReceived, change_given: change }, needs: [] };
+  return { data: { method: 'CASH', cash_amount: total, cash_received: payment.cashReceived, change_given: change }, needs: [] };
+};
+
+/** A cheque can come back unpaid, so the bill must say whose it is. */
+const chequeData = (customerId, amount, cheque) => {
+  if (!customerId) throw new AppError(400, 'NO_CUSTOMER', 'Choose the customer who gave the cheque.');
+  return {
+    cheque_amount: amount,
+    cheque_no: cheque.chequeNo,
+    cheque_bank: cheque.chequeBank,
+    cheque_date: new Date(cheque.chequeDate),
+    cheque_owner: cheque.chequeOwner || null,
+  };
+};
+const cardData = (amount, card) => ({ card_amount: amount, card_type: card.cardType, card_last4: card.cardLast4 });
+
+const splitTerms = async (tx, { customerId, payment, total, day }) => {
+  const { cash, card, cheque, credit } = payment;
+  const parts = [cash, card?.amount ?? 0, cheque?.amount ?? 0, credit].map((v) => new Prisma.Decimal(v));
+  if (!parts.reduce((sum, p) => sum.add(p)).equals(total)) throw new AppError(400, 'SPLIT', `The parts must add up to ${rs(total)}.`);
+  if (parts.filter((p) => !p.isZero()).length < 2) throw new AppError(400, 'SPLIT', 'Enter at least two ways to pay.');
+  const owed = parts[3].isZero() ? { data: { method: 'SPLIT' }, needs: [] } : await creditTerms(tx, { customerId, credit: parts[3], total, day });
+  return {
+    data: { ...owed.data, cash_amount: parts[0], ...(card && cardData(parts[1], card)), ...(cheque && chequeData(customerId, parts[2], cheque)) },
+    needs: owed.needs,
+  };
+};
+
+const paymentTerms = async (tx, { customerId, payment, total, day }) => {
+  if (payment.method === 'CASH') return cashTerms(total, payment);
+  if (payment.method === 'CARD') return { data: { method: 'CARD', ...cardData(total, payment) }, needs: [] };
+  if (payment.method === 'CHEQUE') return { data: { method: 'CHEQUE', ...chequeData(customerId, total, payment) }, needs: [] };
+  if (payment.method === 'SPLIT') return splitTerms(tx, { customerId, payment, total, day });
+  const { data, needs } = await creditTerms(tx, { customerId, credit: total.sub(payment.paidNow), total, day });
+  return { data: { ...data, cash_amount: payment.paidNow }, needs };
 };
 
 export const pay = (req) =>
@@ -158,12 +197,7 @@ export const pay = (req) =>
       throw new AppError(409, 'PRICES_CHANGED', 'A price was changed. Check the new total before taking payment.');
     }
 
-    const terms =
-      payment.method === 'CREDIT'
-        ? await creditTerms(tx, { customerId, payment, total: totals.total, day })
-        : payment.method === 'CASH'
-          ? cashTerms(totals.total, payment)
-          : { data: { card_type: payment.cardType, card_last4: payment.cardLast4 }, needs: [] };
+    const terms = await paymentTerms(tx, { customerId, payment, total: totals.total, day });
 
     const changed = rows.filter((r) => r.original_price);
     const priceSummary = changed.map((r) => `${r.name}: ${rs(r.original_price)} to ${rs(r.unit_price)}`).join(', ');
@@ -196,7 +230,6 @@ export const pay = (req) =>
         till: req.till,
         request_id: requestId,
         status: 'PAID',
-        method: payment.method,
         customer_id: customerId ?? null,
         day_id: day.id,
         created_by: req.user.id,

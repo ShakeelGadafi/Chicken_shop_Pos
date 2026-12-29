@@ -63,7 +63,7 @@ function Sales({ data }) {
           </p>
         ))}
       </div>
-      <Table columns={[{ label: 'Day' }, right('Bills'), right('Cash'), right('Card'), right('Credit'), right('Sales'), right('Cost'), right('Wastage'), right('Profit')]}>
+      <Table columns={[{ label: 'Day' }, right('Bills'), right('Cash'), right('Cheque'), right('Card'), right('Credit'), right('Sales'), right('Cost'), right('Wastage'), right('Profit')]}>
         {dates.map((date) => {
           const s = byDate.get(date);
           const profit = (s ? cents(s.total) - cents(s.cost) : 0) - wasted(date);
@@ -71,7 +71,7 @@ function Sales({ data }) {
             <Row key={date}>
               <Cell className="whitespace-nowrap">{formatDate(date)}</Cell>
               <Cell right>{s?.bills ?? 0}</Cell>
-              {['cash', 'card', 'credit', 'total', 'cost'].map((k) => (
+              {['cash', 'cheque', 'card', 'credit', 'total', 'cost'].map((k) => (
                 <Cell key={k} right className={cn(k === 'total' && 'font-semibold')}>
                   {amount(s ? cents(s[k]) : 0)}
                 </Cell>
@@ -86,7 +86,7 @@ function Sales({ data }) {
         <Total>
           <Cell>Total</Cell>
           <Cell right>{data.sales.reduce((n, s) => n + s.bills, 0)}</Cell>
-          {['cash', 'card', 'credit', 'total', 'cost'].map((k) => (
+          {['cash', 'cheque', 'card', 'credit', 'total', 'cost'].map((k) => (
             <Cell key={k} right>
               {amount(total(data.sales, k))}
             </Cell>

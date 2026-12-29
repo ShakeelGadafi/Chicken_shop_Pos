@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useItems, useSettings } from '@/lib/queries';
 import { reportGroups } from '@/lib/dayEnd';
-import { cardName, CARDS } from '@/lib/bill';
+import { cardName, CARDS, paymentLines } from '@/lib/bill';
 import { billName, orderTotal } from '@/lib/buying';
 import { amount, cents, grams, lineCents, lineQuantity, quantity } from '@/lib/money';
 import { billCode } from '@/lib/till';
@@ -49,14 +49,7 @@ const BillLines = ({ bill, copy, items }) => (
         <Line label="Change" value={amount(cents(bill.changeGiven))} />
       </>
     )}
-    {bill.method === 'CARD' && <Line label={`Paid by ${cardName(bill)}`} value={amount(cents(bill.total))} />}
-    {bill.method === 'CREDIT' && (
-      <>
-        <Line label="Paid now" value={amount(cents(bill.paidNow))} />
-        <Line label="On credit" value={amount(cents(bill.creditAmount))} />
-        <Line label="Pay by" value={formatDate(bill.dueDate)} />
-      </>
-    )}
+    {bill.method !== 'CASH' && paymentLines(bill).map(([label, value]) => <Line key={label} label={label} value={value} />)}
   </>
 );
 
@@ -113,7 +106,7 @@ const StatementLines = ({ statement }) => (
   </>
 );
 
-const sum = (bills) => amount(bills.reduce((total, b) => total + cents(b.total), 0));
+const sum = (bills) => amount(bills.reduce((total, b) => total + cents(b.cardAmount), 0));
 const CardLines = ({ cards: { title, bills } }) => (
   <>
     <Line strong label="Card sales" value={title} />
@@ -121,7 +114,7 @@ const CardLines = ({ cards: { title, bills } }) => (
     <hr />
     {bills.map((b) => (
       <div key={b.id} className="mb-1">
-        <Line label={`${billCode(b.billNo)}  ${cardName(b)}`} value={amount(cents(b.total))} />
+        <Line label={`${billCode(b.billNo)}  ${cardName(b)}`} value={amount(cents(b.cardAmount))} />
         <p>
           {formatDate(b.at)} {formatTime(b.at)}
         </p>

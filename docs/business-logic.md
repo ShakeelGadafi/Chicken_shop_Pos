@@ -150,9 +150,12 @@ Wastage % = wastage / (sold since the last weighing + wastage)
 | Method | What happens |
 |---|---|
 | Cash | Money received is entered, the change is shown, the drawer opens |
+| Cheque | Choose the customer and enter the cheque number, the bank, the date on it, and whose it is: the customer's own cheque or another person's (a party cheque, with the name). The bill counts as paid. A cheque is not cash, so it is not in the drawer count |
 | Card | Choose Visa, Master, Amex or Other and enter the last 4 numbers. They are kept with the bill and printed. The full card number is never kept. **Bills > Card** finds card bills by type or number and prints the list, to check against the card machine |
 | Credit | Pick a customer. A **Paid now** box allows part now and the rest on credit (e.g. "Rs. 2,000 now, rest on credit") |
+| Split | Type how much is paid by cash, cheque, card and credit. The parts must add up to the total. At most one cheque and one card on a bill. In every report each part counts under its own way, so what was paid now on a credit bill counts as cash |
 
+- **New customer** on the cheque and credit screens opens the full customer form without losing the bill.
 - **Credit limit.** A warning shows at 80% of the customer's credit limit. Going over the limit needs permission or the owner PIN.
 - **Hold a bill** to serve another customer, then bring it back. Deleting a held bill needs a reason and goes into the activity log.
 - **Cancel a bill.** Allowed the same day only, before the day is closed. Cancelling:
@@ -160,7 +163,7 @@ Wastage % = wastage / (sold since the last weighing + wastage)
   - refunds cash
   - reduces what a credit customer owes
 - A credit bill that already has payments against it cannot be cancelled until those payments are cancelled (section 8a).
-- Bill numbers run in order. Receipts print on 80mm paper.
+- Bill numbers run in order. Receipts print on 80mm paper. **WhatsApp** and **Copy text** on a finished bill and on the Bills page give the same bill as text. WhatsApp opens for the customer's number with the message ready to send.
 
 ## 7. Credit customers (as in CrediFlow)
 

@@ -20,6 +20,8 @@ export const reportGroups = (r) => {
       'Sales',
       [
         ['Cash', rs(r.sales.cash)],
+        // Reports from before cheques were taken do not have it.
+        ...(r.sales.cheque ? [['Cheque', rs(r.sales.cheque)]] : []),
         ['Card', rs(r.sales.card)],
         ['Credit', rs(r.sales.credit)],
         [`Total, ${r.bills} ${r.bills === 1 ? 'bill' : 'bills'}`, rs(r.sales.total), true],

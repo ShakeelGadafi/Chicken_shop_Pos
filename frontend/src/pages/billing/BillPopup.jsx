@@ -1,9 +1,10 @@
 import { Printer } from 'lucide-react';
 import { ItemPhoto } from '@/components/ItemPhoto';
 import { printReceipt } from '@/components/Receipt';
+import { ShareBill } from '@/components/ShareBill';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
-import { cardName } from '@/lib/bill';
+import { paymentLines } from '@/lib/bill';
 import { amount, cents, grams, lineQuantity, rs } from '@/lib/money';
 import { billCode } from '@/lib/till';
 import { formatDate, formatTime } from '@/lib/utils';
@@ -26,7 +27,7 @@ export function BillPopup({ bill, items, onClose, returnFocus }) {
       onCloseAutoFocus={returnFocus}
       className="w-[800px]"
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_250px] items-start gap-6 text-base">
+      <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-6 text-base">
         <ul className="max-h-[calc(100vh-9rem)] divide-y divide-line overflow-y-auto border-y border-line">
           {bill.lines.map((l) => (
             <li key={l.id} className="flex items-center gap-3 py-1.5">
@@ -41,26 +42,20 @@ export function BillPopup({ bill, items, onClose, returnFocus }) {
             </li>
           ))}
         </ul>
-        <div className="space-y-4">
+        <div className="max-h-[calc(100vh-9rem)] space-y-3 overflow-y-auto p-0.5">
           {bill.method === 'CASH' && (
             <p className="rounded-lg bg-good-tint p-4 font-bold text-good">
               Change to give <span className="block text-3xl tabular-nums">{rs(cents(bill.changeGiven))}</span>
             </p>
           )}
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {cents(bill.discount) > 0 && <Sum label="Discount" value={`-${amount(cents(bill.discount))}`} />}
             {cents(bill.rounding) !== 0 && <Sum label="Rounding" value={amount(cents(bill.rounding))} />}
             <p className="font-bold">
               Total <span className="block text-3xl tabular-nums">{rs(cents(bill.total))}</span>
             </p>
             {bill.method === 'CASH' && <Sum label="Cash received" value={amount(cents(bill.cashReceived))} />}
-            {bill.method === 'CARD' && <Sum label={cardName(bill)} value={amount(cents(bill.total))} />}
-            {bill.method === 'CREDIT' && (
-              <>
-                <Sum label="Paid now" value={amount(cents(bill.paidNow))} />
-                <Sum label="On credit" value={amount(cents(bill.creditAmount))} />
-              </>
-            )}
+            {bill.method !== 'CASH' && paymentLines(bill).map(([label, value]) => <Sum key={label} label={label} value={value} />)}
           </div>
           <div className="space-y-2">
             <Button autoFocus size="lg" className="w-full" onClick={onClose}>
@@ -69,6 +64,7 @@ export function BillPopup({ bill, items, onClose, returnFocus }) {
             <Button variant="outline" size="lg" className="w-full" onClick={() => printReceipt(bill)}>
               <Printer size={18} aria-hidden /> Print
             </Button>
+            <ShareBill bill={bill} />
           </div>
         </div>
       </div>

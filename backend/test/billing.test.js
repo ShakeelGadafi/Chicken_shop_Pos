@@ -61,6 +61,58 @@ test('stock below zero never blocks a sale', async () => {
   assert.equal(await stock(breast), '-2');
 });
 
+test('a cheque sale needs its number, date and customer, and never counts as cash or credit', async () => {
+  const customer = await prisma.customer.create({ data: { name: 'Hotel', credit_limit: '0' } });
+  const cheque = (more, customerId = customer.id) => pay(sale({ customerId, payment: { method: 'CHEQUE', chequeNo: ' 004512 ', chequeBank: 'BOC', chequeDate: '2027-01-15', ...more } }));
+  for (const wrong of [{ chequeNo: ' ' }, { chequeNo: undefined }, { chequeBank: '' }, { chequeDate: '' }, { chequeDate: '2027-02-30' }]) {
+    assert.equal((await cheque(wrong)).status, 400);
+  }
+  assert.equal((await cheque({}, null)).body.code, 'NO_CUSTOMER');
+  assert.equal(await prisma.bill.count(), 0);
+
+  const { status, body } = await cheque();
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual([body.method, body.chequeNo, body.chequeBank, body.chequeDate.slice(0, 10), body.chequeOwner, body.customer.name], ['CHEQUE', '004512', 'BOC', '2027-01-15', null, 'Hotel']);
+  assert.equal((await cheque({ chequeOwner: 'Nimal Stores' })).body.chequeOwner, 'Nimal Stores');
+  const [saved] = await call('GET', '/customers', { token }).then((r) => r.body);
+  assert.deepEqual([saved.openBills, body.cashReceived, body.creditAmount], [[], null, '0']);
+});
+
+test('one bill paid in parts: the parts must add up, and each part goes to its own place', async () => {
+  const customer = await addCustomer();
+  const card = { amount: '300', cardType: 'VISA', cardLast4: '1234' };
+  const cheque = { amount: '500', chequeNo: '9', chequeBank: 'BOC', chequeDate: '2027-01-15', chequeOwner: '' };
+  const split = (parts, over) => pay(sale({ customerId: customer.id, payment: { method: 'SPLIT', cash: '0', card: null, cheque: null, credit: '0', ...parts }, ...over }));
+  for (const wrong of [
+    { cash: '1000', card }, // short
+    { cash: '1580.01', card }, // a cent too much
+    { cash: '1880' }, // one way only
+    { cash: '1580', card: { ...card, cardLast4: '' } },
+    { cash: '1380', cheque: { ...cheque, chequeBank: '' } },
+    { cash: '-300', card, credit: '1880' },
+  ]) assert.equal((await split(wrong)).status, 400, JSON.stringify(wrong));
+  assert.equal((await split({ cash: '1380', cheque }, { customerId: null })).body.code, 'NO_CUSTOMER');
+  assert.equal((await split({ cash: '1380', credit: '500' }, { customerId: null })).body.code, 'NO_CUSTOMER');
+  assert.equal(await prisma.bill.count(), 0);
+
+  const parts = (b) => [b.method, b.cashAmount, b.cardAmount, b.chequeAmount, b.creditAmount];
+  const all = await split({ cash: '580', card, cheque, credit: '500' });
+  assert.equal(all.status, 200, JSON.stringify(all.body));
+  assert.deepEqual(parts(all.body), ['CREDIT', '580', '300', '500', '500']);
+  assert.deepEqual(parts((await split({ cash: '1580', card })).body), ['SPLIT', '1580', '300', '0', '0']);
+  const [owes] = (await call('GET', '/customers', { token })).body;
+  assert.deepEqual(owes.openBills.map((b) => b.left), ['500']);
+
+  // Only the credit part counts against the limit of Rs. 2,000.
+  assert.equal((await split({ cash: '380', credit: '1500' })).status, 200);
+  assert.equal((await split({ cash: '1870', credit: '10' })).status, 403);
+
+  const { split: sums, total } = (await call('GET', '/home', { token: asOwner })).body.sales;
+  assert.deepEqual([sums, total], [{ CASH: '2540', CHEQUE: '500', CARD: '600', CREDIT: '2000' }, '5640']);
+  await call('POST', '/day/count', { token, body: { total: '7540' } });
+  assert.equal((await call('GET', '/day/end', { token })).body.count.expected, '7540'); // 5000 opening + the cash parts
+});
+
 test('a card sale keeps the card type and only the last 4 numbers', async () => {
   const card = (more) => pay(sale({ payment: { method: 'CARD', cardType: 'MASTER', cardLast4: '0042', ...more } }));
   for (const wrong of [{ cardType: undefined }, { cardType: 'CASH' }, { cardLast4: undefined }, { cardLast4: '42' }, { cardLast4: '4111111111111111' }, { cardLast4: '12a4' }]) {
@@ -128,7 +180,7 @@ test('a small discount is allowed; a big one and a new price share one owner PIN
 test('credit: part paid now, the rest owed, due after the credit days', async () => {
   const customer = await addCustomer();
   const { body } = await pay(credit(customer, '880'));
-  assert.deepEqual([body.paidNow, body.creditAmount], ['880', '1000']);
+  assert.deepEqual([body.cashAmount, body.creditAmount], ['880', '1000']);
   const due = (new Date(body.dueDate) - new Date(day.businessDate)) / 86_400_000;
   assert.equal(due, 30);
   const [listed] = (await call('GET', '/customers', { token })).body;

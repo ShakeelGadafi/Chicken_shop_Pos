@@ -127,7 +127,7 @@ test('home adds up the sales of the open day, without cancelled bills or opening
   await owe(-1, '80');
   const { body } = await call('GET', '/home', { token: asOwner });
   assert.deepEqual(body, {
-    sales: { bills: 3, total: '900', split: { CASH: '300', CARD: '200', CREDIT: '400' } },
+    sales: { bills: 3, total: '900', split: { CASH: '400', CHEQUE: '0', CARD: '200', CREDIT: '300' } },
     wastage: null, // the chicken was never weighed
     customers: { owed: '350', overdue: '50' },
     suppliers: { owed: '80', overdue: '80' },

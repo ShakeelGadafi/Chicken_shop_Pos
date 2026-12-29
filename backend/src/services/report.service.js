@@ -9,9 +9,10 @@ export const report = async ({ from, to }, till) => {
   const [sales, items, losses, wastage] = await prisma.$transaction([
     prisma.$queryRaw`
       SELECT d.business_date AS date, count(*)::int AS bills, sum(b.total) AS total,
-             coalesce(sum(b.total) FILTER (WHERE b.method = 'CASH'), 0) AS cash,
-             coalesce(sum(b.total) FILTER (WHERE b.method = 'CARD'), 0) AS card,
-             coalesce(sum(b.total) FILTER (WHERE b.method = 'CREDIT'), 0) AS credit,
+             sum(b.cash_amount) AS cash,
+             sum(b.cheque_amount) AS cheque,
+             sum(b.card_amount) AS card,
+             sum(b.credit_amount) AS credit,
              sum(b.discount) AS discount, sum(b.rounding) AS rounding, sum(l.cost) AS cost
       FROM "Bill" b
       JOIN "Day" d ON d.id = b.day_id

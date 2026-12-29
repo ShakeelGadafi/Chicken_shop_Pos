@@ -324,10 +324,11 @@ it('two people closing at once close it once', async () => {
 it('a report stays as it was, and only some people see every day', async () => {
   await noChicken();
   await sell(soap, '10', 100, { method: 'CREDIT', paidNow: '0' }, hotel.id);
+  await sell(soap, '3', 100, { method: 'CHEQUE', chequeNo: '77', chequeBank: 'BOC', chequeDate: '2027-01-15' }, hotel.id); // paid, but not in the drawer
   const paid = ok(await customerPayment('400'));
   ok(await count({ 1000: 1, 100: 4 }));
   const report = ok(await close());
-  assert.deepEqual([report.bills, report.sales.credit, report.creditGiven, report.customerPayments, report.drawer.expected], [1, '1000', '1000', '400', '1400']);
+  assert.deepEqual([report.bills, report.sales.cheque, report.sales.credit, report.creditGiven, report.customerPayments, report.drawer.expected], [2, '300', '1000', '1000', '400', '1400']);
   assert.equal(JSON.stringify(report).includes('cost'), false);
 
   ok(await call('POST', '/day/open', { token, body: { openingCash: '500' } }));

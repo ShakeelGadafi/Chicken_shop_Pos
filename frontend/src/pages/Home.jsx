@@ -106,6 +106,7 @@ function OwnerHome() {
             {sales.split &&
               [
                 ['Cash', sales.split.CASH],
+                ['Cheque', sales.split.CHEQUE],
                 ['Card', sales.split.CARD],
                 ['Credit', sales.split.CREDIT],
               ].map(([name, value]) => (
