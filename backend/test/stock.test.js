@@ -158,8 +158,8 @@ it('movements show the bill, the date and who did it', async () => {
   await waste(leg, '1');
   const { body } = await call('GET', `/stock/movements?itemId=${bread.id}`, { token });
   assert.deepEqual(
-    body.map((m) => [m.type, m.qty, m.billNo, m.expiryDate, m.user]),
-    [['SALE', '-1', billNo, SOON, 'Cashier'], ['ADJUST', '3', null, SOON, 'Owner']],
+    body.map((m) => [m.type, m.qty, m.billCode, m.expiryDate, m.user]),
+    [['SALE', '-1', `B-${billNo}`, SOON, 'Cashier'], ['ADJUST', '3', null, SOON, 'Owner']],
   );
   assert.equal((await call('GET', '/stock/movements', { token })).body.length, 3);
 });

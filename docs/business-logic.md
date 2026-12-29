@@ -252,6 +252,16 @@ Only one day can be open at a time.
 
 **Backup.** Closing the day saves a copy of all data to a USB drive and keeps the last 30 copies. If the copy fails, the day still closes and the bell warns until a backup works. The owner can also press "Back up now".
 
+## 9a. Wholesale (owner only)
+
+The owner has a second till for wholesale, opened with the **Wholesale** button at the top left. It is purple, so it is not mixed up with the shop.
+
+- **Separate:** the day (opened and closed on its own, at any time), the cash drawer, bills (W-1, W-2, the shop has B-1, B-2), held bills, customers with their credit, payments and old debts, cash in/out, day reports and sales reports.
+- **Shared:** items, stock, cost prices and suppliers. Both tills take from the same stock, one sale at a time.
+- **Price:** each item asks for the quantity and shows the cost price beside the selling price. The selling price starts at the shop's price and can be changed for this bill only. A price below cost shows a warning but is allowed.
+- **Weighing** is done once, in the shop. "Sold" counts both tills, so closing wholesale does not ask for a weight. Wastage is only in the shop's reports.
+- Staff cannot use it. The server refuses them too, and an owner PIN does not open it.
+
 ## 10. Notifications (bell only)
 
 The bell shows:

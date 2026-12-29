@@ -17,6 +17,7 @@ import { findExact, isScan, matches } from '@/lib/items';
 import { amount, cents, grams, lineQuantity, perUnit, quantity, rs } from '@/lib/money';
 import { useBills, useCategories, useCustomers, useItems, useSave, useSettings } from '@/lib/queries';
 import { isLow } from '@/lib/stock';
+import { billCode, isWholesale } from '@/lib/till';
 import { cn, errorMessage } from '@/lib/utils';
 import { BillPopup } from './BillPopup';
 import { forBackend, PayDialog } from './PayDialog';
@@ -97,7 +98,8 @@ export function Billing() {
   };
   const pick = (item) => {
     setQuery('');
-    if (item.unit === 'KG') return setEditing({ item });
+    // In wholesale the price is agreed for each sale, so it is always asked.
+    if (item.unit === 'KG' || isWholesale()) return setEditing({ item });
     const same = bill.lines.find((l) => l.itemId === item.id && l.price === undefined);
     const key = same?.key ?? crypto.randomUUID();
     setLines(
@@ -126,7 +128,7 @@ export function Billing() {
   const { save: hold, busy: holding } = useSave(async () => {
     try {
       const { data } = await api.post('/bills/hold', forBackend(bill, priced));
-      toast.success(`Bill B-${data.billNo} is on hold`);
+      toast.success(`Bill ${billCode(data.billNo)} is on hold`);
       reset();
       queryClient.invalidateQueries({ queryKey: ['bills'] });
     } catch (err) {
@@ -210,7 +212,7 @@ export function Billing() {
             size="sm"
             disabled={!lines.length || holding}
             onClick={() => {
-              if (bill.heldNo) toast(`Bill B-${bill.heldNo} is still on hold, as it was before.`);
+              if (bill.heldNo) toast(`Bill ${billCode(bill.heldNo)} is still on hold, as it was before.`);
               reset();
               search.current.focus();
             }}
@@ -274,7 +276,7 @@ export function Billing() {
         <div className="min-h-0 flex-1 overflow-y-auto">
           {!lines.length && last && (
             <div role="status" className="m-4 rounded-lg bg-good-tint p-4 text-good">
-              <p className="font-semibold">Bill B-{last.billNo} finished</p>
+              <p className="font-semibold">Bill {billCode(last.billNo)} finished</p>
               {last.method === 'CASH' && (
                 <>
                   <p className="mt-2 text-[13px]">Change to give</p>
@@ -302,7 +304,7 @@ export function Billing() {
                     <span className="block text-sm">
                       {lineQuantity(line.qty, line.item.unit)} x {amount(line.price)}
                     </span>
-                    {line.changedPrice && <Badge tone="blue">Price changed</Badge>}{' '}
+                    {line.changedPrice && !isWholesale() && <Badge tone="blue">Price changed</Badge>}{' '}
                     {grams(line.item.stockQty) < line.qty && <Badge tone="amber">Stock below zero</Badge>}
                   </span>
                   <span className="text-lg font-bold tabular-nums">{amount(line.total)}</span>
@@ -326,7 +328,7 @@ export function Billing() {
         <div className="space-y-2 border-t border-line px-4 py-3">
           <div className="flex items-center justify-between text-[13px]">
             <span>
-              {bill.heldNo && <b>Bill B-{bill.heldNo}, </b>}
+              {bill.heldNo && <b>Bill {billCode(bill.heldNo)}, </b>}
               {lines.length} {lines.length === 1 ? 'item' : 'items'}
               {priced.discount > 0 && `, ${rs(priced.subtotal)}`}
             </span>

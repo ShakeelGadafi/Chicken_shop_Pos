@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { seesReports } from '@/lib/permissions';
 import { useDays } from '@/lib/queries';
+import { isWholesale, switchTill } from '@/lib/till';
 import { errorMessage, formatDate } from '@/lib/utils';
 
 export function OpenDay({ suggestedOpeningCash, backupError }) {
@@ -40,7 +41,7 @@ export function OpenDay({ suggestedOpeningCash, backupError }) {
   };
 
   return (
-    <LoginCard title="Open the day" subtitle={`${formatDate(new Date())} · ${user.name}`}>
+    <LoginCard title={isWholesale() ? 'Open the wholesale till' : 'Open the day'} subtitle={`${formatDate(new Date())} · ${user.name}`}>
       <form onSubmit={submit} className="space-y-3">
         <label className="block space-y-1.5 font-medium">
           <span>Opening cash in drawer (Rs.)</span>
@@ -64,10 +65,15 @@ export function OpenDay({ suggestedOpeningCash, backupError }) {
             Switch user
           </Button>
           <Button type="submit" size="lg" className="flex-1" disabled={busy}>
-            Open the day
+            {isWholesale() ? 'Open wholesale' : 'Open the day'}
           </Button>
         </div>
       </form>
+      {user.role === 'OWNER' && (
+        <Button variant="outline" className="mt-4 w-full" onClick={switchTill}>
+          {isWholesale() ? 'Back to the shop' : 'Go to wholesale'}
+        </Button>
+      )}
       {last && (
         <Button variant="outline" className="mt-4 w-full" onClick={() => printReport(last.report, { copy: true })}>
           <Printer size={16} aria-hidden />

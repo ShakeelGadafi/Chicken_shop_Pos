@@ -44,6 +44,12 @@ enum DayStatus {
   CLOSED
 }
 
+/// The shop, or the owner's wholesale. Each has its own drawer, bills and customers; the stock is shared.
+enum Till {
+  RETAIL
+  WHOLESALE
+}
+
 enum BillKind {
   SALE
   OPENING
@@ -300,6 +306,7 @@ model Batch {
 
 model Day {
   id                 Int       @id @default(autoincrement())
+  till               Till      @default(RETAIL)
   business_date      DateTime  @db.Date
   status             DayStatus @default(OPEN)
   opening_cash       Decimal   @db.Decimal(12, 2)
@@ -332,6 +339,7 @@ model Day {
 
 model Customer {
   id                Int               @id @default(autoincrement())
+  till              Till              @default(RETAIL)
   name              String
   phone             String            @default("")
   address           String            @default("")
@@ -346,7 +354,8 @@ model Customer {
 model Bill {
   id            Int           @id @default(autoincrement())
   kind          BillKind      @default(SALE)
-  bill_no       Int?          @unique
+  till          Till          @default(RETAIL)
+  bill_no       Int?
   // Made by the browser for each sale, so a retry cannot sell twice.
   request_id    String?       @unique
   day_id        Int?
@@ -383,6 +392,7 @@ model Bill {
   lines  BillLine[]
   allocs CustomerPaymentAlloc[]
 
+  @@unique([till, bill_no])
   @@index([day_id, status])
   @@index([customer_id, credit_status])
 }

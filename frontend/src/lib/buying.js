@@ -1,5 +1,6 @@
 import { cents, centsText, grams, gramsText, lineCents, roundToRupee } from '@/lib/money';
 import { daysLeft } from '@/lib/stock';
+import { billCode } from '@/lib/till';
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' });
 export const todayText = () => today.format(new Date());
@@ -32,7 +33,7 @@ export const dueBadge = (bill) => {
 };
 
 /** A supplier's bill, a credit bill, or money owed from before this system. */
-export const billName = (b) => (b.grnNo ? `Purchase ${b.grnNo}` : b.billNo ? `B-${b.billNo}` : 'Old debt');
+export const billName = (b) => (b.grnNo ? `Purchase ${b.grnNo}` : b.billNo ? billCode(b.billNo) : 'Old debt');
 
 /** Oldest bill first, the same as the backend does it. */
 export const splitPayment = (bills, amount) => {

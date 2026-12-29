@@ -12,9 +12,11 @@ import {
   Scale,
   Settings,
   ShoppingBag,
+  Store,
   TriangleAlert,
   Truck,
   User,
+  Warehouse,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -23,6 +25,7 @@ import { NoticeBell } from '@/components/Notices';
 import { OwnerPinDialog } from '@/components/OwnerPinDialog';
 import { Button } from '@/components/ui/button';
 import { canOpen, seesReports } from '@/lib/permissions';
+import { isWholesale, switchTill } from '@/lib/till';
 import { cn, formatDate, formatTime, initials } from '@/lib/utils';
 
 // `tabs` show in the top bar.
@@ -121,6 +124,11 @@ export const jobs = [
   { label: 'Weigh chicken', icon: Scale, to: '/day-end', end: true },
   { label: 'Close shop', icon: DoorClosed, to: '/day-end/close' },
 ];
+const HIDDEN = ['/day-end', '/reports/losses', '/reports/stock'];
+/** Wholesale has the pages about its own sales and money. Items, stock and suppliers are looked after in the shop. */
+const wholesaleLinks = links
+  .filter((link) => ['/billing', '/bills', '/customers', '/day-end', '/reports'].includes(link.to))
+  .map((link) => ({ ...link, label: link.to === '/day-end' ? 'Close till' : link.label, tabs: link.tabs?.filter(([to]) => !HIDDEN.includes(to)) }));
 const settings = {
   label: 'Settings',
   icon: Settings,
@@ -173,27 +181,36 @@ export function Shell({ current }) {
   const [toolbar, setToolbar] = useState(null); // where a page can put its own buttons
   const { day, notClosed } = current;
   const { pathname, state } = useLocation();
-  const page = [...links, settings].find((link) => link.to && (link.to === pathname || pathname.startsWith(`${link.to}/`)));
+  const wholesale = isWholesale();
+  const page = (wholesale ? wholesaleLinks : [...links, settings]).find((link) => link.to && (link.to === pathname || pathname.startsWith(`${link.to}/`)));
   const staff = !seesReports(user);
   // For the staff, weighing is a job of its own and not a tab of closing.
   const weighing = staff && pathname === '/day-end';
   const tabs = weighing ? [] : page?.tabs?.filter(([to]) => canOpen(user, to) && !(staff && to === '/day-end'));
   const allowed = canOpen(user, pathname);
-  const mine = links.filter((link) => canOpen(user, link.to));
+  const mine = (wholesale ? wholesaleLinks : links).filter((link) => canOpen(user, link.to));
   const rail = staff ? [links[0], ...jobs].filter((link) => canOpen(user, link.to)) : mine;
+  if (wholesale && !page) return <Navigate to="/billing" replace />;
   // Someone without the Home page starts on the first page they have.
   if (pathname === '/' && !allowed && mine.length) return <Navigate to={mine[0].to} replace />;
 
   return (
     <div className="flex h-full bg-rail p-1.5 pl-0">
       <nav aria-label="Main" className="flex w-[88px] shrink-0 flex-col gap-0.5 overflow-y-auto px-1.5 py-2">
-        <span className="mx-auto mb-3 grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-white">
-          <Drumstick size={18} aria-hidden />
-        </span>
+        {user.role === 'OWNER' ? (
+          <button type="button" onClick={switchTill} className={cn(box, 'mb-2 shrink-0 border text-xs border-white/30 text-white hover:bg-rail-active focus-visible:outline-white')}>
+            {wholesale ? <Store size={22} strokeWidth={1.75} aria-hidden /> : <Warehouse size={22} strokeWidth={1.75} aria-hidden />}
+            {wholesale ? 'Go to shop' : 'Wholesale'}
+          </button>
+        ) : (
+          <span className="mx-auto mb-3 grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-white">
+            <Drumstick size={18} aria-hidden />
+          </span>
+        )}
         {rail.map((link) => (
           <RailLink key={link.label} {...link} />
         ))}
-        {user.role === 'OWNER' && (
+        {user.role === 'OWNER' && !wholesale && (
           <div className="mt-auto pt-2">
             <RailLink {...settings} />
           </div>
@@ -202,6 +219,7 @@ export function Shell({ current }) {
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
+          {wholesale && <span className="rounded-md bg-primary px-2.5 py-1 text-[13px] font-semibold text-white">Wholesale</span>}
           <h1 className="text-lg font-bold whitespace-nowrap">{weighing ? 'Weigh chicken' : page?.label}</h1>
           <nav aria-label={page?.label} className="mr-auto flex h-full gap-1 pl-3">
             {tabs?.map(([to, label]) => (

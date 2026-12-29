@@ -1,9 +1,10 @@
 import { prisma } from '../config/prisma.js';
+import { RETAIL } from '../logic/till.js';
 
 const day = (date) => date.toISOString().slice(0, 10);
 
 /** Dates are business dates: a sale after midnight still belongs to the day that was open. */
-export const report = async ({ from, to }) => {
+export const report = async ({ from, to }, till) => {
   const [start, end] = [new Date(from), new Date(to)];
   const [sales, items, losses, wastage] = await prisma.$transaction([
     prisma.$queryRaw`
@@ -15,7 +16,7 @@ export const report = async ({ from, to }) => {
       FROM "Bill" b
       JOIN "Day" d ON d.id = b.day_id
       JOIN LATERAL (SELECT sum(round(qty * cost_at_sale, 2)) AS cost FROM "BillLine" WHERE bill_id = b.id) l ON true
-      WHERE b.kind = 'SALE' AND b.status = 'PAID' AND d.business_date BETWEEN ${start}::date AND ${end}::date
+      WHERE b.till = ${till}::"Till" AND b.kind = 'SALE' AND b.status = 'PAID' AND d.business_date BETWEEN ${start}::date AND ${end}::date
       GROUP BY d.business_date`,
     prisma.$queryRaw`
       SELECT l.item_id AS "itemId", i.name, i.unit, c.name AS category,
@@ -25,7 +26,7 @@ export const report = async ({ from, to }) => {
       JOIN "Day" d ON d.id = b.day_id
       JOIN "Item" i ON i.id = l.item_id
       JOIN "Category" c ON c.id = i.category_id
-      WHERE b.kind = 'SALE' AND b.status = 'PAID' AND d.business_date BETWEEN ${start}::date AND ${end}::date
+      WHERE b.till = ${till}::"Till" AND b.kind = 'SALE' AND b.status = 'PAID' AND d.business_date BETWEEN ${start}::date AND ${end}::date
       GROUP BY l.item_id, i.name, i.unit, c.name
       ORDER BY total DESC, i.name`,
     prisma.$queryRaw`
@@ -49,5 +50,7 @@ export const report = async ({ from, to }) => {
       ORDER BY d.business_date DESC, cost DESC, i.name`,
   ]);
   const withDay = (rows) => rows.map((r) => ({ ...r, date: day(r.date) }));
-  return { sales: withDay(sales), items, losses: withDay(losses), wastage: withDay(wastage) };
+  // The stock is looked after in the shop, so what was lost counts only there.
+  const lost = (rows) => (till === RETAIL ? withDay(rows) : []);
+  return { sales: withDay(sales), items, losses: lost(losses), wastage: lost(wastage) };
 };

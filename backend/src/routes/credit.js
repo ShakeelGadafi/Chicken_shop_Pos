@@ -13,8 +13,8 @@ import * as balances from '../services/opening-balance.service.js';
 
 export const credit = Router();
 
-credit.get('/customers/:id/statement', async (req, res) => res.json(await payments.statement(Number(req.params.id))));
-credit.get('/customer-payments', async (req, res) => res.json(await payments.listPayments()));
+credit.get('/customers/:id/statement', async (req, res) => res.json(await payments.statement(Number(req.params.id), req.till)));
+credit.get('/customer-payments', async (req, res) => res.json(await payments.listPayments(req.till)));
 credit.post('/customer-payments', validate(customerPaymentSchema), async (req, res) => res.json(await payments.takePayment(req)));
 credit.post('/customer-payments/:id/cancel', validate(cancelPaymentSchema), async (req, res) => {
   await payments.cancelPayment(req, Number(req.params.id));
@@ -27,11 +27,11 @@ const editsParties = (req, res, next) => {
   }
   next();
 };
-const by = (req) => ({ actor: req.user, allowedBy: null });
+const by = (req) => ({ actor: req.user, allowedBy: null, till: req.till });
 const type = (req) => partyTypeSchema.parse(req.params.type);
 
 credit.use('/opening-balances', editsParties);
-credit.get('/opening-balances', async (req, res) => res.json(await balances.listBalances()));
+credit.get('/opening-balances', async (req, res) => res.json(await balances.listBalances(req.till)));
 credit.post('/opening-balances', validate(openingBalanceSchema), async (req, res) => {
   res.status(201).json(await balances.addBalance(req.body, by(req)));
 });

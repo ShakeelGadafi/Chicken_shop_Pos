@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { isWholesale, leaveWholesale } from '@/lib/till';
 
 const DEVICE = 'deviceToken';
 const REFRESH = 'refreshToken';
@@ -21,6 +22,7 @@ export const connect = (handlers) => {
 const clearSession = () => {
   accessToken = null;
   sessionStorage.removeItem(REFRESH);
+  leaveWholesale();
 };
 
 export const unlockDevice = async (password) => {
@@ -58,6 +60,7 @@ export const refresh = () => {
 api.interceptors.request.use((config) => {
   const device = localStorage.getItem(DEVICE);
   if (device) config.headers['X-Device-Token'] = device;
+  if (isWholesale()) config.headers['X-Till'] = 'WHOLESALE';
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
   return config;
 });

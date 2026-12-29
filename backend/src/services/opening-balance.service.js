@@ -12,6 +12,7 @@ const day = (date) => date.toISOString().slice(0, 10);
 const KINDS = {
   customer: {
     table: 'bill',
+    own: (till) => ({ till }),
     party: 'customer',
     amount: 'credit_amount',
     paid: 'credit_paid',
@@ -23,6 +24,7 @@ const KINDS = {
   },
   supplier: {
     table: 'supplierBill',
+    own: () => ({}), // suppliers are shared
     party: 'supplier',
     amount: 'amount',
     paid: 'paid_amount',
@@ -48,10 +50,10 @@ const toBalance = (type, b) => {
   };
 };
 
-export const listBalances = async () => {
+export const listBalances = async (till) => {
   const lists = await Promise.all(
     Object.entries(KINDS).map(async ([type, k]) => {
-      const where = { kind: 'OPENING', ...k.stands };
+      const where = { kind: 'OPENING', ...k.stands, ...k.own(till) };
       const rows = await prisma[k.table].findMany({ where, orderBy: [{ owed_from: 'asc' }, { id: 'asc' }], include: { [k.party]: true } });
       return rows.map((b) => toBalance(type, b));
     }),
@@ -66,8 +68,8 @@ const terms = (party, { owedFrom, note }) => {
   return { owed_from: new Date(owedFrom), due_date: due, note: note || null };
 };
 
-const find = async (tx, k, id) => {
-  const balance = await tx[k.table].findFirst({ where: { id, kind: 'OPENING', ...k.stands }, include: { [k.party]: true } });
+const find = async (tx, k, id, till) => {
+  const balance = await tx[k.table].findFirst({ where: { id, kind: 'OPENING', ...k.stands, ...k.own(till) }, include: { [k.party]: true } });
   if (!balance) throw new AppError(404, 'NOT_FOUND', 'This old debt was already deleted.');
   return balance;
 };
@@ -84,7 +86,7 @@ const log = (tx, { actor, allowedBy }, summary) =>
 export const addBalance = ({ type, partyId, amount, ...rest }, by) =>
   change(async (tx) => {
     const k = KINDS[type];
-    const party = await tx[k.party].findUnique({ where: { id: partyId } });
+    const party = await tx[k.party].findUnique({ where: { id: partyId, ...k.own(by.till) } });
     if (!party) throw new AppError(400, 'NO_PARTY', `Choose the ${type}.`);
     const data = terms(party, rest);
     const key = { kind: 'OPENING', [`${k.party}_id`]: partyId, [k.amount]: amount };
@@ -92,7 +94,7 @@ export const addBalance = ({ type, partyId, amount, ...rest }, by) =>
       throw new AppError(409, 'ALREADY_SAVED', `${rs(amount)} from this date was already entered for ${party.name}.`);
     }
     const saved = await tx[k.table].create({
-      data: { ...key, ...data, ...k.create(by.actor.id), [k.paidStatus]: 'UNPAID' },
+      data: { ...key, ...k.own(by.till), ...data, ...k.create(by.actor.id), [k.paidStatus]: 'UNPAID' },
       include: { [k.party]: true },
     });
     await log(tx, by, `added: ${k.says(party.name)} ${rs(amount)} from ${rest.owedFrom}`);
@@ -102,7 +104,7 @@ export const addBalance = ({ type, partyId, amount, ...rest }, by) =>
 export const editBalance = (type, id, { amount, ...rest }, by) =>
   change(async (tx) => {
     const k = KINDS[type];
-    const old = await find(tx, k, id);
+    const old = await find(tx, k, id, by.till);
     if (old[k.paid].gt(amount)) {
       throw new AppError(409, 'BELOW_PAID', `${rs(old[k.paid])} of this was already paid, so it cannot be less than that.`);
     }
@@ -120,7 +122,7 @@ export const editBalance = (type, id, { amount, ...rest }, by) =>
 export const deleteBalance = (type, id, by) =>
   change(async (tx) => {
     const k = KINDS[type];
-    const old = await find(tx, k, id);
+    const old = await find(tx, k, id, by.till);
     if (!old[k.paid].isZero()) throw new AppError(409, 'HAS_PAYMENTS', 'Part of this was already paid. Cancel that payment first.');
     // Kept as cancelled: a cancelled payment may still point at it.
     await tx[k.table].update({ where: { id }, data: k.remove(by.actor.id) });

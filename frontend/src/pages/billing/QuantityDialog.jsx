@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Field, NumberInput, Segmented } from '@/components/ui/form';
 import { Modal } from '@/components/ui/modal';
 import { amount, cents, centsText, grams, gramsFor, gramsText, lineCents, lineQuantity, perUnit, quantity, rs, weightKeys, weightText } from '@/lib/money';
+import { isWholesale } from '@/lib/till';
 
 const PRESETS = [
   ['250 g', '0.250'],
@@ -18,15 +19,17 @@ const PRESETS = [
 /** Asks for the weight, the amount in rupees, or the number of packs. Also edits a line already on the bill. */
 export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
   const byWeight = item.unit === 'KG';
+  const wholesale = isWholesale();
   const input = useRef(null);
   const [mode, setMode] = useState('qty'); // qty | money
   const [text, setText] = useState(line ? (byWeight ? gramsText(line.qty) : String(line.qty / 1000)) : byWeight ? '' : '1');
   const [fresh, setFresh] = useState(true); // the next key replaces what is there
-  const [priceText, setPriceText] = useState(line?.price === undefined ? null : centsText(line.price)); // null: the item's own price
+  const [priceText, setPriceText] = useState(line?.price === undefined ? (wholesale ? centsText(cents(item.sellPrice)) : null) : centsText(line.price)); // null: the item's own price
   const [error, setError] = useState('');
 
   const ownPrice = cents(item.sellPrice);
   const price = priceText === null ? ownPrice : cents(priceText);
+  const cost = cents(item.costPrice);
   const weighing = byWeight && mode === 'qty';
   const shown = weighing ? weightText(text) : text;
   const typed = mode === 'money' ? cents(text) : grams(shown);
@@ -114,7 +117,26 @@ export function QuantityDialog({ item, line, onSave, onClose, returnFocus }) {
               ))}
             </div>
           )}
-          {priceText === null ? (
+          {wholesale ? (
+            <div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={`Cost price (Rs. ${perUnit(item.unit)})`}>
+                  <NumberInput value={centsText(cost)} readOnly tabIndex={-1} className="bg-sunken text-lg font-semibold" />
+                </Field>
+                <Field label={`Selling price (Rs. ${perUnit(item.unit)})`}>
+                  <NumberInput
+                    value={priceText}
+                    onChange={(e) => {
+                      setPriceText(e.target.value);
+                      setError('');
+                    }}
+                    className="text-lg font-semibold"
+                  />
+                </Field>
+              </div>
+              {price > 0 && price < cost && <p className="mt-1.5 text-[13px] font-medium text-warn">This is less than the cost price. You lose Rs. {amount(cost - price)} {perUnit(item.unit)}.</p>}
+            </div>
+          ) : priceText === null ? (
             <button type="button" onClick={() => setPriceText(centsText(ownPrice))} className="text-[13px] font-medium text-primary underline">
               Change the price for this bill
             </button>

@@ -10,10 +10,10 @@ const gone = (what) => (err) => {
 };
 
 /** Saves and writes the history in one go. `table` is also the name used in the history. */
-const saveParty = (table, fields, id, data, by, include) =>
+const saveParty = (table, fields, id, data, by, include, where = { id }) =>
   prisma.$transaction(async (tx) => {
-    const old = id && (await tx[table].findUnique({ where: { id } }));
-    const saved = id ? await tx[table].update({ where: { id }, data, include }) : await tx[table].create({ data, include });
+    const old = id && (await tx[table].findUnique({ where }));
+    const saved = id ? await tx[table].update({ where, data, include }) : await tx[table].create({ data, include });
     await logEdit(by, { action: table, entityId: saved.id, summary: `${id ? 'Changed' : 'Added'} ${table} ${saved.name}`, changes: changesOf(fields, old, saved) }, tx);
     return saved;
   });
@@ -88,8 +88,8 @@ const customerData = (b) => ({
 });
 const withBills = { bills: { where: openBills, orderBy: oldestFirst } };
 
-export const listCustomers = async () =>
-  (await prisma.customer.findMany({ orderBy: { name: 'asc' }, include: withBills })).map(toCustomer);
-export const createCustomer = async (b, by) => toCustomer(await saveParty('customer', CUSTOMER_FIELDS, null, customerData(b), by));
-export const updateCustomer = async (id, b, by) =>
-  toCustomer(await saveParty('customer', CUSTOMER_FIELDS, id, customerData(b), by, withBills).catch(gone('customer')));
+export const listCustomers = async (till) =>
+  (await prisma.customer.findMany({ where: { till }, orderBy: { name: 'asc' }, include: withBills })).map(toCustomer);
+export const createCustomer = async (b, by, till) => toCustomer(await saveParty('customer', CUSTOMER_FIELDS, null, { ...customerData(b), till }, by));
+export const updateCustomer = async (id, b, by, till) =>
+  toCustomer(await saveParty('customer', CUSTOMER_FIELDS, id, customerData(b), by, withBills, { id, till }).catch(gone('customer')));

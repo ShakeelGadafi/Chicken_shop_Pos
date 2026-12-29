@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import { cardName, CARDS, fromHeld, readBill, writeBill } from '@/lib/bill';
 import { amount, cents, grams, lineQuantity, rs } from '@/lib/money';
 import { useBills, useItems } from '@/lib/queries';
+import { billCode } from '@/lib/till';
 import { cn, formatDate, formatTime } from '@/lib/utils';
 
 const METHOD = { CASH: ['Cash', 'plain'], CARD: ['Card', 'blue'], CREDIT: ['Credit', 'amber'] };
@@ -51,7 +52,7 @@ function BillPanel({ bill, units, onAsk }) {
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-base font-bold">Bill B-{bill.billNo}</h2>
+            <h2 className="text-base font-bold">Bill {billCode(bill.billNo)}</h2>
             <p className="text-[13px] text-muted">
               {formatDate(bill.at)}, {formatTime(bill.at)}
               <br />
@@ -141,7 +142,7 @@ export function Bills({ view }) {
   const shown = all.filter(
     (b) =>
       (method === 'all' || (method === 'CARD' ? ofCard(b) : b.method === method)) &&
-      `b-${b.billNo} ${b.method === 'CARD' ? cardName(b) : ''} ${b.customer?.name ?? 'walk-in'} ${b.customer?.phone ?? ''}`.toLowerCase().includes(text),
+      `${billCode(b.billNo)} ${b.method === 'CARD' ? cardName(b) : ''} ${b.customer?.name ?? 'walk-in'} ${b.customer?.phone ?? ''}`.toLowerCase().includes(text),
   );
   const selected = shown.find((b) => b.id === selectedId) ?? shown[0];
   const units = new Map(items.data?.map((i) => [i.id, i.unit]));
@@ -152,10 +153,10 @@ export function Bills({ view }) {
     await api.post(`/bills/${selected.id}/${asking}`, { reason });
     if (asking === 'cancel') {
       const back = selected.method === 'CASH' ? cents(selected.total) : cents(selected.paidNow);
-      toast.success(`Bill B-${selected.billNo} cancelled.${back ? ` Give back ${rs(back)} in cash.` : ''}`, { duration: 15_000 });
+      toast.success(`Bill ${billCode(selected.billNo)} cancelled.${back ? ` Give back ${rs(back)} in cash.` : ''}`, { duration: 15_000 });
     } else {
       if (readBill().heldId === selected.id) sessionStorage.removeItem('bill');
-      toast.success(`Held bill B-${selected.billNo} deleted`);
+      toast.success(`Held bill ${billCode(selected.billNo)} deleted`);
     }
     setAsking(null);
     for (const key of ['bills', 'items', 'customers']) queryClient.invalidateQueries({ queryKey: [key] });
@@ -224,7 +225,7 @@ export function Bills({ view }) {
                 <Row key={b.id} selected={b.id === selected?.id} onOpen={() => setSelectedId(b.id)}>
                   <Cell>
                     <button type="button" className="font-mono text-[13px] whitespace-nowrap">
-                      B-{b.billNo}
+                      {billCode(b.billNo)}
                     </button>
                   </Cell>
                   <Cell className="whitespace-nowrap">
@@ -252,7 +253,7 @@ export function Bills({ view }) {
       {selected && <BillPanel bill={selected} units={units} onAsk={setAsking} />}
       {asking && (
         <ReasonDialog
-          title={asking === 'cancel' ? `Cancel bill B-${selected.billNo}?` : `Delete held bill B-${selected.billNo}?`}
+          title={asking === 'cancel' ? `Cancel bill ${billCode(selected.billNo)}?` : `Delete held bill ${billCode(selected.billNo)}?`}
           description={asking === 'cancel' ? `${rs(cents(selected.total))}. The items go back in stock.` : 'It stays in the history.'}
           confirm={asking === 'cancel' ? 'Cancel bill' : 'Delete held bill'}
           suggestions={asking === 'cancel' ? ['Customer changed their mind', 'Wrong item', 'Wrong weight', 'Wrong payment type'] : ['Customer left', 'Made by mistake']}

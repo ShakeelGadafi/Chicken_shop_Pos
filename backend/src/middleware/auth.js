@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma.js';
+import { RETAIL, WHOLESALE } from '../logic/till.js';
 import { readAccessToken } from '../services/auth.service.js';
 import { isKnownDevice } from '../services/device.service.js';
 import { AppError } from './error.js';
@@ -17,5 +18,8 @@ export const requireUser = async (req, res, next) => {
   const user = id && (await prisma.user.findUnique({ where: { id } }));
   if (!user?.is_active) throw new AppError(401, 'LOGIN_NEEDED', 'Log in again.');
   req.user = user;
+  // Everything about sales, customers and the drawer happens in this till.
+  req.till = req.get('X-Till') === WHOLESALE ? WHOLESALE : RETAIL;
+  if (req.till === WHOLESALE && user.role !== 'OWNER') throw new AppError(403, 'OWNER_ONLY', 'Only the owner can use wholesale.');
   next();
 };

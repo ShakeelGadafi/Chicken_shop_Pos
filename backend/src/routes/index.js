@@ -47,13 +47,13 @@ api.post('/auth/override', limit(30, 1), validate(overrideSchema), async (req, r
   res.json({ overrideToken: await createOverride({ ...req.body, userId: req.user.id }) });
 });
 
-api.get('/day/current', async (req, res) => res.json(await days.currentDay()));
+api.get('/day/current', async (req, res) => res.json(await days.currentDay(req.till)));
 api.post('/day/open', validate(openDaySchema), async (req, res) => {
-  res.status(201).json(await days.openDay({ ...req.body, userId: req.user.id }));
+  res.status(201).json(await days.openDay({ ...req.body, userId: req.user.id, till: req.till }));
 });
 
-api.get('/home', async (req, res) => res.json(await homeFigures(req.user)));
-api.get('/notifications', async (req, res) => res.json(await listNotifications(req.user)));
+api.get('/home', async (req, res) => res.json(await homeFigures(req.user, req.till)));
+api.get('/notifications', async (req, res) => res.json(await listNotifications(req.user, req.till)));
 
 api.get('/activity', async (req, res) => res.json(await listActivity(activitySchema.parse(req.query))));
 

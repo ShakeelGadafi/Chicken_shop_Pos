@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { quantityText, takeFrom } from '../logic/stock.js';
+import { billCode } from '../logic/till.js';
 import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
@@ -182,8 +183,8 @@ export const listMovements = async (user, { itemId, type, since, where } = {}) =
     include: { user: { select: { name: true } }, batch: { select: { expiry_date: true } } },
   });
   const billIds = [...new Set(rows.filter((r) => r.ref_type === 'BILL').map((r) => r.ref_id))];
-  const bills = await prisma.bill.findMany({ where: { id: { in: billIds } }, select: { id: true, bill_no: true } });
-  const billNo = new Map(bills.map((b) => [b.id, b.bill_no]));
+  const bills = await prisma.bill.findMany({ where: { id: { in: billIds } }, select: { id: true, till: true, bill_no: true } });
+  const billNo = new Map(bills.map((b) => [b.id, billCode(b)]));
   const grnIds = [...new Set(rows.filter((r) => r.ref_type === 'GRN').map((r) => r.ref_id))];
   const grns = await prisma.grn.findMany({ where: { id: { in: grnIds } }, select: { id: true, grn_no: true } });
   const grnNo = new Map(grns.map((g) => [g.id, g.grn_no]));
@@ -195,7 +196,7 @@ export const listMovements = async (user, { itemId, type, since, where } = {}) =
     type: r.type,
     reason: r.reason,
     note: r.note,
-    billNo: r.ref_type === 'BILL' ? billNo.get(r.ref_id) : null,
+    billCode: r.ref_type === 'BILL' ? billNo.get(r.ref_id) : null,
     grnNo: r.ref_type === 'GRN' ? grnNo.get(r.ref_id) : null,
     expiryDate: r.batch && day(r.batch.expiry_date),
     user: r.user.name,

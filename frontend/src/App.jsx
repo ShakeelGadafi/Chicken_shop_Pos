@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { ReceiptPrinter } from '@/components/Receipt';
@@ -6,6 +7,7 @@ import { Shell } from '@/components/Shell';
 import { Waiting } from '@/components/Waiting';
 import { api } from '@/lib/api';
 import { seesReports } from '@/lib/permissions';
+import { isWholesale } from '@/lib/till';
 import { BackupSettings } from '@/pages/BackupSettings';
 import { Billing } from '@/pages/billing/Billing';
 import { Bills } from '@/pages/Bills';
@@ -47,7 +49,7 @@ function Shop() {
   return (
     <Routes>
       <Route element={<Shell current={current.data} />}>
-        <Route index element={<Home />} />
+        <Route index element={isWholesale() ? <Navigate to="/billing" replace /> : <Home />} />
         <Route path="billing" element={<Billing />} />
         <Route path="bills" element={<Bills view="today" />} />
         <Route path="bills/week" element={<Bills view="week" />} />
@@ -70,7 +72,7 @@ function Shop() {
         <Route path="customers/payments" element={<Payments kind="customer" />} />
         <Route path="customers/opening" element={<OpeningBalances type="customer" />} />
         <Route path="customers" element={<Customers />} />
-        <Route path="day-end" element={<WeighChicken />} />
+        <Route path="day-end" element={isWholesale() ? <Navigate to="/day-end/close" replace /> : <WeighChicken />} />
         <Route path="day-end/cash" element={<CashMoves />} />
         <Route path="day-end/close" element={<CloseDay />} />
         <Route path="day-end/past" element={<PastDays />} />
@@ -91,6 +93,10 @@ function Shop() {
 
 export function App() {
   const { user, status, deviceLocked, retry } = useAuth();
+  // Wholesale has its own colours, see index.css.
+  useEffect(() => {
+    document.documentElement.classList.toggle('wholesale', isWholesale());
+  });
   if (deviceLocked) return <Unlock />;
   if (status === 'loading') return <Waiting />;
   if (status === 'offline') return <Waiting error={{}} onRetry={retry} />;

@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { billTotals, lineTotal, rs } from '../logic/billing.js';
+import { billCode } from '../logic/till.js';
 import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
@@ -49,12 +50,17 @@ const toBill = (b) => ({
   })),
 });
 
-const nextBillNo = async (tx) => ((await tx.bill.aggregate({ _max: { bill_no: true } }))._max.bill_no ?? 0) + 1;
+const nextBillNo = async (tx, till) => ((await tx.bill.aggregate({ where: { till }, _max: { bill_no: true } }))._max.bill_no ?? 0) + 1;
 
-const findHeld = async (tx, id) => {
+const findHeld = async (tx, id, till) => {
   const bill = await tx.bill.findUnique({ where: { id } });
-  if (bill?.status !== 'HELD') throw new AppError(409, 'NOT_HELD', 'This held bill was already finished or deleted.');
+  if (bill?.status !== 'HELD' || bill.till !== till) throw new AppError(409, 'NOT_HELD', 'This held bill was already finished or deleted.');
   return bill;
+};
+
+/** Each till sells only to its own customers. */
+const checkCustomer = async (tx, id, till) => {
+  if (id && !(await tx.customer.count({ where: { id, till } }))) throw new AppError(400, 'NO_CUSTOMER', 'Choose the customer again.');
 };
 
 /** Works out every price and total from the database. What the screen showed is never trusted. */
@@ -93,7 +99,7 @@ const saveBill = async (tx, heldId, data, rows) => {
     await tx.billLine.deleteMany({ where: { bill_id: heldId } });
     return tx.bill.update({ where: { id: heldId }, data: { ...data, lines: { create: rows } }, include });
   }
-  return tx.bill.create({ data: { ...data, bill_no: await nextBillNo(tx), lines: { create: rows } }, include });
+  return tx.bill.create({ data: { ...data, bill_no: await nextBillNo(tx, data.till), lines: { create: rows } }, include });
 };
 
 const creditTerms = async (tx, { customerId, payment, total, day }) => {
@@ -136,16 +142,17 @@ const cashTerms = (total, payment) => {
 export const pay = (req) =>
   prisma.$transaction(async (tx) => {
     const { heldId, customerId, lines, discount, expectedTotal, payment, requestId } = req.body;
-    const day = await lockOpenDay(tx);
+    const day = await lockOpenDay(tx, req.till);
 
     const done = await tx.bill.findUnique({ where: { request_id: requestId }, include });
     if (done) {
       // The same sale sent again, e.g. after a lost connection. If the bill was edited in between, say so.
       if (done.total.equals(expectedTotal) && done.lines.length === lines.length) return toBill(done);
-      throw new AppError(409, 'ALREADY_SAVED', `This sale was already saved as bill B-${done.bill_no} for ${rs(done.total)}. Clear it and start a new bill.`);
+      throw new AppError(409, 'ALREADY_SAVED', `This sale was already saved as bill ${billCode(done)} for ${rs(done.total)}. Clear it and start a new bill.`);
     }
 
-    if (heldId) await findHeld(tx, heldId);
+    if (heldId) await findHeld(tx, heldId, req.till);
+    await checkCustomer(tx, customerId, req.till);
     const { rows, totals, main, partIds } = await priceLines(tx, lines, discount);
     if (!totals.total.equals(expectedTotal)) {
       throw new AppError(409, 'PRICES_CHANGED', 'A price was changed. Check the new total before taking payment.');
@@ -186,6 +193,7 @@ export const pay = (req) =>
       {
         ...totals,
         ...terms.data,
+        till: req.till,
         request_id: requestId,
         status: 'PAID',
         method: payment.method,
@@ -202,7 +210,7 @@ export const pay = (req) =>
       await takeOut(tx, part ? main.id : l.item_id, l.qty, { ...entry, unit_cost: l.cost_at_sale, note: part ? l.name : null });
     }
     if (changed.length) {
-      await logActivity({ userId: req.user.id, action: 'bill_price', summary: `Bill B-${bill.bill_no}, ${priceSummary}` }, tx);
+      await logActivity({ userId: req.user.id, action: 'bill_price', summary: `Bill ${billCode(bill)}, ${priceSummary}` }, tx);
     }
     return toBill(bill);
   }, TX);
@@ -210,32 +218,33 @@ export const pay = (req) =>
 export const hold = (req) =>
   prisma.$transaction(async (tx) => {
     const { heldId, customerId, lines, discount } = req.body;
-    const day = await lockOpenDay(tx);
-    if (heldId) await findHeld(tx, heldId);
+    const day = await lockOpenDay(tx, req.till);
+    if (heldId) await findHeld(tx, heldId, req.till);
+    await checkCustomer(tx, customerId, req.till);
     const { rows, totals } = await priceLines(tx, lines, discount);
     await authorize(req, [{ action: 'billing.sell', summary: 'Hold a bill' }], tx);
-    const data = { ...totals, status: 'HELD', customer_id: customerId ?? null, day_id: day.id, created_by: req.user.id };
+    const data = { ...totals, till: req.till, status: 'HELD', customer_id: customerId ?? null, day_id: day.id, created_by: req.user.id };
     return toBill(await saveBill(tx, heldId, data, rows));
   }, TX);
 
 export const discard = (req, id) =>
   prisma.$transaction(async (tx) => {
-    await lockOpenDay(tx);
-    const bill = await findHeld(tx, id);
-    await authorize(req, [{ action: 'billing.sell', summary: `Delete held bill B-${bill.bill_no}` }], tx);
+    await lockOpenDay(tx, req.till);
+    const bill = await findHeld(tx, id, req.till);
+    await authorize(req, [{ action: 'billing.sell', summary: `Delete held bill ${billCode(bill)}` }], tx);
     await tx.bill.update({
       where: { id },
       data: { status: 'DISCARDED', cancelled_by: req.user.id, cancelled_at: new Date(), cancel_reason: req.body.reason },
     });
     await logActivity(
-      { userId: req.user.id, action: 'held_deleted', summary: `Deleted held bill B-${bill.bill_no}, ${rs(bill.total)}: ${req.body.reason}` },
+      { userId: req.user.id, action: 'held_deleted', summary: `Deleted held bill ${billCode(bill)}, ${rs(bill.total)}: ${req.body.reason}` },
       tx,
     );
   }, TX);
 
 export const cancel = (req, id) =>
   prisma.$transaction(async (tx) => {
-    const day = await lockOpenDay(tx);
+    const day = await lockOpenDay(tx, req.till);
     const bill = await tx.bill.findUnique({ where: { id }, include });
     if (bill?.status !== 'PAID' || bill.kind !== 'SALE') {
       throw new AppError(409, 'NOT_PAID', 'Only a finished bill can be cancelled.');
@@ -246,7 +255,7 @@ export const cancel = (req, id) =>
     }
     const allowedBy = await authorize(
       req,
-      [{ action: 'billing.cancel', summary: `Cancel bill B-${bill.bill_no}, ${rs(bill.total)}` }],
+      [{ action: 'billing.cancel', summary: `Cancel bill ${billCode(bill)}, ${rs(bill.total)}` }],
       tx,
     );
     // Each part goes back to the expiry batch it was sold from.
@@ -254,7 +263,7 @@ export const cancel = (req, id) =>
     const entry = { type: 'CANCEL', ref_type: 'BILL', ref_id: id, day_id: day.id, user_id: req.user.id };
     for (const m of sold) await bringIn(tx, m.item_id, m.qty.neg(), m.batch_id, { ...entry, unit_cost: m.unit_cost, note: m.note });
     await logActivity(
-      { userId: req.user.id, action: 'bill_cancelled', summary: `Cancelled bill B-${bill.bill_no}, ${rs(bill.total)}: ${req.body.reason}`, allowedBy },
+      { userId: req.user.id, action: 'bill_cancelled', summary: `Cancelled bill ${billCode(bill)}, ${rs(bill.total)}: ${req.body.reason}`, allowedBy },
       tx,
     );
     return toBill(
@@ -267,7 +276,7 @@ export const cancel = (req, id) =>
   }, TX);
 
 /** view: today (the open day) | week | held | cancelled */
-export const list = async (view) => {
+export const list = async (view, till) => {
   const weekAgo = new Date(Date.now() - 7 * 86_400_000);
   const where = {
     today: { status: { in: ['PAID', 'CANCELLED'] }, day: { status: 'OPEN' } },
@@ -276,6 +285,6 @@ export const list = async (view) => {
     cancelled: { status: 'CANCELLED', paid_at: { gte: weekAgo } },
   }[view];
   if (!where) throw new AppError(400, 'INVALID', 'Unknown list of bills.');
-  const bills = await prisma.bill.findMany({ where: { ...where, kind: 'SALE' }, orderBy: { bill_no: 'desc' }, take: 2000, include });
+  const bills = await prisma.bill.findMany({ where: { ...where, till, kind: 'SALE' }, orderBy: { bill_no: 'desc' }, take: 2000, include });
   return bills.map(toBill);
 };

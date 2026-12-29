@@ -51,12 +51,12 @@ setup.delete('/categories/:id', editItems, async (req, res) => {
   res.sendStatus(204);
 });
 
-setup.get('/customers', async (req, res) => res.json(await parties.listCustomers()));
+setup.get('/customers', async (req, res) => res.json(await parties.listCustomers(req.till)));
 setup.post('/customers', validate(customerSchema), editParties, async (req, res) => {
-  res.status(201).json(await parties.createCustomer(req.body, by(req)));
+  res.status(201).json(await parties.createCustomer(req.body, by(req), req.till));
 });
 setup.put('/customers/:id', validate(customerSchema), editParties, async (req, res) => {
-  res.json(await parties.updateCustomer(Number(req.params.id), req.body, by(req)));
+  res.json(await parties.updateCustomer(Number(req.params.id), req.body, by(req), req.till));
 });
 
 setup.get('/suppliers', async (req, res) => res.json(await parties.listSuppliers()));

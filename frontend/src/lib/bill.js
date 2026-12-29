@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { cents, grams, lineCents, roundToRupee } from '@/lib/money';
+import { isWholesale } from '@/lib/till';
 
 // The bill being made. Kept in the tab, so a reload or a look at another page does not lose it.
-const KEY = 'bill';
+const key = () => (isWholesale() ? 'bill-wholesale' : 'bill');
 
 export const CARDS = { VISA: 'Visa', MASTER: 'Master', AMEX: 'Amex', OTHER: 'Other' };
 /** "Visa 1234". Card bills from before this was asked have only "Card". */
@@ -19,12 +20,12 @@ export const emptyBill = () => ({
 
 export const readBill = () => {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY)) ?? emptyBill();
+    return JSON.parse(sessionStorage.getItem(key())) ?? emptyBill();
   } catch {
     return emptyBill();
   }
 };
-export const writeBill = (bill) => sessionStorage.setItem(KEY, JSON.stringify(bill));
+export const writeBill = (bill) => sessionStorage.setItem(key(), JSON.stringify(bill));
 
 export const useBill = () => {
   const [bill, setBill] = useState(readBill);

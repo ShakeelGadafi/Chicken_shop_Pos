@@ -31,8 +31,8 @@ const toPayment = (p) => ({
   paidFor: p.allocs.map((a) => ({ billNo: a.bill.bill_no, amount: a.amount })),
 });
 
-export const listPayments = async () =>
-  (await prisma.customerPayment.findMany({ orderBy: { id: 'desc' }, take: 500, include })).map(toPayment);
+export const listPayments = async (till) =>
+  (await prisma.customerPayment.findMany({ where: { customer: { till } }, orderBy: { id: 'desc' }, take: 500, include })).map(toPayment);
 
 const METHOD = { CASH: 'in cash', CARD: 'by card', BANK: 'by bank transfer' };
 const setPaid = (tx, bill, paid) =>
@@ -41,7 +41,7 @@ const setPaid = (tx, bill, paid) =>
 export const takePayment = (req) =>
   prisma.$transaction(async (tx) => {
     const { requestId, customerId, amount, method, intoDrawer } = req.body;
-    const openDay = await lockOpenDay(tx); // also keeps two payments from clearing the same bill
+    const openDay = await lockOpenDay(tx, req.till); // also keeps two payments from clearing the same bill
     const saved = async (payment) => ({ ...toPayment(payment), owesNow: new Decimal(await customerOwes(customerId, tx)) });
     const done = await tx.customerPayment.findUnique({ where: { request_id: requestId }, include });
     if (done) {
@@ -49,7 +49,7 @@ export const takePayment = (req) =>
       throw new AppError(409, 'ALREADY_SAVED', `This payment was already saved as ${rs(done.amount)}. See Payments.`);
     }
 
-    const customer = await tx.customer.findUnique({ where: { id: customerId } });
+    const customer = await tx.customer.findUnique({ where: { id: customerId, till: req.till } });
     if (!customer) throw new AppError(400, 'NO_CUSTOMER', 'Choose the customer.');
     const bills = await tx.bill.findMany({ where: { ...openBills, customer_id: customerId }, orderBy: oldestFirst });
     const owed = bills.reduce((sum, b) => sum.add(b.credit_amount.sub(b.credit_paid)), new Decimal(0));
@@ -81,9 +81,9 @@ export const takePayment = (req) =>
 export const cancelPayment = (req, id) =>
   prisma.$transaction(async (tx) => {
     const { reason, cashMoved } = req.body;
-    const openDay = await lockOpenDay(tx);
+    const openDay = await lockOpenDay(tx, req.till);
     const payment = await tx.customerPayment.findUnique({ where: { id }, include: { customer: true, allocs: { include: { bill: true } } } });
-    if (payment?.status !== 'ACTIVE') throw new AppError(409, 'NOT_ACTIVE', 'This payment was already cancelled.');
+    if (payment?.status !== 'ACTIVE' || payment.customer.till !== req.till) throw new AppError(409, 'NOT_ACTIVE', 'This payment was already cancelled.');
     // Today's drawer payment simply drops out of today's cash. An earlier day was already counted, so ask.
     const earlierCash = payment.into_drawer && payment.day_id !== openDay.id;
     if (earlierCash && cashMoved === undefined) {
@@ -116,10 +116,10 @@ export const cancelPayment = (req, id) =>
   }, TX);
 
 /** Every credit bill, opening balance and payment that still stands, oldest first. */
-export const statement = async (customerId) => {
+export const statement = async (customerId, till) => {
   const [bills, payments] = await prisma.$transaction([
-    prisma.bill.findMany({ where: { customer_id: customerId, status: 'PAID', method: 'CREDIT' } }),
-    prisma.customerPayment.findMany({ where: { customer_id: customerId, status: 'ACTIVE' }, include: { day: true } }),
+    prisma.bill.findMany({ where: { customer_id: customerId, customer: { till }, status: 'PAID', method: 'CREDIT' } }),
+    prisma.customerPayment.findMany({ where: { customer_id: customerId, customer: { till }, status: 'ACTIVE' }, include: { day: true } }),
   ]);
   const day = (date) => date.toISOString().slice(0, 10);
   return [

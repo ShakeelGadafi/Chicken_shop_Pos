@@ -41,6 +41,15 @@
   --color-good-tint: #e5f4ec;
 }
 
+/* Wholesale looks different, so a sale is not made in the wrong till. */
+.wholesale {
+  --color-rail: #2a1d3d;
+  --color-rail-active: #41305a;
+  --color-primary: #6b3fa0;
+  --color-primary-dark: #573286;
+  --color-primary-tint: #f1eafa;
+}
+
 @layer base {
   html,
   body,

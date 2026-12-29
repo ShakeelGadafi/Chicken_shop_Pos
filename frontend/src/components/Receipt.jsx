@@ -5,6 +5,7 @@ import { reportGroups } from '@/lib/dayEnd';
 import { cardName, CARDS } from '@/lib/bill';
 import { billName, orderTotal } from '@/lib/buying';
 import { amount, cents, grams, lineCents, lineQuantity, quantity } from '@/lib/money';
+import { billCode } from '@/lib/till';
 import { formatDate, formatTime } from '@/lib/utils';
 
 let show = () => {};
@@ -26,7 +27,7 @@ const Line = ({ label, value, strong }) => (
 
 const BillLines = ({ bill, copy, items }) => (
   <>
-    <Line label={`Bill B-${bill.billNo}${copy ? ' (copy)' : ''}`} value={`${formatDate(bill.at)} ${formatTime(bill.at)}`} />
+    <Line label={`Bill ${billCode(bill.billNo)}${copy ? ' (copy)' : ''}`} value={`${formatDate(bill.at)} ${formatTime(bill.at)}`} />
     <Line label={`Cashier: ${bill.cashier}`} />
     {bill.customer && <Line label={`Customer: ${bill.customer.name}`} />}
     {bill.status === 'CANCELLED' && <p className="text-center text-[16px] font-bold">CANCELLED</p>}
@@ -120,7 +121,7 @@ const CardLines = ({ cards: { title, bills } }) => (
     <hr />
     {bills.map((b) => (
       <div key={b.id} className="mb-1">
-        <Line label={`B-${b.billNo}  ${cardName(b)}`} value={amount(cents(b.total))} />
+        <Line label={`${billCode(b.billNo)}  ${cardName(b)}`} value={amount(cents(b.total))} />
         <p>
           {formatDate(b.at)} {formatTime(b.at)}
         </p>
@@ -137,7 +138,7 @@ const CardLines = ({ cards: { title, bills } }) => (
 
 const ReportLines = ({ report, copy }) => (
   <>
-    <Line strong label={`Day report${copy ? ' (copy)' : ''}`} />
+    <Line strong label={`${report.till === 'WHOLESALE' ? 'Wholesale day report' : 'Day report'}${copy ? ' (copy)' : ''}`} />
     <Line label={formatDate(report.businessDate)} />
     {reportGroups(report).map(([title, rows]) => (
       <div key={title}>

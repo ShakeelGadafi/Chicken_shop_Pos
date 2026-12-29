@@ -13,6 +13,7 @@ import { api } from '@/lib/api';
 import { todayText } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
 import { canOpen } from '@/lib/permissions';
+import { isWholesale } from '@/lib/till';
 import { problem, useBalancesRefresh, useCustomers, useForm, useOpeningBalances, useSave, useSuppliers } from '@/lib/queries';
 import { formatDate } from '@/lib/utils';
 
@@ -128,7 +129,7 @@ export function OpeningBalances({ type }) {
             ['customer', 'Customers'],
             ['supplier', 'Suppliers'],
           ]
-            .filter(([key]) => canOpen(user, `/${key}s`))
+            .filter(([key]) => canOpen(user, `/${key}s`) && !(key === 'supplier' && isWholesale()))
             .map(([key, label]) => [key, label, all.filter((b) => b.type === key).length])}
         />
         <Button className="ml-auto" onClick={() => setEditing('new')} disabled={!balances.data || !parties}>

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { reconcile } from '../logic/reconcile.js';
 import { quantityText } from '../logic/stock.js';
+import { RETAIL } from '../logic/till.js';
 import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
@@ -49,7 +50,7 @@ const chickens = async (db, dayId) => {
 
 /** The last closed day, if this chicken was left to be weighed the next morning. */
 const unweighedDay = async (db, item) => {
-  const last = await db.day.findFirst({ where: { status: 'CLOSED' }, orderBy: { id: 'desc' }, include: { reconciles: { where: of(item) } } });
+  const last = await db.day.findFirst({ where: { till: RETAIL, status: 'CLOSED' }, orderBy: { id: 'desc' }, include: { reconciles: { where: of(item) } } });
   if (!last || last.reconciles.length) return null;
   if (item.chicken_role === 'WHOLE') return last;
   // None was left that evening, so there was nothing to weigh.
@@ -70,8 +71,10 @@ export const weighingState = async (db, dayId) => {
 /** A morning weight belongs to the day before, unless this chicken was already sold today. */
 const lateDay = async (tx, openDay, item) => {
   const today = await tx.reconcile.count({ where: { day_id: openDay.id, ...of(item) } });
-  const sold = await tx.stockMovement.count({ where: { item_id: item.id, type: 'SALE', day_id: openDay.id } });
-  return today || sold ? null : unweighedDay(tx, item);
+  const late = today ? null : await unweighedDay(tx, item);
+  // By time, not by day: wholesale sells from the same chicken in a day of its own.
+  const sold = late && (await tx.stockMovement.count({ where: { item_id: item.id, type: 'SALE', created_at: { gt: late.closed_at } } }));
+  return sold ? null : late;
 };
 
 /** Everything sold from this chicken since it was last weighed, the parts included. */
@@ -86,7 +89,7 @@ const soldSince = async (tx, item, exceptId) => {
 
 /** One sheet for each chicken. `stockQty` is the stock as if this day's weighing had not been done, so weighing again starts from the same place. */
 export const reconcileSheet = async () => {
-  const open = await prisma.day.findFirst({ where: { status: 'OPEN' } });
+  const open = await prisma.day.findFirst({ where: { till: RETAIL, status: 'OPEN' } });
   if (!open) throw new AppError(409, 'DAY_NOT_OPEN', 'Open the day first.');
   return prisma.$transaction(async (tx) => {
     const sheets = [];

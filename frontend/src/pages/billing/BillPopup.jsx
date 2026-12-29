@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { cardName } from '@/lib/bill';
 import { amount, cents, grams, lineQuantity, rs } from '@/lib/money';
+import { billCode } from '@/lib/till';
 import { formatDate, formatTime } from '@/lib/utils';
 
 const Sum = ({ label, value }) => (
@@ -19,7 +20,7 @@ export function BillPopup({ bill, items, onClose, returnFocus }) {
   const byId = new Map(items.map((i) => [i.id, i]));
   return (
     <Modal
-      title={`Bill B-${bill.billNo} finished`}
+      title={`Bill ${billCode(bill.billNo)} finished`}
       description={`${bill.customer?.name ?? 'Walk-in customer'}, ${formatDate(bill.at)}, ${formatTime(bill.at)}`}
       onClose={onClose}
       onCloseAutoFocus={returnFocus}

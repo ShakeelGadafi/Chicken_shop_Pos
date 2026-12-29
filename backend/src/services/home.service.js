@@ -3,6 +3,7 @@ import { prisma } from '../config/prisma.js';
 import { rs } from '../logic/billing.js';
 import { businessDate } from '../logic/dates.js';
 import { mayOpen } from '../logic/permissions.js';
+import { RETAIL, WHOLESALE } from '../logic/till.js';
 import { quantityText } from '../logic/stock.js';
 import { backupState } from './backup.service.js';
 import { currentDay } from './day.service.js';
@@ -27,9 +28,9 @@ const sumLeft = (bills) => bills.reduce((sum, b) => sum.add(b.left), new Decimal
 const isLate = (b) => daysLeft(b.dueDate) < 0;
 const soonest = (bills) => Math.min(...bills.map((b) => daysLeft(b.dueDate)));
 
-const dayNotices = async () => {
-  const { day, notClosed } = await currentDay();
-  const notWeighed = day ? (await weighingState(prisma, day.id)).filter((c) => !c.done && !c.mayWait) : [];
+const dayNotices = async (till) => {
+  const { day, notClosed } = await currentDay(till);
+  const notWeighed = day && till === RETAIL ? (await weighingState(prisma, day.id)).filter((c) => !c.done && !c.mayWait) : [];
   return [
     notClosed && { id: 'day', tone: 'red', title: 'The last day was not closed', detail: 'Press here to close it', to: '/day-end/close' },
     notWeighed.length && { id: 'weigh', tone: 'red', title: 'Weigh the chicken now', detail: `Not weighed last time: ${notWeighed.map((c) => c.name).join(', ')}`, to: '/day-end' },
@@ -40,7 +41,7 @@ const priceNotices = async () => {
   const [settings, chicken, day] = await Promise.all([
     prisma.settings.findFirst(),
     prisma.item.count({ where: { is_active: true, chicken_role: { not: null } } }),
-    prisma.day.findFirst({ where: { status: 'OPEN' } }),
+    prisma.day.findFirst({ where: { till: RETAIL, status: 'OPEN' } }),
   ]);
   // After midnight the open day still sells at its own prices.
   const today = day?.business_date ?? new Date(businessDate());
@@ -57,8 +58,8 @@ const backupNotices = async () => {
   return [];
 };
 
-const customerNotices = async () =>
-  (await listCustomers()).flatMap((c) => {
+const customerNotices = async (till) =>
+  (await listCustomers(till)).flatMap((c) => {
     const go = { to: '/customers', state: { customerId: c.id } };
     const overdue = c.openBills.filter(isLate);
     const owes = sumLeft(c.openBills);
@@ -113,12 +114,14 @@ const stockNotices = async () => {
 };
 
 /** What needs attention now, urgent first. Nothing is stored: a notice goes away when its cause does. */
-export const listNotifications = async (user) => {
+export const listNotifications = async (user, till) => {
+  // Prices, stock, suppliers and the backup are looked after in the shop.
+  if (till === WHOLESALE) return [...(await dayNotices(till)), ...(await customerNotices(till))];
   const lists = await Promise.all([
-    dayNotices(),
+    dayNotices(till),
     can(user, 'master.items') ? priceNotices() : [],
     user.role === 'OWNER' ? backupNotices() : [],
-    seesCustomers(user) ? customerNotices() : [],
+    seesCustomers(user) ? customerNotices(till) : [],
     seesSuppliers(user) ? supplierNotices() : [],
     can(user, 'stock.') ? stockNotices() : [],
   ]);
@@ -127,10 +130,10 @@ export const listNotifications = async (user) => {
   return [...all.filter((n) => n.tone === 'red'), ...all.filter((n) => n.tone !== 'red')];
 };
 
-const daySales = async (user) => {
+const daySales = async (user, till) => {
   const rows = await prisma.bill.groupBy({
     by: ['method'],
-    where: { day: { status: 'OPEN' }, kind: 'SALE', status: 'PAID' },
+    where: { day: { till, status: 'OPEN' }, kind: 'SALE', status: 'PAID' },
     _sum: { total: true },
     _count: true,
   });
@@ -153,9 +156,9 @@ const lastWastage = async () => {
 const owed = (bills) => ({ owed: sumLeft(bills), overdue: sumLeft(bills.filter(isLate)) });
 
 /** The cash that should be in the drawer is never here: the count at day end is done without knowing it. */
-export const homeFigures = async (user) => ({
-  sales: await daySales(user),
+export const homeFigures = async (user, till) => ({
+  sales: await daySales(user, till),
   ...(can(user, 'reports.view') && { wastage: await lastWastage() }),
-  ...(seesCustomers(user) && { customers: owed((await listCustomers()).flatMap((c) => c.openBills)) }),
+  ...(seesCustomers(user) && { customers: owed((await listCustomers(till)).flatMap((c) => c.openBills)) }),
   ...(seesSuppliers(user) && { suppliers: owed(await listOpenBills()) }),
 });

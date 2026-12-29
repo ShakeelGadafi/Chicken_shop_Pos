@@ -3,6 +3,7 @@ import { logger } from '../config/logger.js';
 import { prisma } from '../config/prisma.js';
 import { rs } from '../logic/billing.js';
 import { countedTotal, expectedCash } from '../logic/cash.js';
+import { RETAIL, tillLabel } from '../logic/till.js';
 import { AppError } from '../middleware/error.js';
 import { authorize } from '../middleware/permission.js';
 import { logActivity } from './activity.service.js';
@@ -26,19 +27,19 @@ const toMove = (m) => ({
 });
 const withUser = { user: { select: { name: true } } };
 
-export const listCashMoves = async () =>
-  (await prisma.cashMove.findMany({ where: { day: { status: 'OPEN' } }, orderBy: { id: 'desc' }, include: withUser })).map(toMove);
+export const listCashMoves = async (till) =>
+  (await prisma.cashMove.findMany({ where: { day: { till, status: 'OPEN' } }, orderBy: { id: 'desc' }, include: withUser })).map(toMove);
 
 export const moveCash = (req) =>
   prisma.$transaction(async (tx) => {
     const { requestId, direction, reason, amount, note } = req.body;
-    const openDay = await lockOpenDay(tx);
+    const openDay = await lockOpenDay(tx, req.till);
     const done = await tx.cashMove.findUnique({ where: { request_id: requestId }, include: withUser });
     if (done) {
       if (done.amount.equals(amount) && done.direction === direction) return toMove(done);
       throw new AppError(409, 'ALREADY_SAVED', `This was already saved as ${rs(done.amount)}. Check the list.`);
     }
-    const summary = `Cash ${direction.toLowerCase()} ${rs(amount)}, ${REASON[reason].toLowerCase()}${note && ` (${note})`}`;
+    const summary = `${tillLabel(req.till)}Cash ${direction.toLowerCase()} ${rs(amount)}, ${REASON[reason].toLowerCase()}${note && ` (${note})`}`;
     const allowedBy = await authorize(req, [{ action: 'money.cash_out', summary }], tx);
     await logActivity({ userId: req.user.id, action: 'cash_move', summary, allowedBy }, tx);
     return toMove(
@@ -65,17 +66,19 @@ const drawer = async (tx, day) => {
   return { ...cash, expected: expectedCash(cash) };
 };
 
-const findOpen = async (tx) => tx.day.findUnique({ where: { id: (await lockOpenDay(tx)).id }, include: { opener: true } });
+const findOpen = async (tx, till) => tx.day.findUnique({ where: { id: (await lockOpenDay(tx, till)).id }, include: { opener: true } });
+/** The chicken and the stock belong to the shop: wholesale closes with its cash alone. */
+const toWeigh = async (tx, day) => (day.till === RETAIL ? weighingState(tx, day.id) : []);
 const heldBills = (tx, day) => tx.bill.count({ where: { day_id: day.id, status: 'HELD' } });
 
 /** Expected cash is left out until a count is saved. */
-export const dayEndState = () =>
+export const dayEndState = (till) =>
   prisma.$transaction(async (tx) => {
-    const day = await findOpen(tx);
-    const below = await tx.item.findMany({ where: { stock_qty: { lt: 0 } }, orderBy: { name: 'asc' } });
+    const day = await findOpen(tx, till);
+    const below = till !== RETAIL ? [] : await tx.item.findMany({ where: { stock_qty: { lt: 0 } }, orderBy: { name: 'asc' } });
     return {
       dayId: day.id,
-      chickens: await weighingState(tx, day.id),
+      chickens: await toWeigh(tx, day),
       held: await heldBills(tx, day),
       belowZero: below.map((i) => ({ id: i.id, name: i.name, unit: i.unit, stockQty: i.stock_qty })),
       count: day.counted_cash && {
@@ -92,7 +95,7 @@ export const saveCount = (req) =>
   prisma.$transaction(async (tx) => {
     const { total } = req.body;
     const denominations = total === undefined ? req.body.denominations : {};
-    const day = await findOpen(tx);
+    const day = await findOpen(tx, req.till);
     const counted = total === undefined ? countedTotal(denominations) : new Decimal(total);
     const { expected } = await drawer(tx, day);
     const again = day.counted_cash !== null;
@@ -107,7 +110,7 @@ export const saveCount = (req) =>
       },
     });
     const was = again ? ` again (was ${rs(day.counted_cash)}, first ${rs(day.first_counted_cash)})` : '';
-    await logActivity({ userId: req.user.id, action: 'cash_count', summary: `Cash counted${was}: ${rs(counted)}, expected ${rs(expected)}` }, tx);
+    await logActivity({ userId: req.user.id, action: 'cash_count', summary: `${tillLabel(req.till)}Cash counted${was}: ${rs(counted)}, expected ${rs(expected)}` }, tx);
   }, TX);
 
 /** Kept on the day as it was at closing, so nothing entered later changes it. */
@@ -124,6 +127,7 @@ const buildReport = async (tx, day) => {
   const cancelled = (b) => b.status === 'CANCELLED';
   const payments = await tx.customerPayment.aggregate({ where: { day_id: day.id, status: 'ACTIVE' }, _sum: { amount: true } });
   return {
+    till: day.till,
     businessDate: day.business_date.toISOString().slice(0, 10),
     openedBy: day.opener.name,
     openedAt: day.created_at,
@@ -151,11 +155,11 @@ export const closeDay = async (req) => {
     const { dayId, cashLeft, reason, weighLater } = req.body;
     // Sent again after a lost connection, or two people closing at once.
     const [asked] = await tx.$queryRaw`SELECT id FROM "Day" WHERE id = ${dayId} FOR UPDATE`;
-    const day = asked && (await tx.day.findUnique({ where: { id: dayId }, include: { opener: true } }));
+    const day = asked && (await tx.day.findUnique({ where: { id: dayId, till: req.till }, include: { opener: true } }));
     if (!day) throw new AppError(404, 'NOT_FOUND', 'This day does not exist.');
     if (day.status === 'CLOSED') throw new AppError(409, 'DAY_CLOSED', 'This day is already closed.');
 
-    const missing = (await weighingState(tx, day.id)).filter((c) => !c.done && !(weighLater && c.mayWait));
+    const missing = (await toWeigh(tx, day)).filter((c) => !c.done && !(weighLater && c.mayWait));
     if (missing.length) throw new AppError(409, 'NOT_WEIGHED', `Weigh this first: ${missing.map((c) => c.name).join(', ')}.`);
     const held = await heldBills(tx, day);
     if (held) throw new AppError(409, 'HELD_BILLS', `${held} ${held === 1 ? 'bill is' : 'bills are'} still on hold. Finish or delete ${held === 1 ? 'it' : 'them'} first.`);
@@ -171,7 +175,7 @@ export const closeDay = async (req) => {
     if (day.counted_cash.lt(cashLeft)) throw new AppError(400, 'TOO_MUCH', `Only ${rs(day.counted_cash)} was counted, so no more than that can stay in the drawer.`);
 
     const off = day.difference.isZero() ? '' : `, ${rs(day.difference.abs())} ${day.difference.isNegative() ? 'short' : 'extra'}`;
-    const summary = `Close ${day.business_date.toISOString().slice(0, 10)}: counted ${rs(day.counted_cash)}${off}`;
+    const summary = `${tillLabel(day.till)}Close ${day.business_date.toISOString().slice(0, 10)}: counted ${rs(day.counted_cash)}${off}`;
     const allowedBy = await authorize(req, [{ action: 'money.close_day', summary }], tx);
     const closedAt = new Date();
     const saved = {
@@ -196,10 +200,10 @@ export const closeDay = async (req) => {
 };
 
 /** The person who closed a day may always see its report. Others need permission. */
-export const listDays = async (user) => {
+export const listDays = async (user, till) => {
   const all = user.role === 'OWNER' || ['reports.view', 'money.close_day'].some((p) => user.permissions.includes(p));
   const days = await prisma.day.findMany({
-    where: { status: 'CLOSED', ...(!all && { closed_by: user.id }) },
+    where: { till, status: 'CLOSED', ...(!all && { closed_by: user.id }) },
     orderBy: { id: 'desc' },
     take: 60,
   });
