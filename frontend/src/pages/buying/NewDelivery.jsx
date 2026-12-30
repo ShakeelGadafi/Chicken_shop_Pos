@@ -55,10 +55,13 @@ export function NewDelivery() {
   const sellOf = (l) => l.sellPrice ?? byId.get(l.itemId)?.sellPrice;
   const lineTotal = (l) => lineCents(cents(l.cost) ?? 0, grams(l.qty) ?? 0);
   const total = form.lines.reduce((sum, l) => sum + lineTotal(l), 0);
+  const days = form.creditDays ?? String(supplier?.creditDays ?? '');
+  const daysOk = /^\d{1,3}$/.test(days.trim()) && Number(days) <= 365;
 
   const { save, busy, error, setError } = useSave(async () => {
     if (!form.supplierId) throw problem('Choose the supplier.');
     if (!form.receivedDate) throw problem('Enter the purchase date.');
+    if (!payNow && !daysOk) throw problem('Enter the number of days to pay, from 0 to 365.');
     // An ordered item left empty did not come. An item added by hand must be filled in.
     const lines = form.lines.filter((l) => l.qty.trim() || l.ordered === undefined);
     if (!lines.length) throw problem('Press what came first, like chicken.');
@@ -83,6 +86,7 @@ export function NewDelivery() {
         receivedDate: form.receivedDate,
         payNow: payNow || null,
         cheque: byCheque ? { chequeNo, chequeBank, chequeDate } : null,
+        creditDays: payNow ? undefined : Number(days),
         lines: lines.map((l) => ({
           itemId: l.itemId,
           qty: gramsText(inUnits(l, byId.get(l.itemId))[0]),
@@ -90,6 +94,7 @@ export function NewDelivery() {
           total: l.cartons ? centsText(lineTotal(l)) : undefined,
           sellPrice: l.sellPrice === undefined ? undefined : centsText(cents(l.sellPrice)),
           expiryDate: (byId.get(l.itemId)?.trackExpiry && l.expiryDate) || null,
+          batchNo: byId.has(l.itemId) && !isChicken(byId.get(l.itemId)) ? l.batchNo : undefined,
         })),
       });
       writeDelivery(emptyDelivery());
@@ -112,6 +117,8 @@ export function NewDelivery() {
     setForm(next);
     setError('');
   };
+  /** Another supplier gives other days to pay. */
+  const chooseSupplier = (supplierId) => change({ supplierId, creditDays: undefined });
   const changePrice = (itemId, sellPrice) => change({ lines: form.lines.map((l) => (l.itemId === itemId ? { ...l, sellPrice } : l)) });
   const changeLine = (key, update) => change({ lines: form.lines.map((l) => (l.key === key ? { ...l, ...update } : l)) });
 
@@ -156,7 +163,7 @@ export function NewDelivery() {
             <div className="grid grid-cols-[1.7fr_1fr_1fr] gap-3">
               <div className="flex items-end gap-2">
                 <Field label="Supplier" className="min-w-0 flex-1">
-                  <Select value={form.supplierId} disabled={fromPo} onChange={(e) => change({ supplierId: e.target.value })}>
+                  <Select value={form.supplierId} disabled={fromPo} onChange={(e) => chooseSupplier(e.target.value)}>
                     <option value="">Choose a supplier</option>
                     {suppliers.data
                       ?.filter((s) => s.isActive || s.id === supplier?.id)
@@ -191,7 +198,7 @@ export function NewDelivery() {
             {items.data && <ItemPicker items={buyable} onPick={addLine} onNew={setAdding} />}
           </div>
           <div className="min-h-0 flex-1 overflow-auto">
-            {!form.lines.length && <p className="p-4 text-muted">Press the chicken that came, or find another item above. For two expiry dates of one item, add the item twice.</p>}
+            {!form.lines.length && <p className="p-4 text-muted">Press the chicken that came, or find another item above. For two expiry dates or batches of one item, add the item twice.</p>}
             {form.lines.length > 0 && items.data && (
               <table className="w-full text-left">
                 <thead className="sticky top-0 bg-sunken text-[13px] text-muted">
@@ -202,6 +209,7 @@ export function NewDelivery() {
                     <th className="px-1.5 py-2 text-right font-medium">Cost (Rs.)</th>
                     <th className="px-1.5 py-2 text-right font-medium">Sell at (Rs.)</th>
                     <th className="px-1.5 py-2 font-medium">Expiry date</th>
+                    <th className="px-1.5 py-2 font-medium">Batch no</th>
                     <th className="px-1.5 py-2 text-right font-medium">Total</th>
                     <th />
                   </tr>
@@ -248,6 +256,9 @@ export function NewDelivery() {
                             <Input type="date" aria-label={`Expiry date of ${item.name}`} min={form.receivedDate} value={l.expiryDate} onChange={(e) => changeLine(l.key, { expiryDate: e.target.value })} className="h-9 w-34 px-2" />
                           )}
                         </td>
+                        <td className="px-1.5 py-2">
+                          {item && !isChicken(item) && <Input aria-label={`Batch number of ${item.name}`} maxLength={40} autoComplete="off" value={l.batchNo ?? ''} onChange={(e) => changeLine(l.key, { batchNo: e.target.value })} className="h-9 min-w-20 px-2" />}
+                        </td>
                         <td className="px-1.5 py-2 text-right font-semibold tabular-nums">{amount(lineTotal(l))}</td>
                         <td className="pr-2">
                           <button type="button" aria-label={`Remove ${item?.name}`} onClick={() => change({ lines: form.lines.filter((x) => x.key !== l.key) })} className="grid size-9 place-items-center rounded-md text-muted hover:bg-line hover:text-danger">
@@ -292,7 +303,6 @@ export function NewDelivery() {
                 <Fact label="To pay before" value={rs(owed)} />
                 <Fact label="This purchase" value={rs(total)} />
                 <Fact strong label="To pay after" value={rs(owed + (payNow ? 0 : total))} />
-                {form.receivedDate && !payNow && <Fact label="Pay by" value={formatDate(payBy(form.receivedDate, supplier.creditDays))} />}
               </div>
             )}
           </div>
@@ -314,6 +324,14 @@ export function NewDelivery() {
             />
             {hasChicken && form.payNow === 'CHEQUE' && <p className="text-xs text-muted">Chicken is not paid by cheque.</p>}
             {payNow === 'CHEQUE' && <ChequeDetails text={(name) => ({ value: form[name] ?? '', onChange: (e) => change({ [name]: e.target.value }) })} className="grid grid-cols-2 gap-2 *:last:col-span-2" />}
+            {!payNow && supplier && (
+              <>
+                <Field label="Pay within (days)">
+                  <NumberInput inputMode="numeric" maxLength={3} aria-invalid={!daysOk} value={days} onChange={(e) => change({ creditDays: e.target.value })} className="h-10" />
+                </Field>
+                {form.receivedDate && daysOk && <Fact strong label="Pay by" value={formatDate(payBy(form.receivedDate, Number(days)))} />}
+              </>
+            )}
             {payNow === 'CASH' && <p className="text-xs text-muted">Take {rs(total)} from the drawer.</p>}
             <FormError>{error}</FormError>
             <Button type="submit" size="lg" className="w-full" disabled={busy || !form.lines.length || !items.data}>
@@ -331,7 +349,7 @@ export function NewDelivery() {
           onClose={() => setOpen(null)}
           onSaved={async (saved) => {
             await queryClient.invalidateQueries({ queryKey: ['suppliers'] });
-            change({ supplierId: String(saved.id) });
+            chooseSupplier(String(saved.id));
             setOpen(null);
           }}
         />

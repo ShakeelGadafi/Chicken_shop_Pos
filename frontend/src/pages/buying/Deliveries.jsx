@@ -37,7 +37,7 @@ export function Deliveries() {
   const all = deliveries.data ?? [];
   const byId = new Map(items.data?.map((i) => [i.id, i]));
   const text = query.trim().toLowerCase();
-  const shown = all.filter((d) => `purchase ${d.grnNo} ${d.supplier.name} ${d.invoiceNo} ${d.poNo ? `order ${d.poNo}` : ''}`.toLowerCase().includes(text));
+  const shown = all.filter((d) => `purchase ${d.grnNo} ${d.supplier.name} ${d.invoiceNo} ${d.poNo ? `order ${d.poNo}` : ''} ${d.lines.map((l) => l.batchNo).join(' ')}`.toLowerCase().includes(text));
   const selected = shown.find((d) => d.id === selectedId) ?? shown[0];
   const paid = selected && cents(selected.paid) > 0;
 
@@ -55,7 +55,7 @@ export function Deliveries() {
     <div className="flex h-full">
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="border-b border-line p-3">
-          <SearchBox label="Purchase, order, invoice no or supplier" value={query} onChange={(e) => setQuery(e.target.value)} className="w-80" />
+          <SearchBox label="Purchase, order, invoice, batch or supplier" value={query} onChange={(e) => setQuery(e.target.value)} className="w-80" />
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           <ListState query={deliveries} isEmpty={!shown.length} empty={all.length ? 'No purchase matches.' : 'No purchases yet. Enter one on the New purchase tab.'}>
@@ -118,7 +118,9 @@ export function Deliveries() {
                     <span className="font-semibold">{byId.get(l.itemId)?.name}</span>
                     <span className="block text-[13px] text-muted">
                       {lineQuantity(grams(l.qty), byId.get(l.itemId)?.unit)} x {amount(cents(l.cost))}
-                      {l.expiryDate && `, expiry ${formatDate(l.expiryDate)}`}
+                      {(l.expiryDate || l.batchNo) && (
+                        <span className="block">{[l.expiryDate && `Expiry ${formatDate(l.expiryDate)}`, l.batchNo && `Batch ${l.batchNo}`].filter(Boolean).join(', ')}</span>
+                      )}
                     </span>
                   </span>
                   <span className="font-semibold tabular-nums">{amount(cents(l.total))}</span>

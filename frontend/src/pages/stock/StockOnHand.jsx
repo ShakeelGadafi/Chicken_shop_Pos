@@ -37,7 +37,10 @@ function StockPanel({ item, batches }) {
             <h3 className="mb-1 font-bold">By expiry date</h3>
             {byDate.map((b) => (
               <p key={b.expiryDate} className="flex items-center gap-2 border-b border-line py-2 text-[13px]">
-                <span>{dateText(b.expiryDate)}</span>
+                <span>
+                  {dateText(b.expiryDate)}
+                  {b.batchNos?.length > 0 && <span className="block text-xs text-muted">Batch {b.batchNos.join(', ')}</span>}
+                </span>
                 <Warning date={b.expiryDate} />
                 <span className="ml-auto font-semibold tabular-nums">{quantity(b.qty, item.unit)}</span>
               </p>

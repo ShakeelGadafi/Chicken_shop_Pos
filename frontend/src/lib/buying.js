@@ -97,8 +97,9 @@ export const emptyDelivery = () => ({
   chequeNo: '',
   chequeBank: '',
   chequeDate: '',
+  creditDays: undefined, // days to pay, only once changed: otherwise what the supplier usually gives
   photo: null, // of the supplier's bill, as a data URL
-  lines: [], // { key, itemId, qty, cost, cartons (qty and cost are per carton), expiryDate, sellPrice (only once changed), ordered (thousandths, only from an order) }
+  lines: [], // { key, itemId, qty, cost, cartons (qty and cost are per carton), expiryDate, batchNo, sellPrice (only once changed), ordered (thousandths, only from an order) }
 });
 export const readDelivery = () => {
   try {

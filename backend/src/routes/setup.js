@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import { rs } from '../logic/billing.js';
 import * as schema from '../logic/schemas.js';
 import { authorize, requirePermission } from '../middleware/permission.js';
 import { validate } from '../middleware/validate.js';
@@ -52,7 +53,9 @@ setup.delete('/categories/:id', editItems, async (req, res) => {
 });
 
 setup.get('/customers', async (req, res) => res.json(await parties.listCustomers(req.till)));
-setup.post('/customers', validate(customerSchema), editParties, async (req, res) => {
+setup.post('/customers', validate(customerSchema), async (req, res) => {
+  const { name, creditLimit } = req.body;
+  req.allowedBy = await authorize(req, [{ action: 'master.parties', summary: `Add credit customer ${name} with a limit of ${rs(creditLimit)}` }]);
   res.status(201).json(await parties.createCustomer(req.body, by(req), req.till));
 });
 setup.put('/customers/:id', validate(customerSchema), editParties, async (req, res) => {

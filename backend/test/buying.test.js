@@ -72,6 +72,33 @@ it('a delivery adds stock with its date, sets the cost, and creates the bill', a
   assert.deepEqual([move.type, move.grnNo], ['GRN', body.grnNo]);
 });
 
+it('a line keeps its batch number, and stock shows it with the expiry date', async () => {
+  const lines = [breadLine('10', { batchNo: ' LOT-7 ' }), breadLine('4', { batchNo: 'LOT-8' }), breadLine('3', { batchNo: 'LOT-8', expiryDate: LATER }), riceLine('5', { batchNo: 'R1' }), riceLine('2')];
+  const { status, body } = await receive({ lines });
+  assert.equal(status, 200);
+  assert.deepEqual(body.lines.map((l) => [l.batchNo, l.expiryDate]), [['LOT-7', SOON], ['LOT-8', SOON], ['LOT-8', LATER], ['R1', null], ['', null]]);
+  const left = async () => (await call('GET', '/stock/batches', { token })).body.map((b) => [b.itemId, b.expiryDate, b.qty, b.batchNos]);
+  assert.deepEqual(await left(), [[bread.id, SOON, '14', ['LOT-7', 'LOT-8']], [bread.id, LATER, '3', ['LOT-8']]]);
+  await sell(bread, '10'); // all of LOT-7
+  assert.deepEqual((await left())[0], [bread.id, SOON, '4', ['LOT-8']]);
+  assert.equal((await receive({ lines: [breadLine('1', { batchNo: 'x'.repeat(41) })] })).status, 400);
+});
+
+it('a purchase paid later can have its own number of days to pay', async () => {
+  const daysOf = (body) => (new Date(body.dueDate) - new Date(today)) / 86_400_000;
+  for (const creditDays of [0, 7, 365]) {
+    const { status, body } = await receive({ creditDays });
+    assert.deepEqual([status, daysOf(body)], [200, creditDays], JSON.stringify(body));
+  }
+  for (const creditDays of [-1, 366, 1.5, '7']) assert.equal((await receive({ creditDays })).status, 400);
+  // Sent again with other days after a lost answer: the first ones were saved, so say it.
+  const body = delivery({ creditDays: 10 });
+  const send = (over) => call('POST', '/deliveries', { token, body: { ...body, ...over } });
+  assert.equal(daysOf((await send()).body), 10);
+  assert.equal((await send()).status, 200);
+  assert.equal((await send({ creditDays: 20 })).body.code, 'ALREADY_SAVED');
+});
+
 it('the same delivery sent twice at once is saved once', async () => {
   const body = delivery();
   const [a, b] = await Promise.all([1, 2].map(() => call('POST', '/deliveries', { token, body })));

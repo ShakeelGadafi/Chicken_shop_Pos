@@ -152,7 +152,7 @@ Wastage % = wastage / (sold since the last weighing + wastage)
 | Cash | Money received is entered, the change is shown, the drawer opens |
 | Cheque | Choose the customer and enter the cheque number, the bank, the date on it, and whose it is: the customer's own cheque or another person's (a party cheque, with the name). The bill counts as paid. A cheque is not cash, so it is not in the drawer count |
 | Card | Choose Visa, Master, Amex or Other and enter the last 4 numbers. They are kept with the bill and printed. The full card number is never kept. **Bills > Card** finds card bills by type or number and prints the list, to check against the card machine |
-| Credit | Pick a customer. A **Paid now** box allows part now and the rest on credit (e.g. "Rs. 2,000 now, rest on credit") |
+| Credit | Pick a customer, or press **New customer** to add one. Adding needs the permission to edit customers, or the owner PIN, because it sets the credit limit. A **Paid now** box allows part now and the rest on credit (e.g. "Rs. 2,000 now, rest on credit") |
 | Split | Type how much is paid by cash, cheque, card and credit. The parts must add up to the total. At most one cheque and one card on a bill. In every report each part counts under its own way, so what was paid now on a credit bill counts as cash |
 
 - **New customer** on the cheque and credit screens opens the full customer form without losing the bill.
@@ -206,10 +206,10 @@ Every cheque a customer gives, for a bill or for a payment, is on **Customers > 
 
 **Purchase order (PO).** A PO is only a plan. It is printed and does not change stock or money. Status goes Draft → Sent → Part received → Received.
 
-**Delivery (GRN).** Fill it from a PO or enter it directly. Each line has the item, quantity, cost, and expiry date (for items that track expiry). Saving a GRN:
+**Delivery (GRN).** Fill it from a PO or enter it directly. Each line has the item, quantity, cost, expiry date (for items that track expiry), and for anything but chicken the batch number printed on the pack, which can be left empty. Stock shows the batch numbers next to the expiry dates. Saving a GRN:
 1. Adds the stock.
 2. Updates the item's cost to this latest cost.
-3. Creates a **supplier bill** with a due date (delivery date + credit days).
+3. Creates a **supplier bill** with a due date (delivery date + credit days). The credit days are the supplier's, and can be changed for one purchase under "Later" on New purchase. The date to pay shows by itself.
 4. Shows a warning if anything came short against the PO.
 
 Also on the same page:

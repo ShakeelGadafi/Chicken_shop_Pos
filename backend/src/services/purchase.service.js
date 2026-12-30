@@ -165,6 +165,7 @@ const toDelivery = (g) => ({
     qty: l.qty,
     cost: l.unit_cost,
     expiryDate: day(l.expiry_date),
+    batchNo: l.batch_no,
     total: l.line_total,
   })),
 });
@@ -182,16 +183,22 @@ const paidFor = ({ qty, cost, total }) => {
   return new Decimal(total);
 };
 
+const dueOn = (receivedDate, days) => {
+  const due = new Date(receivedDate);
+  due.setUTCDate(due.getUTCDate() + days);
+  return due;
+};
+
 export const receive = (req) =>
   prisma.$transaction(async (tx) => {
-    const { requestId, supplierId, poId, invoiceNo, receivedDate, lines, payNow, cheque } = req.body;
+    const { requestId, supplierId, poId, invoiceNo, receivedDate, lines, payNow, cheque, creditDays } = req.body;
     const openDay = await lockOpenDay(tx);
     const total = lines.reduce((sum, l) => sum.add(paidFor(l)), new Decimal(0));
     const done = await tx.grn.findUnique({ where: { request_id: requestId }, include: deliveryInclude });
     if (done) {
       // Sent again after a lost connection. If the form was edited in between, say so.
       const payment = await tx.supplierPayment.findUnique({ where: { request_id: requestId } });
-      const samePay = (payment?.method ?? null) === payNow;
+      const samePay = (payment?.method ?? null) === payNow && (creditDays === undefined || day(done.bill.due_date) === day(dueOn(receivedDate, creditDays)));
       if (samePay && done.total.equals(total) && done.lines.length === lines.length && done.supplier_id === supplierId) return toDelivery(done);
       throw new AppError(409, 'ALREADY_SAVED', `This purchase was already saved as Purchase ${done.grn_no}. Clear the form. To change it, cancel that one and enter it again.`);
     }
@@ -232,8 +239,6 @@ export const receive = (req) =>
     if (newPrices) needs.push({ action: 'master.items', summary: `Change prices. ${newPrices}` });
     const allowedBy = await authorize(req, needs, tx);
 
-    const due = new Date(receivedDate);
-    due.setUTCDate(due.getUTCDate() + supplier.credit_days);
     // The day is locked, so no other purchase takes the same number meanwhile.
     const no = dateTimeNo();
     const sameMinute = await tx.grn.count({ where: { grn_no: { startsWith: no } } });
@@ -253,7 +258,7 @@ export const receive = (req) =>
             supplier_id: supplierId,
             amount: total,
             owed_from: new Date(receivedDate),
-            due_date: due,
+            due_date: dueOn(receivedDate, creditDays ?? supplier.credit_days),
             ...(payNow && { paid_amount: total, status: 'PAID' }),
           },
         },
@@ -262,7 +267,7 @@ export const receive = (req) =>
     });
     for (const l of lines) {
       const expiry_date = l.expiryDate && new Date(l.expiryDate);
-      const line = await tx.grnLine.create({ data: { grn_id: grn.id, item_id: l.itemId, qty: l.qty, unit_cost: l.cost, line_total: paidFor(l), expiry_date } });
+      const line = await tx.grnLine.create({ data: { grn_id: grn.id, item_id: l.itemId, qty: l.qty, unit_cost: l.cost, line_total: paidFor(l), expiry_date, batch_no: l.batchNo } });
       const batch =
         expiry_date &&
         (await tx.batch.create({ data: { item_id: l.itemId, grn_line_id: line.id, expiry_date, qty_in: l.qty, qty_left: 0 } }));
