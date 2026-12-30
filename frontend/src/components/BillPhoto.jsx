@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Camera, ImageUp, QrCode } from 'lucide-react';
+import { ImageUp, QrCode } from 'lucide-react';
 import { toDataURL } from 'qrcode';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { shrinkPhoto } from '@/components/ItemPhoto';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
@@ -82,33 +82,9 @@ function ScanWithPhone({ onPhoto }) {
   );
 }
 
-/** The camera of this computer, a phone, or a picture file. Gives onPhoto a small JPEG as a data URL. */
+/** Upload a picture, or take it with a phone. Gives onPhoto a small JPEG as a data URL. */
 export function TakePhoto({ onPhoto, onClose }) {
-  const video = useRef(null);
-  const [camera, setCamera] = useState('starting'); // starting, on, none
-  const [scanning, setScanning] = useState(false); // with a phone; the camera of this computer is off meanwhile
-
-  useEffect(() => {
-    if (scanning) return;
-    let stream;
-    let closed = false;
-    const stop = () => stream?.getTracks().forEach((t) => t.stop());
-    (async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
-        if (closed) return stop();
-        video.current.srcObject = stream;
-        await video.current.play();
-        setCamera('on');
-      } catch {
-        if (!closed) setCamera('none');
-      }
-    })();
-    return () => {
-      closed = true;
-      stop();
-    };
-  }, [scanning]);
+  const [scanning, setScanning] = useState(false); // with a phone
 
   const { save, busy, error, setError } = useSave(async (source, fromPhone) => {
     let photo;
@@ -123,42 +99,42 @@ export function TakePhoto({ onPhoto, onClose }) {
   return (
     <Modal title="Photo of the bill" description="Lay the bill flat. All of it must show." onClose={onClose} busy={busy} className="w-[640px]">
       <div className="space-y-3">
-        {/* Hidden, not removed: the camera needs somewhere to show its picture. */}
-        <video ref={video} muted playsInline aria-label="What the camera sees" className={camera === 'on' && !scanning ? 'max-h-[60vh] w-full rounded-lg bg-black object-contain' : 'hidden'} />
         {scanning && (
           <ScanWithPhone
             onPhoto={(picture) => {
-              setCamera('starting');
               setScanning(false);
               save(picture, true);
             }}
           />
         )}
-        {!scanning && camera === 'starting' && <p className="rounded-lg bg-sunken p-4 text-center text-muted">Starting the camera...</p>}
-        {!scanning && camera === 'none' && <p className="rounded-lg bg-warn-tint p-4 text-center text-warn">No camera was found. Use a phone, or choose a picture.</p>}
         <FormError>{error}</FormError>
         <div className="flex gap-2">
-          <label className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-line font-semibold hover:bg-sunken has-focus-visible:outline-2 has-focus-visible:outline-primary">
-            <ImageUp size={18} aria-hidden /> Choose a picture
-            <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => e.target.files[0] && save(e.target.files[0])} />
+          <label className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-5 border border-line font-semibold hover:bg-sunken has-focus-visible:outline-2 has-focus-visible:outline-primary">
+            <ImageUp size={18} aria-hidden /> Upload a picture
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              disabled={busy}
+              onChange={(e) => {
+                const [file] = e.target.files;
+                e.target.value = ''; // else choosing the same picture again does nothing
+                if (file) save(file);
+              }}
+            />
           </label>
-          <Button
-            variant="outline"
-            size="lg"
-            className="flex-1"
-            disabled={busy}
-            onClick={() => {
-              setError('');
-              setCamera('starting');
-              setScanning(!scanning);
-            }}
-          >
-            {scanning ? <Camera size={18} aria-hidden /> : <QrCode size={18} aria-hidden />}
-            {scanning ? 'Use this computer' : 'Use a phone'}
-          </Button>
-          {camera === 'on' && !scanning && (
-            <Button size="lg" className="flex-1" disabled={busy} onClick={() => save(video.current)}>
-              <Camera size={18} aria-hidden /> Take photo
+          {!scanning && (
+            <Button
+              variant="outline"
+              size="lg"
+              className="flex-1"
+              disabled={busy}
+              onClick={() => {
+                setError('');
+                setScanning(true);
+              }}
+            >
+              <QrCode size={18} aria-hidden /> Scan QR with a phone
             </Button>
           )}
         </div>

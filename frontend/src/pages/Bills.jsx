@@ -8,6 +8,7 @@ import { printCards, printReceipt } from '@/components/Receipt';
 import { ShareBill } from '@/components/ShareBill';
 import { Button } from '@/components/ui/button';
 import { Chips, SearchBox } from '@/components/ui/form';
+import { Modal } from '@/components/ui/modal';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { cardName, CARDS, chequeName, emptyBill, fromHeld, paidWith, paymentLines, readBill, writeBill } from '@/lib/bill';
@@ -35,39 +36,26 @@ const Fact = ({ label, value, strong }) => (
   </p>
 );
 
-function BillPanel({ bill, units, onAsk }) {
+function BillDetails({ bill, units, onAsk, onBringBack, onClose }) {
   const { day } = useOutletContext();
-  const navigate = useNavigate();
   const isHeld = bill.status === 'HELD';
-  const canCancel = bill.status === 'PAID' && bill.dayId === day.id;
-
-  const bringBack = () => {
-    const present = readBill();
-    if (present.lines.length && present.heldId !== bill.id) {
-      return toast.error('There is an unfinished bill at the counter. Pay, hold or clear it first.');
-    }
-    writeBill(fromHeld(bill));
-    navigate('/billing');
-  };
-
   return (
-    <aside className="flex w-[360px] shrink-0 flex-col border-l border-line">
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        <div className="flex items-start justify-between">
-          <div>
-            <h2 className="text-base font-bold">Bill {billCode(bill.billNo)}</h2>
-            <p className="text-[13px] text-muted">
-              {formatDate(bill.at)}, {formatTime(bill.at)}
-              <br />
-              {bill.customer?.name ?? 'Walk-in'}, served by {bill.cashier}
-            </p>
-          </div>
-          <Tag of={STATUS} value={bill.status} />
-        </div>
-        {bill.cancelReason && <p className="mt-3 rounded-md bg-danger-tint p-3 text-[13px] text-danger">Cancelled: {bill.cancelReason}</p>}
-        <ul className="my-3 divide-y divide-line border-y border-line">
+    <Modal
+      title={
+        <span className="flex items-center gap-2">
+          Bill {billCode(bill.billNo)} <Tag of={STATUS} value={bill.status} />
+        </span>
+      }
+      description={`${formatDate(bill.at)}, ${formatTime(bill.at)}. ${bill.customer?.name ?? 'Walk-in'}, served by ${bill.cashier}`}
+      onClose={onClose}
+      className="w-[760px]"
+    >
+      {bill.cancelReason && <p className="mb-4 rounded-md bg-danger-tint p-3 text-[13px] text-danger">Cancelled: {bill.cancelReason}</p>}
+      {/* Each side scrolls on its own, so the total and the buttons stay in sight. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-6">
+        <ul className="max-h-[calc(100vh-17rem)] divide-y divide-line overflow-y-auto border-y border-line">
           {bill.lines.map((l) => (
-            <li key={l.id} className="flex items-center justify-between py-2">
+            <li key={l.id} className="flex items-center justify-between gap-3 py-2">
               <span>
                 <span className="font-semibold">{l.name}</span>
                 <span className="block text-[13px] text-muted">
@@ -79,59 +67,59 @@ function BillPanel({ bill, units, onAsk }) {
             </li>
           ))}
         </ul>
-        <Fact label="Subtotal" value={rs(cents(bill.subtotal))} />
-        {cents(bill.discount) > 0 && <Fact label="Discount" value={rs(-cents(bill.discount))} />}
-        {cents(bill.rounding) !== 0 && <Fact label="Rounding" value={rs(cents(bill.rounding))} />}
-        <Fact strong label="Total" value={rs(cents(bill.total))} />
-        {bill.method === 'CASH' && (
-          <>
-            <Fact label="Cash received" value={rs(cents(bill.cashReceived))} />
-            <Fact label="Change given" value={rs(cents(bill.changeGiven))} />
-          </>
-        )}
-        {bill.method !== 'CASH' && paymentLines(bill).map(([label, value]) => <Fact key={label} label={label} value={value} />)}
-      </div>
-      <footer className="space-y-3 border-t border-line p-4">
-        {canCancel && <p className="text-[13px] text-muted">Cancelling puts the items back in stock. It needs permission or the owner PIN.</p>}
-        {!isHeld && <ShareBill bill={bill} />}
-        <div className="flex gap-2">
-          {isHeld ? (
+        <div className="max-h-[calc(100vh-17rem)] overflow-y-auto">
+          <Fact label="Subtotal" value={rs(cents(bill.subtotal))} />
+          {cents(bill.discount) > 0 && <Fact label="Discount" value={rs(-cents(bill.discount))} />}
+          {cents(bill.rounding) !== 0 && <Fact label="Rounding" value={rs(cents(bill.rounding))} />}
+          <Fact strong label="Total" value={rs(cents(bill.total))} />
+          {bill.method === 'CASH' && (
             <>
-              <Button variant="outline" size="lg" className="flex-1" onClick={() => onAsk('discard')}>
-                Delete
-              </Button>
-              <Button size="lg" className="flex-1" onClick={bringBack}>
-                Bring back
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="outline" size="lg" className="flex-1" onClick={() => printReceipt(bill, { copy: true })}>
-                <Printer size={16} aria-hidden />
-                Reprint
-              </Button>
-              {canCancel && (
-                <Button variant="danger" size="lg" className="flex-1" onClick={() => onAsk('cancel')}>
-                  Cancel bill
-                </Button>
-              )}
+              <Fact label="Cash received" value={rs(cents(bill.cashReceived))} />
+              <Fact label="Change given" value={rs(cents(bill.changeGiven))} />
             </>
           )}
+          {bill.method !== 'CASH' && paymentLines(bill).map(([label, value]) => <Fact key={label} label={label} value={value} />)}
         </div>
-      </footer>
-    </aside>
+      </div>
+      <div className="mt-5 flex justify-end gap-2">
+        {isHeld ? (
+          <>
+            <Button variant="outline" size="lg" className="mr-auto" onClick={() => onAsk('discard')}>
+              Delete
+            </Button>
+            <Button size="lg" onClick={onBringBack}>
+              Bring back
+            </Button>
+          </>
+        ) : (
+          <>
+            {bill.status === 'PAID' && bill.dayId === day.id && (
+              <Button variant="outline" size="lg" className="mr-auto text-danger" onClick={() => onAsk('cancel')}>
+                Cancel bill
+              </Button>
+            )}
+            <ShareBill bill={bill} />
+            <Button variant="outline" size="lg" onClick={() => printReceipt(bill, { copy: true })}>
+              <Printer size={16} aria-hidden />
+              Reprint
+            </Button>
+          </>
+        )}
+      </div>
+    </Modal>
   );
 }
 
 export function Bills({ view }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const bills = useBills(view);
   const items = useItems();
   const [query, setQuery] = useState('');
   const [method, setMethod] = useState('all');
   const [card, setCard] = useState('all'); // used while method is CARD
-  const [selectedId, setSelectedId] = useState(null);
-  const [asking, setAsking] = useState(null); // 'cancel' | 'discard'
+  const [openId, setOpenId] = useState(null);
+  const [asking, setAsking] = useState(null); // 'cancel' | 'discard', in place of the open bill
 
   const all = bills.data ?? [];
   const text = query.trim().toLowerCase();
@@ -141,22 +129,32 @@ export function Bills({ view }) {
       (method === 'all' || (method === 'CARD' ? ofCard(b) : paidBy(b, method))) &&
       `${billCode(b.billNo)} ${paidWith(b).map(([, name]) => name).join(' ')} ${b.chequeBank ?? ''} ${b.chequeOwner ?? ''} ${b.customer?.name ?? 'walk-in'} ${b.customer?.phone ?? ''}`.toLowerCase().includes(text),
   );
-  const selected = shown.find((b) => b.id === selectedId) ?? shown[0];
+  const open = all.find((b) => b.id === openId);
   const units = new Map(items.data?.map((i) => [i.id, i.unit]));
   const soldCards = shown.filter((b) => b.status === 'PAID');
   const sold = (method === 'CARD' ? soldCards : all).filter((b) => b.status === 'PAID').reduce((sum, b) => sum + cents(method === 'CARD' ? b.cardAmount : b.total), 0);
 
+  const bringBack = (bill) => {
+    const present = readBill();
+    if (present.lines.length && present.heldId !== bill.id) {
+      return toast.error('There is an unfinished bill at the counter. Pay, hold or clear it first.');
+    }
+    writeBill(fromHeld(bill));
+    navigate('/billing');
+  };
+
   const confirm = async (reason) => {
-    await api.post(`/bills/${selected.id}/${asking}`, { reason });
+    await api.post(`/bills/${open.id}/${asking}`, { reason });
     if (asking === 'cancel') {
-      const cheque = cents(selected.chequeAmount) > 0 ? ` Give back ${chequeName(selected).toLowerCase()}.` : '';
-      const back = cents(selected.cashAmount);
-      toast.success(`Bill ${billCode(selected.billNo)} cancelled.${back ? ` Give back ${rs(back)} in cash.` : ''}${cheque}`, { duration: 15_000 });
+      const cheque = cents(open.chequeAmount) > 0 ? ` Give back ${chequeName(open).toLowerCase()}.` : '';
+      const back = cents(open.cashAmount);
+      toast.success(`Bill ${billCode(open.billNo)} cancelled.${back ? ` Give back ${rs(back)} in cash.` : ''}${cheque}`, { duration: 15_000 });
     } else {
-      if (readBill().heldId === selected.id) writeBill(emptyBill());
-      toast.success(`Held bill ${billCode(selected.billNo)} deleted`);
+      if (readBill().heldId === open.id) writeBill(emptyBill());
+      toast.success(`Held bill ${billCode(open.billNo)} deleted`);
     }
     setAsking(null);
+    setOpenId(null);
     for (const key of ['bills', 'items', 'customers']) queryClient.invalidateQueries({ queryKey: [key] });
   };
 
@@ -217,10 +215,11 @@ export function Bills({ view }) {
                 { label: 'Total', right: true },
                 { label: 'Status' },
                 { label: 'Cashier' },
+                ...(view === 'held' ? [{ label: '' }] : []),
               ]}
             >
               {shown.map((b) => (
-                <Row key={b.id} selected={b.id === selected?.id} onOpen={() => setSelectedId(b.id)}>
+                <Row key={b.id} onOpen={() => setOpenId(b.id)}>
                   <Cell>
                     <button type="button" className="font-mono text-[13px] whitespace-nowrap">
                       {billCode(b.billNo)}
@@ -244,17 +243,32 @@ export function Bills({ view }) {
                     <Tag of={STATUS} value={b.status} />
                   </Cell>
                   <Cell>{b.cashier}</Cell>
+                  {view === 'held' && (
+                    <Cell className="py-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Bring back bill ${billCode(b.billNo)}`}
+                        onClick={(e) => {
+                          e.stopPropagation(); // else the row also opens the bill
+                          bringBack(b);
+                        }}
+                      >
+                        Bring back
+                      </Button>
+                    </Cell>
+                  )}
                 </Row>
               ))}
             </Table>
           </ListState>
         </div>
       </section>
-      {selected && <BillPanel bill={selected} units={units} onAsk={setAsking} />}
-      {asking && (
+      {open && !asking && <BillDetails bill={open} units={units} onAsk={setAsking} onBringBack={() => bringBack(open)} onClose={() => setOpenId(null)} />}
+      {open && asking && (
         <ReasonDialog
-          title={asking === 'cancel' ? `Cancel bill ${billCode(selected.billNo)}?` : `Delete held bill ${billCode(selected.billNo)}?`}
-          description={asking === 'cancel' ? `${rs(cents(selected.total))}. The items go back in stock.` : 'It stays in the history.'}
+          title={asking === 'cancel' ? `Cancel bill ${billCode(open.billNo)}?` : `Delete held bill ${billCode(open.billNo)}?`}
+          description={asking === 'cancel' ? `${rs(cents(open.total))}. The items go back in stock.` : 'It stays in the history.'}
           confirm={asking === 'cancel' ? 'Cancel bill' : 'Delete held bill'}
           suggestions={asking === 'cancel' ? ['Customer changed their mind', 'Wrong item', 'Wrong weight', 'Wrong payment type'] : ['Customer left', 'Made by mistake']}
           onConfirm={confirm}
