@@ -278,7 +278,7 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 
 Only one day can be open at a time.
 
-**Backup.** Closing the day saves a copy of all data to a USB drive and keeps the last 30 copies. If the copy fails, the day still closes and the bell warns until a backup works. The owner can also press "Back up now".
+**Backup.** Closing the day saves a copy of all data to a USB drive and keeps the last 30 copies. New photos are not in it: they are kept in Cloudflare R2. If the copy fails, the day still closes and the bell warns until a backup works. The owner can also press "Back up now".
 
 **Daily and monthly report (Reports).** One day beside the day before, or one month beside the month before: sales by payment type, profit, wastage, purchases (chicken and other items apart), payments to suppliers and from customers, returned cheques, cash in and out, cash short or extra, and the items sold most. A month that is not over is compared with the same days of the month before. Rent and wages are not kept in this system, so they are not in the profit.
 

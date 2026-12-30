@@ -13,6 +13,13 @@ const schema = z
     HOST: z.enum(['127.0.0.1', '0.0.0.0']).default(process.env.RENDER ? '0.0.0.0' : '127.0.0.1'),
     FRONTEND_DIST: z.string().default(''),
     CORS_ORIGIN: z.url(),
+    // Photos of items and bills. Without these the shop works, but no photo can be saved.
+    R2_ACCOUNT_ID: z.string().default(''),
+    R2_ACCESS_KEY_ID: z.string().default(''),
+    R2_SECRET_ACCESS_KEY: z.string().default(''),
+    R2_BUCKET: z.string().default(''),
+    R2_FOLDER: z.string().regex(/^[\w-]*$/).default(''),
+    R2_ENDPOINT: z.string().default(''), // only for the tests
     SHOP_PASSWORD: z.string().default(''),
   })
   // A 4-digit PIN alone cannot face the internet.

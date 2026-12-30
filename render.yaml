@@ -1,4 +1,4 @@
-# Render: New > Blueprint > pick this repo. Paste the four `sync: false` values once.
+# Render: New > Blueprint > pick this repo. Paste the `sync: false` values once.
 services:
   - type: web
     name: chicken-pos-api
@@ -24,6 +24,16 @@ services:
       - key: CORS_ORIGIN # the Vercel address, with no slash at the end
         sync: false
       - key: SHOP_PASSWORD # 12+ characters, asked once on each computer
+        sync: false
+      - key: R2_ACCOUNT_ID # Cloudflare R2, where the photos are kept
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_FOLDER # each database has its own; keep the one it had
         sync: false
       - key: JWT_SECRET
         generateValue: true
