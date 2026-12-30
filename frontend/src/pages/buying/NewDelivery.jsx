@@ -269,36 +269,59 @@ export function NewDelivery() {
             )}
           </div>
         </section>
-        <aside className="flex w-[264px] shrink-0 flex-col border-l border-line">
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-            {form.photo ? (
+        <aside className="flex w-[300px] shrink-0 flex-col border-l border-line">
+          <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto px-4 *:py-4">
+            {short.length + dear.length > 0 && (
               <div className="space-y-2">
-                <img src={form.photo} alt="The supplier's bill" className="max-h-40 w-full rounded-lg border border-line object-contain" />
-                <Button variant="outline" className="w-full" onClick={() => setOpen('photo')}>
-                  Take the photo again
-                </Button>
+                {short.map((l) => (
+                  <p key={l.key} className="rounded-lg bg-warn-tint p-3 text-[13px] text-warn">
+                    {byId.get(l.itemId)?.name}: {quantity(l.ordered - cameOf(l.itemId), byId.get(l.itemId)?.unit)} short. Order {form.poNo} stays open.
+                  </p>
+                ))}
+                {dear.map((l) => (
+                  <p key={l.key} className="rounded-lg bg-warn-tint p-3 text-[13px] text-warn">
+                    {byId.get(l.itemId).name} costs as much as its selling price (Rs. {amount(cents(sellOf(l)))}) or more.
+                  </p>
+                ))}
               </div>
-            ) : (
-              <Button variant="outline" size="lg" className="w-full" onClick={() => setOpen('photo')}>
-                <Camera size={18} aria-hidden /> Photo of the bill
-              </Button>
             )}
-            <h3 className="font-bold">Check before saving</h3>
-            {short.map((l) => (
-              <p key={l.key} className="rounded-lg bg-warn-tint p-3 text-[13px] text-warn">
-                {byId.get(l.itemId)?.name}: {quantity(l.ordered - cameOf(l.itemId), byId.get(l.itemId)?.unit)} short. Order {form.poNo} stays open.
-              </p>
-            ))}
-            {dear.map((l) => (
-              <p key={l.key} className="rounded-lg bg-warn-tint p-3 text-[13px] text-warn">
-                {byId.get(l.itemId).name} costs as much as its selling price (Rs. {amount(cents(sellOf(l)))}) or more.
-              </p>
-            ))}
+            <div className="flex items-center gap-3">
+              {form.photo ? <img src={form.photo} alt="The supplier's bill" className="size-12 shrink-0 rounded-md border border-line object-cover" /> : <Camera size={18} aria-hidden className="shrink-0 text-muted" />}
+              <h3 className="flex-1 font-semibold">Photo of the bill</h3>
+              <Button variant="outline" size="sm" aria-label={form.photo ? 'Change the photo of the bill' : 'Add a photo of the bill'} onClick={() => setOpen('photo')}>
+                {form.photo ? 'Change' : 'Add'}
+              </Button>
+            </div>
+            <div className="space-y-2">
+              <h3 className="font-semibold">Pay the supplier</h3>
+              <Segmented
+                label="How the supplier is paid"
+                value={payNow}
+                onChange={(payNow) => change({ payNow })}
+                options={[
+                  ['', 'Later'],
+                  ['CASH', 'Cash'],
+                  ['BANK', 'Bank'],
+                  ...(hasChicken ? [] : [['CHEQUE', 'Cheque']]),
+                ]}
+              />
+              {hasChicken && form.payNow === 'CHEQUE' && <p className="text-xs text-muted">Chicken is not paid by cheque.</p>}
+              {payNow === 'CHEQUE' && <ChequeDetails text={(name) => ({ value: form[name] ?? '', onChange: (e) => change({ [name]: e.target.value }) })} errors={errors} className="grid grid-cols-2 gap-2 *:last:col-span-2" />}
+              {!payNow && supplier && (
+                <>
+                  <Field label="Pay within (days)" error={errors.creditDays} className="grid grid-cols-[1fr_5rem] items-center gap-y-1 space-y-0 *:nth-3:col-span-2">
+                    <NumberInput inputMode="numeric" maxLength={3} required value={days} onChange={(e) => change({ creditDays: e.target.value })} className="h-10" />
+                  </Field>
+                  {form.receivedDate && daysOk && <Fact label="Pay by" value={formatDate(payBy(form.receivedDate, Number(days)))} />}
+                </>
+              )}
+              {payNow === 'CASH' && <p className="text-[13px] text-muted">Take {rs(total)} from the drawer.</p>}
+            </div>
             {supplier && (
               <div>
-                <Fact label="To pay before" value={rs(owed)} />
-                <Fact label="This purchase" value={rs(total)} />
-                <Fact strong label="To pay after" value={rs(owed + (payNow ? 0 : total))} />
+                <h3 className="mb-1 font-semibold wrap-break-word">You owe {supplier.name}</h3>
+                <Fact label="Now" value={rs(owed)} />
+                <Fact strong label="After saving" value={rs(owed + (payNow ? 0 : total))} />
               </div>
             )}
           </div>
@@ -306,44 +329,22 @@ export function NewDelivery() {
             <p className="flex items-baseline justify-between font-semibold">
               Total <span className="text-xl font-bold tabular-nums">{rs(total)}</span>
             </p>
-            <p className="text-[13px] font-medium">Pay the supplier</p>
-            <Segmented
-              label="How the supplier is paid"
-              value={payNow}
-              onChange={(payNow) => change({ payNow })}
-              options={[
-                ['', 'Later'],
-                ['CASH', 'Cash'],
-                ['BANK', 'Bank'],
-                ...(hasChicken ? [] : [['CHEQUE', 'Cheque']]),
-              ]}
-            />
-            {hasChicken && form.payNow === 'CHEQUE' && <p className="text-xs text-muted">Chicken is not paid by cheque.</p>}
-            {payNow === 'CHEQUE' && <ChequeDetails text={(name) => ({ value: form[name] ?? '', onChange: (e) => change({ [name]: e.target.value }) })} errors={errors} className="grid grid-cols-2 gap-2 *:last:col-span-2" />}
-            {!payNow && supplier && (
-              <>
-                <Field label="Pay within (days)" error={errors.creditDays}>
-                  <NumberInput inputMode="numeric" maxLength={3} required value={days} onChange={(e) => change({ creditDays: e.target.value })} className="h-10" />
-                </Field>
-                {form.receivedDate && daysOk && <Fact strong label="Pay by" value={formatDate(payBy(form.receivedDate, Number(days)))} />}
-              </>
-            )}
-            {payNow === 'CASH' && <p className="text-xs text-muted">Take {rs(total)} from the drawer.</p>}
             <FormError>{error}</FormError>
             <Button type="submit" size="lg" className="w-full" disabled={busy || !form.lines.length || !items.data}>
               Save, add to stock
             </Button>
-            <Button
-              variant="outline"
-              className="w-full"
+            <button
+              type="button"
+              className="mx-auto block h-9 rounded-md px-4 text-[13px] font-semibold text-muted enabled:hover:bg-sunken enabled:hover:text-danger disabled:opacity-50"
               disabled={busy}
               onClick={() => {
                 change(emptyDelivery());
                 forget();
+                toast('Purchase cleared', { duration: 10_000, action: { label: 'Undo', onClick: () => change(form) } });
               }}
             >
               Clear
-            </Button>
+            </button>
           </footer>
         </aside>
       </Form>

@@ -163,13 +163,14 @@ Wastage % = wastage / (sold since the last weighing + wastage)
   - refunds cash
   - reduces what a credit customer owes
 - A credit bill that already has payments against it cannot be cancelled until those payments are cancelled (section 8a).
+- **Nothing prints by itself.** A receipt, order or day report prints only when somebody presses Print or ticks "Print receipt". The owner can turn on "Print a receipt after every sale" in Shop settings.
 - Bill numbers run in order. Receipts print on 80mm paper. **WhatsApp** and **Copy text** on a finished bill and on the Bills page give the same bill as text. WhatsApp opens for the customer's number with the message ready to send.
 
 ## 7. Credit customers (as in CrediFlow)
 
 - Each credit bill has the amount, how much is paid, how much is left, and a due date (bill date + credit days).
 - Status is Unpaid, Part paid or Paid.
-- When a customer pays, the money **clears the oldest bills first**. A receipt prints. A statement can be printed, sent by **WhatsApp**, or copied as text.
+- When a customer pays, the money **clears the oldest bills first**. A receipt can be printed. A statement can be printed, sent by **WhatsApp**, or copied as text.
 - A bill is overdue when its due date has passed and something is still owed. Overdue bills show in the bell and on the dashboard.
 
 ## 7a. Opening balances (optional)
@@ -204,7 +205,7 @@ Every cheque a customer gives, for a bill or for a payment, is on **Customers > 
 
 ## 8. Suppliers and buying
 
-**Purchase order (PO).** A PO is only a plan. It is printed and does not change stock or money. Status goes Draft → Sent → Part received → Received.
+**Purchase order (PO).** A PO is only a plan. It can be printed, and it does not change stock or money. Status goes Draft → Sent → Part received → Received.
 
 **Delivery (GRN).** Fill it from a PO or enter it directly. Each line has the item, quantity, cost, expiry date (for items that track expiry), and for anything but chicken the batch number printed on the pack, which can be left empty. Stock shows the batch numbers next to the expiry dates. Saving a GRN:
 1. Adds the stock.
@@ -274,7 +275,7 @@ Both need permission or the owner PIN, and a reason. Nothing is erased: the entr
 3. Count the cash by notes and coins. **The expected cash stays hidden until the count is entered.** A recount is allowed, but the first count is kept in the activity log.
 4. Record any shortage or extra. Every difference is saved. A reason is required only above the cash difference limit (Rs. 50 to start).
 5. Enter how much cash stays in the drawer for tomorrow.
-6. **Close the day.** This needs permission or the owner PIN. It locks the day and prints the day report.
+6. **Close the day.** This needs permission or the owner PIN. It locks the day. The day report can then be printed.
 
 Only one day can be open at a time.
 

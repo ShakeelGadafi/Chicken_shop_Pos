@@ -108,7 +108,7 @@ export function App() {
   if (status === 'loading') return <Waiting />;
   if (status === 'offline') return <Waiting error={{}} onRetry={retry} />;
   if (!user) return <Login />;
-  // Outside Shop, so the day report still prints while the day is being closed.
+  // Outside Shop, so the day report also prints from the Open day page.
   return (
     <>
       <Shop key={user.id} />

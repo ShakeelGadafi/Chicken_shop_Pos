@@ -59,7 +59,7 @@ export function OpenDay({ suggestedOpeningCash, backupError }) {
         </Button>
       )}
       {last && (
-        <Button variant="outline" className="mt-4 w-full" onClick={() => printReport(last.report, { copy: true })}>
+        <Button variant="outline" className="mt-4 w-full" onClick={() => printReport(last.report)}>
           <Printer size={16} aria-hidden />
           Print the report of {formatDate(last.report.businessDate)}
         </Button>

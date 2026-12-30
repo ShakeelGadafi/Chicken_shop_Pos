@@ -52,7 +52,7 @@ export function PaymentDialog({ customer, owed, debtId, onSaved, onClose }) {
 
   return (
     <Modal title="Take payment" description={`${customer.name} has to pay ${rs(owed)}`} busy={busy} onClose={onClose} className="w-[520px]">
-      <Form onSave={() => save(true)} setError={setError} className="space-y-3">
+      <Form onSave={() => save(false)} setError={setError} className="space-y-3">
         <Field label="Amount (Rs.)" error={errors.amount}>
           <NumberInput {...form.text('amount')} autoFocus className="text-lg font-bold" required />
         </Field>
@@ -80,11 +80,11 @@ export function PaymentDialog({ customer, owed, debtId, onSaved, onClose }) {
           <Button variant="outline" size="lg" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="outline" size="lg" className="ml-auto" onClick={() => save(false)} disabled={busy}>
-            Save
+          <Button variant="outline" size="lg" className="ml-auto" onClick={() => save(true)} disabled={busy}>
+            Save and print
           </Button>
           <Button type="submit" size="lg" disabled={busy}>
-            Save and print
+            Save
           </Button>
         </div>
       </Form>
