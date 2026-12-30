@@ -217,7 +217,7 @@ export function Cheques() {
           onConfirm={markReturned}
           onClose={() => setDialog(null)}
         >
-          <Field label="Bank charge the customer must pay (Rs.)" hint="Leave empty if there is none">
+          <Field error={(cents(charge || '0') ?? -1) < 0 && 'Check the bank charge.'} label="Bank charge the customer must pay (Rs.)" hint="Leave empty if there is none">
             <NumberInput value={charge} placeholder="0.00" onChange={(e) => setCharge(e.target.value)} />
           </Field>
         </ReasonDialog>

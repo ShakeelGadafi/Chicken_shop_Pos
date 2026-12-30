@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { countSchema, wastageSchema } from '../logic/schemas.js';
+import { countSchema, movementListSchema, wastageSchema } from '../logic/schemas.js';
 import { validate } from '../middleware/validate.js';
 import * as stocks from '../services/stock.service.js';
 
@@ -8,7 +8,7 @@ export const stock = Router();
 
 stock.get('/stock/batches', async (req, res) => res.json(await stocks.listBatches()));
 stock.get('/stock/movements', async (req, res) => {
-  res.json(await stocks.listMovements(req.user, { itemId: Number(req.query.itemId) || undefined }));
+  res.json(await stocks.listMovements(req.user, movementListSchema.parse(req.query)));
 });
 stock.get('/stock/wastage', async (req, res) => res.json(await stocks.listWastage(req.user)));
 stock.post('/stock/wastage', validate(wastageSchema), async (req, res) => {

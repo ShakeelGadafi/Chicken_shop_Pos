@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
-import { checkCheque, ChequeDetails } from '@/components/ChequeFields';
+import { ChequeDetails } from '@/components/ChequeFields';
 import { FormError } from '@/components/LoginCard';
 import { OldestFirst } from '@/components/OldestFirst';
 import { SupplierReceipt } from '@/components/SupplierReceipt';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Chips, Field, NumberInput, SearchBox, Segmented } from '@/components/ui/form';
+import { Checkbox, Chips, Field, Form, NumberInput, SearchBox, Segmented } from '@/components/ui/form';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { billName, dueBadge } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
-import { problem, useBuyingRefresh, useForm, usePartyCheques, useSave, useSupplierBills, useSuppliers } from '@/lib/queries';
+import { problem, useBuyingRefresh, useCheck, useForm, usePartyCheques, useSave, useSupplierBills, useSuppliers } from '@/lib/queries';
+import { supplierPaymentForm } from '@/lib/schemas';
 import { daysLeft } from '@/lib/stock';
 import { formatDate } from '@/lib/utils';
 
@@ -38,9 +39,9 @@ function PartyCheques({ cheques, ticked, onChange }) {
 }
 
 /** One part of a split payment. The link puts everything that is left into this part. */
-const Part = ({ label, value, onChange, left }) => (
+const Part = ({ label, value, onChange, left, error }) => (
   <div>
-    <Field label={label}>
+    <Field label={label} error={error}>
       <NumberInput value={value} placeholder="0.00" onChange={(e) => onChange(e.target.value)} />
     </Field>
     {left > 0 && (
@@ -67,6 +68,7 @@ function PaymentForm({ supplier, bills, onPaid }) {
   const given = cheques.data?.filter((c) => values.chequeIds.includes(c.id)) ?? [];
   const ticked = given.reduce((sum, c) => sum + cents(c.amount), 0);
   const paying = split ? part('cash') + part('bank') + part('cheque') + ticked : party ? ticked : cents(values.amount);
+  const { check, errors } = useCheck(supplierPaymentForm, { ...values, ticked, owed });
   const change = (update) => {
     form.set(update);
     setError('');
@@ -74,11 +76,7 @@ function PaymentForm({ supplier, bills, onPaid }) {
   const drawer = <Checkbox {...form.tick('fromDrawer')} label="Taken from the shop drawer today" hint="Untick if it came from somewhere else, or was already counted on an earlier day" />;
 
   const { save, busy, error, setError } = useSave(async () => {
-    if (split && ['cash', 'bank', 'cheque'].some((name) => part(name) === null || part(name) < 0)) throw problem('Check the amounts.');
-    if (!(paying > 0)) throw problem(party ? 'Tick the cheques you give.' : 'Enter the amount.');
-    if (paying > owed) throw problem(`You have to pay ${supplier.name} only ${rs(owed)}.`);
-    const byCheque = split ? part('cheque') > 0 : values.method === 'CHEQUE';
-    if (byCheque) checkCheque(values);
+    check();
     let receipt;
     try {
       if (split || party) {
@@ -88,7 +86,7 @@ function PaymentForm({ supplier, bills, onPaid }) {
           cash: split ? centsText(part('cash')) : '0',
           fromDrawer: split && part('cash') > 0 && values.fromDrawer,
           bank: split ? centsText(part('bank')) : '0',
-          cheque: split && byCheque ? { amount: centsText(part('cheque')), chequeNo: values.chequeNo, chequeBank: values.chequeBank, chequeDate: values.chequeDate } : null,
+          cheque: split && part('cheque') > 0 ? { amount: centsText(part('cheque')), chequeNo: values.chequeNo, chequeBank: values.chequeBank, chequeDate: values.chequeDate } : null,
           chequeIds: given.map((c) => c.id),
         });
       } else {
@@ -114,13 +112,7 @@ function PaymentForm({ supplier, bills, onPaid }) {
   });
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        save();
-      }}
-      className="flex w-[340px] shrink-0 flex-col border-l border-line"
-    >
+    <Form onSave={save} setError={setError} className="flex w-[340px] shrink-0 flex-col border-l border-line">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         <div>
           <h2 className="text-base font-bold">{supplier.name}</h2>
@@ -135,10 +127,11 @@ function PaymentForm({ supplier, bills, onPaid }) {
           </p>
         </div>
         <h3 className="font-bold">Record a payment</h3>
-        <Field label="Amount (Rs.)">
+        <Field label="Amount (Rs.)" error={errors.amount}>
           <NumberInput
             value={split || party ? centsText(paying || 0) : values.amount}
             readOnly={split || party}
+            required={!split && !party}
             onChange={(e) => {
               form.set({ amount: e.target.value });
               setError('');
@@ -158,11 +151,11 @@ function PaymentForm({ supplier, bills, onPaid }) {
         </div>
         {split ? (
           <div className="space-y-3">
-            <Part label="Cash" value={values.cash} onChange={(cash) => change({ cash })} left={owed - paying} />
+            <Part label="Cash" error={errors.cash} value={values.cash} onChange={(cash) => change({ cash })} left={owed - paying} />
             {part('cash') > 0 && drawer}
-            <Part label="Bank" value={values.bank} onChange={(bank) => change({ bank })} left={owed - paying} />
-            <Part label="Our cheque" value={values.cheque} onChange={(cheque) => change({ cheque })} left={owed - paying} />
-            {part('cheque') > 0 && <ChequeDetails text={form.text} className="space-y-3 rounded-lg bg-sunken p-3" />}
+            <Part label="Bank" error={errors.bank} value={values.bank} onChange={(bank) => change({ bank })} left={owed - paying} />
+            <Part label="Our cheque" error={errors.cheque} value={values.cheque} onChange={(cheque) => change({ cheque })} left={owed - paying} />
+            {part('cheque') > 0 && <ChequeDetails text={form.text} errors={errors} className="space-y-3 rounded-lg bg-sunken p-3" />}
           </div>
         ) : (
           <Segmented
@@ -181,7 +174,7 @@ function PaymentForm({ supplier, bills, onPaid }) {
           />
         )}
         {!split && values.method === 'CASH' && drawer}
-        {!split && values.method === 'CHEQUE' && <ChequeDetails text={form.text} className="space-y-3" />}
+        {!split && values.method === 'CHEQUE' && <ChequeDetails text={form.text} errors={errors} className="space-y-3" />}
         {(split || party) && <PartyCheques cheques={cheques} ticked={values.chequeIds} onChange={(chequeIds) => change({ chequeIds })} />}
         <OldestFirst bills={bills} paying={paying} owed={owed} />
       </div>
@@ -191,7 +184,7 @@ function PaymentForm({ supplier, bills, onPaid }) {
           Save payment
         </Button>
       </footer>
-    </form>
+    </Form>
   );
 }
 

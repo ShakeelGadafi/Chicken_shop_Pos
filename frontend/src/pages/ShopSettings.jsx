@@ -2,11 +2,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, NumberInput, Select } from '@/components/ui/form';
+import { Checkbox, Field, Form, NumberInput, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { ListState } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { useForm, useItems, useSave, useSettings } from '@/lib/queries';
+import { useCheck, useForm, useItems, useSave, useSettings } from '@/lib/queries';
+import { settingsForm } from '@/lib/schemas';
 
 const Section = ({ title, children }) => (
   <section className="rounded-lg border border-line p-4">
@@ -19,22 +20,18 @@ function SettingsForm({ settings, items }) {
   const queryClient = useQueryClient();
   const form = useForm({ ...settings, wholeChickenItemId: String(settings.wholeChickenItemId ?? '') });
   const { values } = form;
-  const { save, busy, error } = useSave(async () => {
-    const { data } = await api.put('/settings', { ...values, wholeChickenItemId: Number(values.wholeChickenItemId) || null });
+  const { check, errors } = useCheck(settingsForm, values);
+  const { save, busy, error, setError } = useSave(async () => {
+    check();
+    const { data } = await api.put('/settings', { ...values, cashDiffLimit: values.cashDiffLimit.replaceAll(',', ''), wholeChickenItemId: Number(values.wholeChickenItemId) || null });
     queryClient.setQueryData(['settings'], data);
     queryClient.invalidateQueries({ queryKey: ['items'] });
     toast.success('Settings saved');
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        save();
-      }}
-      className="max-w-3xl space-y-4 p-6"
-    >
+    <Form onSave={save} setError={setError} className="max-w-3xl space-y-4 p-6">
       <Section title="Shop and receipt">
-        <Field label="Shop name">
+        <Field label="Shop name" error={errors.shopName}>
           <Input {...form.text('shopName')} maxLength={120} required />
         </Field>
         <Field label="Phone">
@@ -66,16 +63,16 @@ function SettingsForm({ settings, items }) {
               ))}
           </Select>
         </Field>
-        <Field label="Normal wastage when weighed (%)">
+        <Field label="Normal wastage when weighed (%)" error={errors.normalLossPct}>
           <NumberInput {...form.text('normalLossPct')} required />
         </Field>
-        <Field label="Cash difference that needs a reason (Rs.)">
+        <Field label="Cash difference that needs a reason (Rs.)" error={errors.cashDiffLimit}>
           <NumberInput {...form.text('cashDiffLimit')} required />
         </Field>
-        <Field label="Warn above normal by (points)">
+        <Field label="Warn above normal by (points)" error={errors.lossWarnPoints}>
           <NumberInput {...form.text('lossWarnPoints')} required />
         </Field>
-        <Field label="Ask for the owner PIN above normal by (points)">
+        <Field label="Ask for the owner PIN above normal by (points)" error={errors.lossPinPoints}>
           <NumberInput {...form.text('lossPinPoints')} required />
         </Field>
       </Section>
@@ -83,7 +80,7 @@ function SettingsForm({ settings, items }) {
       <Button type="submit" size="lg" disabled={busy}>
         Save settings
       </Button>
-    </form>
+    </Form>
   );
 }
 

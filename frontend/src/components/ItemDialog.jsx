@@ -7,12 +7,13 @@ import { HistoryButton } from '@/components/History';
 import { ItemPhoto, shrinkPhoto } from '@/components/ItemPhoto';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, NumberInput, Segmented, Select } from '@/components/ui/form';
+import { Checkbox, Field, FieldError, Form, NumberInput, Segmented, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { cents, centsText, grams, gramsText, perUnit } from '@/lib/money';
-import { problem, useCategories, useForm, useItems, useSave, useSuppliers } from '@/lib/queries';
+import { problem, useCategories, useCheck, useForm, useItems, useSave, useSuppliers } from '@/lib/queries';
+import { itemForm } from '@/lib/schemas';
 import { SupplierDialog } from '@/pages/Suppliers';
 
 const KINDS = [
@@ -71,16 +72,12 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
     form.set({ kind, ...(chicken ? { unit: 'KG' } : !item && { unit: 'PACK' }), ...(!fits && { categoryId: categoryFor(chicken) }) });
   };
 
-  const { save, busy, error } = useSave(async () => {
+  const { check, errors } = useCheck(itemForm, values);
+  const { save, busy, error, setError } = useSave(async () => {
+    check();
+    if (sameBarcode) throw problem(`${sameBarcode.name} already has this barcode.`);
     const low = grams(values.lowStockLevel || '0');
     const carton = values.cartonQty.trim();
-    if (sameBarcode) throw problem(`${sameBarcode.name} already has this barcode.`);
-    if (!(sell > 0)) throw problem('Enter the selling price.');
-    if (cost === null || cost < 0) throw problem('Check the cost price.');
-    if (low === null || low < 0) throw problem('Check the low-stock level.');
-    if (grocery && carton && !/^[1-9]\d{0,3}$/.test(carton)) throw problem('Check how many come in a carton.');
-    if (grocery && values.printedPrice.trim() && !(printed > 0)) throw problem('Check the printed price.');
-    if (abovePrinted) throw problem('The selling price cannot be more than the price printed on the pack.');
     const body = {
       name: values.name,
       code: values.code,
@@ -142,13 +139,7 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
 
   return (
     <>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-        className="space-y-4"
-      >
+      <Form onSave={save} setError={setError} className="space-y-4">
         {!isWhole && (
           <fieldset className="grid grid-cols-3 gap-2">
             <legend className="sr-only">What kind of item</legend>
@@ -191,14 +182,13 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
           </div>
           <div className="grid grid-cols-2 content-start gap-3">
             {grocery && (
-              <Field label="Barcode">
+              <Field label="Barcode" error={sameBarcode && `${sameBarcode.name} already has this barcode`}>
                 <Input
                   {...form.text('barcode')}
                   placeholder="Scan the pack"
                   maxLength={50}
                   autoComplete="off"
                   autoFocus={!item && !start?.barcode}
-                  aria-invalid={Boolean(sameBarcode)}
                   // A scanner ends with Enter, which would save a half-filled form.
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter') return;
@@ -206,18 +196,17 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
                     nameInput.current.focus();
                   }}
                 />
-                {sameBarcode && <span className="block text-xs font-medium text-danger">{sameBarcode.name} already has this barcode</span>}
               </Field>
             )}
-            <Field label="Product code">
+            <Field label="Product code" error={errors.code}>
               <Input {...form.text('code')} placeholder="Given by itself" maxLength={10} autoComplete="off" />
             </Field>
             {!grocery && (
-              <Field label="Category">
+              <Field label="Category" error={errors.categoryId}>
                 <CategorySelect form={form} categories={categories} />
               </Field>
             )}
-            <Field label="Item name" className="col-span-2">
+            <Field label="Item name" className="col-span-2" error={errors.name}>
               <Input
                 {...form.text('name')}
                 ref={nameInput}
@@ -241,12 +230,12 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
                 ))}
               </datalist>
             </Field>
-            <Field label="Category">
+            <Field label="Category" error={errors.categoryId}>
               <CategorySelect form={form} categories={categories} />
             </Field>
             {supplierField}
             <div className="col-span-2 space-y-1.5">
-              <span className="block text-[13px] font-medium">Sold by</span>
+              <span className="star block text-[13px] font-medium">Sold by</span>
               <Segmented
                 label="Sold by"
                 value={values.unit}
@@ -259,7 +248,7 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
                 ]}
               />
             </div>
-            <Field label={values.unit === 'KG' ? 'Kg in one sack' : 'How many in a carton'}>
+            <Field label={values.unit === 'KG' ? 'Kg in one sack' : 'How many in a carton'} error={errors.cartonQty}>
               <NumberInput {...form.text('cartonQty')} inputMode="numeric" placeholder="If bought that way" />
             </Field>
           </div>
@@ -280,25 +269,21 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
 
         <div className="grid grid-cols-4 gap-3">
           {showCost && values.kind !== 'PART' && (
-            <Field label={`Cost (Rs. ${perUnit(values.unit)})`}>
+            <Field label={`Cost (Rs. ${perUnit(values.unit)})`} error={errors.costPrice}>
               <NumberInput {...form.text('costPrice')} placeholder="0.00" />
             </Field>
           )}
           {grocery && (
-            <Field label="Price printed on pack">
+            <Field label="Price printed on pack" error={errors.printedPrice}>
               <NumberInput {...form.text('printedPrice')} placeholder="None" />
             </Field>
           )}
-          <Field label={`Selling price (Rs. ${perUnit(values.unit)})`}>
-            <NumberInput {...form.text('sellPrice')} placeholder="0.00" aria-invalid={abovePrinted} required />
-            {abovePrinted ? (
-              <span className="block text-xs font-medium text-danger">More than the printed price</span>
-            ) : (
-              showCost && values.kind !== 'PART' && sell > 0 && sell < cost && <span className="block text-xs font-medium text-danger">Below the cost price</span>
-            )}
+          <Field label={`Selling price (Rs. ${perUnit(values.unit)})`} error={abovePrinted ? 'More than the printed price' : errors.sellPrice}>
+            <NumberInput {...form.text('sellPrice')} placeholder="0.00" required />
+            <FieldError>{!abovePrinted && showCost && values.kind !== 'PART' && sell > 0 && sell < cost && 'Below the cost price'}</FieldError>
           </Field>
           {values.kind !== 'PART' && (
-            <Field label="Warn when stock is">
+            <Field label="Warn when stock is" error={errors.lowStockLevel}>
               <NumberInput {...form.text('lowStockLevel')} placeholder="No warning" />
             </Field>
           )}
@@ -318,7 +303,7 @@ function ItemForm({ item, start, items, categories, suppliers, busyRef, onSaved,
             Save item
           </Button>
         </div>
-      </form>
+      </Form>
       {addingSupplier && (
         <SupplierDialog
           onClose={() => setAddingSupplier(false)}

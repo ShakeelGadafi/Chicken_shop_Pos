@@ -3,10 +3,29 @@ import { useId } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
-export const Field = ({ label, hint, className, children }) => (
-  <label className={cn('block space-y-1.5', className)}>
-    <span className="text-[13px] font-medium">{label}</span>
+/** The browser's own messages are off, for the red ones under each box. After a refused save the first wrong box is ready to type in. */
+export const Form = ({ onSave, setError, ...props }) => (
+  <form
+    noValidate
+    onChange={() => setError('')}
+    onSubmit={async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      await onSave();
+      setTimeout(() => form.querySelector('[data-invalid] :is(input, select), [aria-invalid="true"]')?.focus());
+    }}
+    {...props}
+  />
+);
+
+export const FieldError = ({ children }) => children && <span className="block text-xs font-medium text-danger">{children}</span>;
+
+/** Shows a red star by itself when the box inside is `required`. */
+export const Field = ({ label, hint, error, className, children }) => (
+  <label data-invalid={error ? '' : undefined} className={cn('group/field block space-y-1.5', className)}>
+    <span className="text-[13px] font-medium group-has-required/field:star">{label}</span>
     {children}
+    <FieldError>{error}</FieldError>
     {hint && <span className="block text-xs text-muted">{hint}</span>}
   </label>
 );
@@ -16,7 +35,7 @@ export const NumberInput = ({ className, ...props }) => (
 );
 
 export const Select = ({ className, ...props }) => (
-  <select className={cn('h-11 w-full rounded-md border border-line bg-surface px-2.5 focus-visible:outline-offset-0', className)} {...props} />
+  <select className={cn('h-11 w-full rounded-md border border-line bg-surface px-2.5 focus-visible:outline-offset-0 aria-invalid:border-danger group-data-invalid/field:border-danger', className)} {...props} />
 );
 
 export const Checkbox = ({ label, hint, className, ...props }) => (

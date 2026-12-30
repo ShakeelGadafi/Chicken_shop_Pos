@@ -5,14 +5,15 @@ import { toast } from 'sonner';
 import { ItemPhoto } from '@/components/ItemPhoto';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Chips, NumberInput, SearchBox } from '@/components/ui/form';
+import { Chips, Form, NumberInput, SearchBox } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { grams, gramsText, quantity } from '@/lib/money';
 import { matches } from '@/lib/items';
-import { problem, useBatches, useCategories, useItems, useSave, useStockRefresh } from '@/lib/queries';
+import { problem, useBatches, useCategories, useCheck, useItems, useSave, useStockRefresh } from '@/lib/queries';
+import { countDatesForm, countForm } from '@/lib/schemas';
 import { stockByDate } from '@/lib/stock';
 import { cn } from '@/lib/utils';
 
@@ -42,24 +43,20 @@ function DatesDialog({ item, batches, entry, onSave, onClose }) {
     // Starts empty: adding dates to that same stock would otherwise count it twice.
     return [...dated, { key: 'none', date: null, qty: '' }];
   });
-  const [error, setError] = useState('');
+  const { check, errors } = useCheck(countDatesForm, { unit: item.unit, rows });
   const change = (key, update) => setRows(rows.map((r) => (r.key === key ? { ...r, ...update } : r)));
   const total = rows.reduce((sum, r) => sum + (grams(r.qty) ?? 0), 0);
 
-  const submit = (event) => {
-    event.preventDefault();
-    const filled = rows.filter((r) => r.qty.trim() && grams(r.qty) !== 0);
-    if (filled.some((r) => !(grams(r.qty) > 0) || (item.unit !== 'KG' && grams(r.qty) % 1000))) return setError('Check the quantities.');
-    const dated = filled.filter((r) => r.date !== null);
-    if (dated.some((r) => !r.date)) return setError('Enter the expiry date.');
-    if (new Set(dated.map((r) => r.date)).size !== dated.length) return setError('The same date is there twice. Put them together.');
+  const { save, error, setError } = useSave(() => {
+    check();
+    const dated = rows.filter((r) => r.date && grams(r.qty) > 0);
     onSave({ text: plain(total, item.unit), dates: dated.map((r) => ({ expiryDate: r.date, qty: gramsText(grams(r.qty)) })) });
-  };
+  });
 
   return (
     <Modal title={item.name} description="Count each expiry date" onClose={onClose} className="w-[440px]">
-      <form onSubmit={submit} className="space-y-3">
-        {rows.map((r) => (
+      <Form onSave={save} setError={setError} className="space-y-3">
+        {rows.map((r, i) => (
           <div key={r.key} className="flex items-center gap-2">
             {r.date === null ? (
               <span className="flex-1">
@@ -67,9 +64,9 @@ function DatesDialog({ item, batches, entry, onSave, onClose }) {
                 {undated && <span className="block text-xs text-muted">System has {quantity(undated, item.unit)} without a date</span>}
               </span>
             ) : (
-              <Input type="date" aria-label="Expiry date" value={r.date} onChange={(e) => change(r.key, { date: e.target.value })} className="flex-1" />
+              <Input type="date" aria-label="Expiry date" aria-invalid={Boolean(errors[`rows.${i}.date`])} value={r.date} onChange={(e) => change(r.key, { date: e.target.value })} className="flex-1" />
             )}
-            <NumberInput aria-label="Quantity" placeholder="0" value={r.qty} onChange={(e) => change(r.key, { qty: e.target.value })} className="w-28" />
+            <NumberInput aria-label="Quantity" aria-invalid={Boolean(errors[`rows.${i}.qty`])} placeholder="0" value={r.qty} onChange={(e) => change(r.key, { qty: e.target.value })} className="w-28" />
             {r.date === null ? (
               <span className="size-9" />
             ) : (
@@ -100,7 +97,7 @@ function DatesDialog({ item, batches, entry, onSave, onClose }) {
             Use this count
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }
@@ -132,13 +129,9 @@ export function Count() {
     keep(entry.text.trim() ? { ...rest, [item.id]: { ...entry, stockQty: old?.stockQty ?? item.stockQty } } : rest);
   };
 
+  const { check, errors } = useCheck(countForm, { reason, items: counted.map((i) => ({ name: i.name, unit: i.unit, text: entries[i.id].text })) });
   const { save, busy, error, setError } = useSave(async () => {
-    const bad = counted.find((i) => {
-      const qty = grams(entries[i.id].text);
-      return qty === null || qty < 0 || (i.unit !== 'KG' && qty % 1000);
-    });
-    if (bad) throw problem(`Check the count of ${bad.name}.`);
-    if (!reason.trim()) throw problem('Enter the reason.');
+    check();
     try {
       const { data } = await api.post('/stock/count', {
         reason,
@@ -200,6 +193,7 @@ export function Count() {
                   <Cell right className="w-40">
                     <NumberInput
                       aria-label={`Counted ${i.name}`}
+                      aria-invalid={Boolean(errors[`items.${counted.indexOf(i)}.text`])}
                       value={entry?.text ?? ''}
                       onChange={(e) => {
                         enter(i, { text: e.target.value });
@@ -225,20 +219,14 @@ export function Count() {
           </Table>
         </ListState>
       </div>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-        className="flex flex-wrap items-center gap-3 border-t border-line p-3"
-      >
+      <Form onSave={save} setError={setError} className="flex flex-wrap items-center gap-3 border-t border-line p-3">
         <p>
           <span className="font-semibold">{counted.length} counted</span>
           <span className="block text-[13px] text-muted">Items left empty are not changed.</span>
         </p>
         <label className="ml-auto flex items-center gap-2 text-[13px]">
-          Reason
-          <Input value={reason} onChange={(e) => setReason(e.target.value)} list="count-reasons" maxLength={200} className="w-52" />
+          <span className="star">Reason</span>
+          <Input required aria-invalid={Boolean(errors.reason)} value={reason} onChange={(e) => setReason(e.target.value)} list="count-reasons" maxLength={200} className="w-52" />
           <datalist id="count-reasons">
             {['Stock count', 'Opening stock', 'Correct a mistake'].map((r) => (
               <option key={r} value={r} />
@@ -256,7 +244,7 @@ export function Count() {
             <FormError>{error}</FormError>
           </div>
         )}
-      </form>
+      </Form>
       {dating && (
         <DatesDialog
           item={dating}

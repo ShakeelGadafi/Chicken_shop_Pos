@@ -6,13 +6,14 @@ import { OldestFirst } from '@/components/OldestFirst';
 import { printPayment, printStatement } from '@/components/Receipt';
 import { ShareStatement } from '@/components/ShareBill';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, NumberInput, Segmented } from '@/components/ui/form';
+import { Checkbox, Field, Form, NumberInput, Segmented } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { billName, todayText } from '@/lib/buying';
 import { amount, cents, centsText, rs } from '@/lib/money';
-import { problem, useForm, useSave, useStatement } from '@/lib/queries';
+import { problem, useCheck, useForm, useSave, useStatement } from '@/lib/queries';
+import { customerPaymentForm } from '@/lib/schemas';
 import { formatDate } from '@/lib/utils';
 
 /** `debtId` is the debt this payment is for. Without it the oldest is paid first. */
@@ -23,10 +24,10 @@ export function PaymentDialog({ customer, owed, debtId, onSaved, onClose }) {
   const cheque = useCheque();
   const { values } = form;
   const paying = cents(values.amount);
+  const { check, errors } = useCheck(customerPaymentForm, { ...values, ...cheque.values, owed });
   const { save, busy, error, setError } = useSave(async (print) => {
-    if (!(paying > 0)) throw problem('Enter the amount.');
-    if (paying > owed) throw problem(`${customer.name} has to pay only ${rs(owed)}.`);
-    const details = values.method === 'CHEQUE' ? cheque.check() : null;
+    check();
+    const details = values.method === 'CHEQUE' ? cheque.details() : null;
     let payment;
     try {
       payment = (
@@ -51,23 +52,9 @@ export function PaymentDialog({ customer, owed, debtId, onSaved, onClose }) {
 
   return (
     <Modal title="Take payment" description={`${customer.name} has to pay ${rs(owed)}`} busy={busy} onClose={onClose} className="w-[520px]">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save(true);
-        }}
-        className="space-y-3"
-      >
-        <Field label="Amount (Rs.)">
-          <NumberInput
-            value={values.amount}
-            onChange={(e) => {
-              form.set({ amount: e.target.value });
-              setError('');
-            }}
-            autoFocus
-            className="text-lg font-bold"
-          />
+      <Form onSave={() => save(true)} setError={setError} className="space-y-3">
+        <Field label="Amount (Rs.)" error={errors.amount}>
+          <NumberInput {...form.text('amount')} autoFocus className="text-lg font-bold" required />
         </Field>
         <button type="button" onClick={() => form.set({ amount: centsText(owed) })} className="text-[13px] font-medium text-primary underline">
           Pay everything owed
@@ -83,7 +70,7 @@ export function PaymentDialog({ customer, owed, debtId, onSaved, onClose }) {
             ['BANK', 'Bank'],
           ]}
         />
-        {values.method === 'CHEQUE' && <ChequeFields cheque={cheque} disabled={busy} />}
+        {values.method === 'CHEQUE' && <ChequeFields cheque={cheque} errors={errors} disabled={busy} />}
         {values.method === 'CASH' && <Checkbox {...form.tick('intoDrawer')} label="Put in the shop drawer today" hint="Untick if it went somewhere else, or was already counted on an earlier day" />}
         <div className="max-h-48 overflow-y-auto">
           <OldestFirst first={debt} bills={customer.openBills} paying={paying} owed={owed} />
@@ -100,7 +87,7 @@ export function PaymentDialog({ customer, owed, debtId, onSaved, onClose }) {
             Save and print
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }

@@ -5,7 +5,7 @@ import { PAGES, PERMISSIONS } from './permissions.js';
 import { WASTAGE_REASONS } from './stock.js';
 
 const pin = z.string().regex(/^\d{4}$/, 'The PIN is 4 digits');
-const id = z.number().int().positive();
+const id = z.int32().positive(); // a larger number does not fit in the database
 const text = (label, max = 120) => z.string().trim().min(1, `Enter the ${label}`).max(max, `The ${label} is too long`);
 const optionalText = (max = 200) => z.string().trim().max(max, `Keep it under ${max} letters`).default('');
 const reason = text('reason', 200);
@@ -299,7 +299,8 @@ export const reportRangeSchema = z
   .refine((r) => r.from <= r.to, 'The first day must be before the last day')
   .refine((r) => new Date(r.to) - new Date(r.from) <= 366 * 86_400_000, 'Choose one year or less');
 // From the address, so every number arrives as text.
-const idText = z.coerce.number().int().positive();
+export const idText = z.coerce.number().pipe(id);
+export const movementListSchema = z.object({ itemId: idText.optional() });
 export const activitySchema = z
   .object({
     area: z.enum(Object.keys(AREAS)).optional(),

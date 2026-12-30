@@ -9,7 +9,8 @@ import { Field, NumberInput, Segmented } from '@/components/ui/form';
 import { Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { amount, cents, centsText, perUnit, roundToRupee } from '@/lib/money';
-import { problem, useItems, useNotifications, useSave } from '@/lib/queries';
+import { useCheck, useItems, useNotifications, useSave } from '@/lib/queries';
+import { pricesForm } from '@/lib/schemas';
 import { cn, formatDate, formatTime } from '@/lib/utils';
 
 const signed = (value) => (value > 0 ? `+ ${amount(value)}` : `- ${amount(-value)}`);
@@ -57,9 +58,9 @@ export function DailyPrices() {
   const belowCost = active.filter(isBelowCost);
   const changed = active.filter((i) => typed[i.id] !== undefined && priceOf(i) !== cents(i.sellPrice));
 
+  const { check, errors } = useCheck(pricesForm, { prices: changed.map((i) => ({ name: i.name, price: typed[i.id] })) });
   const { save, busy, error, setError } = useSave(async () => {
-    const bad = changed.find((i) => !(priceOf(i) > 0));
-    if (bad) throw problem(`Check the price of ${bad.name}.`);
+    check();
     await api.put('/items/prices', { prices: changed.map((i) => ({ id: i.id, price: centsText(priceOf(i)) })) });
     toast.success(!changed.length ? "Today's prices are confirmed" : changed.length === 1 ? '1 price saved' : `${changed.length} prices saved`);
     await queryClient.invalidateQueries({ queryKey: ['items'] });
@@ -122,7 +123,7 @@ export function DailyPrices() {
                 { label: 'Item' },
                 ...(showCost ? [{ label: 'Cost', right: true }] : []),
                 { label: 'Yesterday', right: true },
-                { label: 'Today', right: true },
+                { label: 'Today', right: true, required: true },
                 { label: 'Change', right: true },
                 ...(showCost ? [{ label: 'Margin', right: true }] : []),
               ]}
@@ -149,6 +150,8 @@ export function DailyPrices() {
                     <Cell right className="w-40">
                       <NumberInput
                         aria-label={`Today's price of ${i.name}`}
+                        aria-invalid={Boolean(errors[`prices.${changed.indexOf(i)}.price`])}
+                        required
                         value={typed[i.id] ?? centsText(cents(i.sellPrice))}
                         onChange={(e) => setTyped({ ...typed, [i.id]: e.target.value })}
                         onFocus={(e) => {

@@ -6,12 +6,13 @@ import { toast } from 'sonner';
 import { HistoryButton } from '@/components/History';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, NumberInput, SearchBox } from '@/components/ui/form';
+import { Checkbox, Field, Form, NumberInput, SearchBox } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Badge, Cell, ListState, Row, Table } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { problem, useForm, useSave, useSuppliers } from '@/lib/queries';
+import { useCheck, useForm, useSave, useSuppliers } from '@/lib/queries';
+import { supplierForm } from '@/lib/schemas';
 
 export function SupplierDialog({ supplier, onSaved, onClose }) {
   const form = useForm({
@@ -23,8 +24,9 @@ export function SupplierDialog({ supplier, onSaved, onClose }) {
     isActive: supplier?.isActive ?? true,
   });
   const { values } = form;
-  const { save, busy, error } = useSave(async () => {
-    if (!/^\d{1,3}$/.test(values.creditDays)) throw problem('Enter the number of days to pay, like 30. Use 0 if you pay when the goods come.');
+  const { check, errors } = useCheck(supplierForm, values);
+  const { save, busy, error, setError } = useSave(async () => {
+    check();
     const body = { ...values, creditDays: Number(values.creditDays) };
     const saved = (supplier ? await api.put(`/suppliers/${supplier.id}`, body) : await api.post('/suppliers', body)).data;
     toast.success(`${saved.name} saved`);
@@ -32,15 +34,9 @@ export function SupplierDialog({ supplier, onSaved, onClose }) {
   });
   return (
     <Modal title={supplier ? 'Edit supplier' : 'Add supplier'} description="Who you buy from, and how long you get to pay" busy={busy} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-        className="space-y-3"
-      >
+      <Form onSave={save} setError={setError} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Name">
+          <Field label="Name" error={errors.name}>
             <Input {...form.text('name')} maxLength={120} autoFocus required />
           </Field>
           <Field label="Phone">
@@ -49,7 +45,7 @@ export function SupplierDialog({ supplier, onSaved, onClose }) {
           <Field label="Address" className="col-span-2">
             <Input {...form.text('address')} maxLength={200} />
           </Field>
-          <Field label="Pay within (days)">
+          <Field label="Pay within (days)" error={errors.creditDays}>
             <NumberInput {...form.text('creditDays')} inputMode="numeric" required />
           </Field>
           <Field label="What they supply">
@@ -67,7 +63,7 @@ export function SupplierDialog({ supplier, onSaved, onClose }) {
             Save supplier
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }

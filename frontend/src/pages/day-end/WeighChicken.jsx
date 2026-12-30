@@ -5,13 +5,14 @@ import { ItemPhoto } from '@/components/ItemPhoto';
 import { FormError } from '@/components/LoginCard';
 import { NumPad } from '@/components/NumPad';
 import { Button } from '@/components/ui/button';
-import { Field, NumberInput } from '@/components/ui/form';
+import { Field, Form, NumberInput } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { ListState } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { keepDraft, readDraft } from '@/lib/dayEnd';
 import { grams, gramsText, quantity, weightKeys, weightText } from '@/lib/money';
-import { problem, useItems, useReconcile, useReconcileRefresh, useSave, useSettings } from '@/lib/queries';
+import { problem, useCheck, useItems, useReconcile, useReconcileRefresh, useSave, useSettings } from '@/lib/queries';
+import { weighForm } from '@/lib/schemas';
 import { cn, formatDate, formatTime } from '@/lib/utils';
 
 const kg = (value) => quantity(value, 'KG');
@@ -72,9 +73,9 @@ function WeighOne({ sheet, onSaved }) {
     setError('');
   };
 
+  const { check, errors } = useCheck(weighForm, { weight: weightText(keys), overTheStock: loss < 0, reason });
   const { save, busy, error, setError } = useSave(async () => {
-    if (weighed === null) throw problem('Type the weight. Type 0 if none is left.');
-    if (loss < 0 && !reason.trim()) throw problem('Check the weight. If it is right, write why.');
+    check();
     try {
       await api.post('/reconcile', { itemId: item.id, stockQty: entry.stockQty, weighed: gramsText(weighed), reason: loss < 0 ? reason : '' });
     } catch (err) {
@@ -95,12 +96,9 @@ function WeighOne({ sheet, onSaved }) {
   });
 
   return (
-      <form
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
+      <Form
+        onSave={save}
+        setError={setError}
         className={cn('mx-auto space-y-4 p-6', editing ? 'max-w-3xl' : 'max-w-lg')}
       >
         <div className="flex items-center gap-4">
@@ -117,9 +115,10 @@ function WeighOne({ sheet, onSaved }) {
             <p className="rounded-md bg-sunken p-3">{item.hasParts ? 'Put the uncut chicken and all cut parts on the scale together. No bones or waste.' : `Put all the ${item.name.toLowerCase()} on the scale together.`}</p>
             <div className="grid gap-6 md:grid-cols-2">
               <div className="space-y-4">
-                <Field label="On the scale (kg)">
+                <Field label="On the scale (kg)" error={errors.weight}>
                   <NumberInput
                     autoFocus
+                    required
                     value={weightText(keys)}
                     placeholder="0.000"
                     onChange={(e) => type(weightKeys(keys, e.target.value))}
@@ -137,8 +136,8 @@ function WeighOne({ sheet, onSaved }) {
                 {loss < 0 && (
                   <>
                     <p className="rounded-md bg-danger-tint p-3 text-danger">There is more chicken than there should be. Did you forget to enter a purchase?</p>
-                    <Field label="If the weight is right, why?">
-                      <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+                    <Field label="If the weight is right, why?" error={errors.reason}>
+                      <Input required value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
                     </Field>
                   </>
                 )}
@@ -176,7 +175,7 @@ function WeighOne({ sheet, onSaved }) {
             </Button>
           </>
         )}
-      </form>
+      </Form>
   );
 }
 

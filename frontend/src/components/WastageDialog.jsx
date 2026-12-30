@@ -1,12 +1,13 @@
 import { toast } from 'sonner';
 import { FormError } from '@/components/LoginCard';
 import { Button } from '@/components/ui/button';
-import { Field, NumberInput, Segmented, Select } from '@/components/ui/form';
+import { Field, Form, NumberInput, Segmented, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { api } from '@/lib/api';
 import { cents, grams, gramsText, lineCents, quantity, rs } from '@/lib/money';
-import { problem, useBatches, useForm, useItems, useSave, useStockRefresh } from '@/lib/queries';
+import { problem, useBatches, useCheck, useForm, useItems, useSave, useStockRefresh } from '@/lib/queries';
+import { wastageForm } from '@/lib/schemas';
 import { dateText, expiryWarning, stockByDate, WASTAGE_REASONS } from '@/lib/stock';
 
 const NO_DATE = 'none';
@@ -24,11 +25,10 @@ export function WastageDialog({ itemId, onClose }) {
   const hasDates = byDate.some((b) => b.expiryDate);
   const chosen = byDate.find((b) => (b.expiryDate ?? NO_DATE) === values.date) ?? byDate[0];
   const qty = grams(values.qty);
+  const { check, errors } = useCheck(wastageForm, { ...values, unit: item?.unit });
 
   const { save, busy, error, setError } = useSave(async () => {
-    if (!item) throw problem('Choose the item.');
-    if (!(qty > 0)) throw problem(item.unit === 'KG' ? 'Enter the weight.' : 'Enter how many.');
-    if (values.reason === 'Other' && !values.note.trim()) throw problem('Write a note to say what happened.');
+    check();
     try {
       await api.post('/stock/wastage', {
         itemId: item.id,
@@ -50,21 +50,9 @@ export function WastageDialog({ itemId, onClose }) {
 
   return (
     <Modal title="Record wastage" description="Goods you have to throw away. They are taken out of stock." busy={busy} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-        className="space-y-3"
-      >
-        <Field label="Item" hint={item && `${quantity(grams(item.stockQty), item.unit)} in stock`}>
-          <Select
-            value={values.itemId}
-            onChange={(e) => {
-              form.set({ itemId: e.target.value, date: '', qty: '' });
-              setError('');
-            }}
-          >
+      <Form onSave={save} setError={setError} className="space-y-3">
+        <Field label="Item" hint={item && `${quantity(grams(item.stockQty), item.unit)} in stock`} error={errors.itemId}>
+          <Select value={values.itemId} onChange={(e) => form.set({ itemId: e.target.value, date: '', qty: '' })} required>
             <option value="">Choose an item</option>
             {items.map((i) => (
               <option key={i.id} value={i.id}>
@@ -75,7 +63,7 @@ export function WastageDialog({ itemId, onClose }) {
         </Field>
         {hasDates && (
           <Field label="Expiry date">
-            <Select value={chosen.expiryDate ?? NO_DATE} onChange={(e) => form.set({ date: e.target.value })}>
+            <Select value={chosen.expiryDate ?? NO_DATE} onChange={(e) => form.set({ date: e.target.value })} required>
               {byDate.map((b) => (
                 <option key={b.expiryDate} value={b.expiryDate ?? NO_DATE}>
                   {dateText(b.expiryDate)}, {quantity(b.qty, item.unit)} left{b.expiryDate && expiryWarning(b.expiryDate)?.[1] === 'Expired' ? ' (expired)' : ''}
@@ -84,15 +72,15 @@ export function WastageDialog({ itemId, onClose }) {
             </Select>
           </Field>
         )}
-        <Field label={item?.unit === 'KG' ? 'Weight (kg)' : 'How many'}>
-          <NumberInput {...form.text('qty')} autoFocus={Boolean(itemId)} />
+        <Field label={item?.unit === 'KG' ? 'Weight (kg)' : 'How many'} error={errors.qty}>
+          <NumberInput {...form.text('qty')} autoFocus={Boolean(itemId)} required />
         </Field>
         <div>
-          <p className="mb-1.5 text-[13px] font-medium">Reason</p>
+          <p className="star mb-1.5 text-[13px] font-medium">Reason</p>
           <Segmented label="Reason" value={values.reason} onChange={(reason) => form.set({ reason })} options={WASTAGE_REASONS.map((r) => [r, r])} />
         </div>
-        <Field label={values.reason === 'Other' ? 'Note' : 'Note (optional)'}>
-          <Input {...form.text('note')} maxLength={200} />
+        <Field label={values.reason === 'Other' ? 'Note' : 'Note (optional)'} error={errors.note}>
+          <Input {...form.text('note')} maxLength={200} required={values.reason === 'Other'} />
         </Field>
         {item?.costPrice !== undefined && qty > 0 && (
           <p className="flex justify-between text-[13px]">
@@ -111,7 +99,7 @@ export function WastageDialog({ itemId, onClose }) {
             Save wastage
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }

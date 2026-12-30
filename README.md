@@ -18,6 +18,7 @@ After a restart of the PC, run `npm run db` before `npm run dev`. Demo PINs are 
     npm install
     copy .env.example .env
     npm run dev      # http://localhost:5173
+    npm test         # the checks of what is typed on the forms
 
 **Shop PC, no internet needed:** build the screens once, then the backend serves everything at http://localhost:4000:
 
@@ -25,6 +26,8 @@ After a restart of the PC, run `npm run db` before `npm run dev`. Demo PINs are 
     npm run build
     cd ../backend
     npm start
+
+**Photos of bills from a phone:** set `PHONE_PORT=4001` in `backend/.env`. Phones on the same Wi-Fi then reach a page that sends one photo with a one-time code, and nothing else of the app. Windows asks once to let Node.js through the firewall: allow it for the kind of network the shop Wi-Fi is set to (Private or Public). Leave it empty when hosted.
 
 **Photos** are kept in Cloudflare R2 (the `R2_...` settings in `backend/.env`); the database has only their names. A photo that is replaced in the app is deleted in R2 too. Each database has its own `R2_FOLDER`; when you move a database, keep the folder it had, or its photos are not found. The backup file does not contain the photos.
 
